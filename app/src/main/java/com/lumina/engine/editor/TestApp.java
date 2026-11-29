@@ -762,13 +762,24 @@ public class TestApp implements ApplicationListener {
 	}
 	
 	public void play(String path,String scene){
-		play(StageImp.getFromDex(path,scene,null,null));
+		try {
+			play(StageImp.getFromDex(path,scene,null,null));
+		} catch(Throwable t) {
+			showErrorText("Error :\n"+Utils.getStackTraceString(t));
+			play((StageImp) null);
+		}
 	}
 	
 	public void play(StageImp stage){
 		Gdx.app.postRunnable(()->{
 			if(stage!=null){
-				stage.create();
+				try {
+					stage.create();
+				} catch(Throwable t) {
+					showErrorText("Error :\n"+Utils.getStackTraceString(t));
+					play((StageImp) null);
+					return;
+				}
 				Thread.setDefaultUncaughtExceptionHandler((thread,exc)->{
 					Gdx.app.postRunnable(()->{
 						play(null);

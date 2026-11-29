@@ -571,6 +571,12 @@ public class ControlLayer extends Table {
 		//disable all inputs...
 		Gdx.input.setInputProcessor(null);
 		CodeGenerator.generateAllFor(app.getEditor(),(allScenes, anyChanged)->{
+			if(app.getEditor() == null){
+				Gdx.input.setInputProcessor(inputProcessor);
+				playStatus(1, com.lumina.engine.ui.Tr.t("build_project_closed", "The project was closed while building."));
+				playStatus(2, "");
+				return;
+			}
 			CompileThread compileThread = new CompileThread(app.getEditor().getProject().get("java"),false);
 			compileThread.setOnChangeStatus(new CompileThread.OnStatusChanged(){
 				@Override
@@ -601,6 +607,10 @@ public class ControlLayer extends Table {
 
 				@Override
 				public void onSuccess(String message) {
+					if(app.getEditor() == null){
+						playStatus(1, com.lumina.engine.ui.Tr.t("build_project_closed", "The project was closed while building."));
+						return;
+					}
 					if(errorLog.exists()) errorLog.delete();
 					textShow.remove();
 					FileHandle fileHandle = new FileHandle(app.getEditor().getProject().getDex());
@@ -647,6 +657,11 @@ public class ControlLayer extends Table {
 										nativeUi.onPlayStatus(2, "");
 									} else textShow.setText(errorLog.readString());
 								} else {
+									if(app.getEditor() == null){
+										playStatus(1, com.lumina.engine.ui.Tr.t("build_project_closed", "The project was closed while building."));
+										playStatus(2, "");
+										return;
+									}
 									playStatus(3, "");
 									if(!buildOnly) app.play(app.getEditor().getProject().getPath(),app.getEditor().getScene());
 								}
