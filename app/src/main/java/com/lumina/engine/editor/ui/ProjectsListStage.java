@@ -56,7 +56,9 @@ public class ProjectsListStage extends Stage {
 
         rootTable.add(welcomeTable).grow().pad(30).row();
 
-        addActor(rootTable);
+        // The native Android projects screen replaces this legacy LibGDX welcome screen. Keep the stage
+        // alive for its dialogs (settings, examples, update prompt) but never draw the old welcome UI.
+        // addActor(rootTable);
 
         refresh();
     }

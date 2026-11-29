@@ -62,6 +62,7 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
     String importTargetDir = null;
     Runnable importDone = null;
     volatile boolean appReady = false;
+    private boolean openingProject = false;
 	ActivityResultLauncher<String[]> files_picker;
 	ActivityResultLauncher saveFile;
     Project project;
@@ -288,9 +289,10 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 		});
 		TestApp app = editor.getApp();
 		app.openDonate = this::openDonate;
-		// show / hide the Android home screen together with the LibGDX editor
-		app.onProjectOpening = ()->runOnUiThread(()->homeView.setVisibility(View.GONE));
+		// Keep the native projects screen on top while the project loads. It is hidden in continueInit(),
+		// when the LibGDX editor is really ready, so the legacy projects stage is never visible.
 		app.onProjectClosed = ()->runOnUiThread(()->{
+			openingProject = false;
 			shell.onProjectClosed();
 			homeView.setVisibility(View.VISIBLE);
 			homeView.refresh();
@@ -310,7 +312,8 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 			homeView.toast("Engine is still loading, try again in a moment...");
 			return;
 		}
-		homeView.setVisibility(View.GONE);
+		if (openingProject) return;
+		openingProject = true;
 		String path = projectDir.getAbsolutePath();
 		Gdx.app.postRunnable(()->app.openProject(new Project(path)));
 	}
@@ -357,6 +360,8 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 	}
 	
 	private void continueInit(){
+		openingProject = false;
+		if (homeView != null) homeView.setVisibility(View.GONE);
 		/*
 		editor.getApp().getFileBrowser().setAnimationOpen(file->{
 			openAnimation(file);
