@@ -407,6 +407,29 @@ public final class TeamSession {
         notifyState();
     }
 
+    /**
+     * Stops the live socket and all audio when the editor is closed. The membership stays saved on disk, so the
+     * project reconnects the next time it is opened instead of leaving a stale session (and a voice service)
+     * keeping the process alive after the task is gone.
+     */
+    public void shutdown() {
+        generation++;
+        wantVoice = false;
+        closeSocket();
+        if (voice != null) voice.release();
+        files.clear();
+        sceneRevs.clear();
+        sceneRequests.clear();
+        outbox.clear();
+        presence.clear();
+        info = null;
+        membership = null;
+        projectPath = null;
+        state = "idle";
+        notifyMembers();
+        notifyState();
+    }
+
     public void reconnect() {
         if (membership == null) return;
         state = "connecting";

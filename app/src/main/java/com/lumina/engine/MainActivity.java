@@ -9,7 +9,6 @@ import androidx.core.app.ActivityCompat;
 
 import android.os.Bundle;
 import com.lumina.engine.Helpers.EngineSettings;
-import com.lumina.engine.editor.TestApp;
 import com.lumina.engine.R;
 import java.util.Timer;
 import java.util.TimerTask;
@@ -95,7 +94,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void open(){
-		if(TestApp.getCurrentApp()!=null){
+		if(com.lumina.engine.EditorActivity.isLive()){
 			finish();
 			return;
 		}

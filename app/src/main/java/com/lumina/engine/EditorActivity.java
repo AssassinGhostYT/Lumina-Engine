@@ -55,6 +55,7 @@ import java.util.TimerTask;
 import java.util.concurrent.Executors;
 
 public class EditorActivity extends AppCompatActivity implements AndroidFragmentApplication.Callbacks, ProjectsHomeView.Host {
+    private static java.lang.ref.WeakReference<EditorActivity> live = new java.lang.ref.WeakReference<>(null);
     Editor editor;
     ProjectsHomeView homeView;
     com.lumina.engine.ui.EditorShell shell;
@@ -67,6 +68,12 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 	Uri source;
     String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234567890_",
         filePickerAction = "",exported_project="",saveType="";
+
+    /** True while an editor screen is alive in this process (it can survive with the app in the background). */
+    public static boolean isLive() {
+        EditorActivity a = live.get();
+        return a != null && !a.isFinishing() && !a.isDestroyed();
+    }
 
     public static ArrayAdapter getSpinnerAdapter(ArrayList<String> arrayList, Context context, final Spinner spinner) {
         return new ArrayAdapter<String>(context, android.R.layout.simple_spinner_item, arrayList) {
@@ -116,6 +123,7 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 
     public void onCreate(Bundle bundle) {
         super.onCreate(bundle);
+        live = new java.lang.ref.WeakReference<>(this);
         try {
             Utils.extractAssetFile(this, "cp.zip", FileUtil.getPackageDataDir(this) + "/bin/cp.jar");
         } catch (Exception e) {
@@ -446,6 +454,17 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 		super.onResume();
 		if(editor!=null)
 			editor.setToCurrentEditor();
+	}
+	@Override
+	protected void onDestroy() {
+		if (live.get() == this) live.clear();
+		if (isFinishing() && !isChangingConfigurations()) {
+			try {
+				com.lumina.engine.team.TeamSession.get().shutdown();
+			} catch (Throwable ignored) {
+			}
+		}
+		super.onDestroy();
 	}
 	@Override
 	public void onBackPressed() {

@@ -32,7 +32,7 @@
             android:name="com.lumina.engine.team.VoiceCallService"
             android:exported="false"
             android:foregroundServiceType="microphone"
-            android:stopWithTask="false" />
+            android:stopWithTask="true" />
         <activity
             android:name="com.lumina.engine.MainActivity"
 			android:theme="@style/AppTheme.FullScreen"

@@ -81,6 +81,16 @@ public final class VoiceCallService extends Service {
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        try {
+            TeamSession.get().shutdown();
+        } catch (Throwable ignored) {
+        }
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
     public IBinder onBind(Intent intent) {
         return null;
     }

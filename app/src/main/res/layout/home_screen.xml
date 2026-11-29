@@ -117,42 +117,41 @@
             android:orientation="vertical"
             android:padding="18dp">
 
+            <TextView style="@style/HomePageTitle" android:text="Projects" />
+
+            <TextView
+                android:id="@+id/projects_count"
+                style="@style/HomePageSubtitle"
+                android:text="0 project(s) in workspace" />
+
+            <TextView
+                android:id="@+id/btn_new_project"
+                style="@style/HomeButton.Primary"
+                android:layout_width="match_parent"
+                android:layout_marginTop="12dp"
+                android:text="New project" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
+                android:layout_marginTop="8dp"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView style="@style/HomePageTitle" android:text="Projects" />
-
-                    <TextView
-                        android:id="@+id/projects_count"
-                        style="@style/HomePageSubtitle"
-                        android:text="0 project(s) in workspace" />
-                </LinearLayout>
 
                 <TextView
                     android:id="@+id/btn_open"
                     style="@style/HomeButton.Secondary"
+                    android:layout_width="0dp"
                     android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
                     android:text="Open" />
 
                 <TextView
                     android:id="@+id/btn_join_team"
                     style="@style/HomeButton.Secondary"
-                    android:layout_marginEnd="8dp"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
                     android:text="Join team" />
-
-                <TextView
-                    android:id="@+id/btn_new_project"
-                    style="@style/HomeButton.Primary"
-                    android:text="New project" />
             </LinearLayout>
 
             <EditText
