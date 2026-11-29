@@ -32,7 +32,7 @@ public final class RemoteDocs {
     /** Preferred order of the topics in the index; topics not listed come after, alphabetically. */
     private static final String[] ORDER = {
             "index", "overview", "scenes", "elements", "physics", "events", "blocks", "blocks-examples", "blocks-catalog",
-            "variables", "ui-input", "assets", "joints", "java-api", "recipes", "recipes-2", "testing", "pitfalls"};
+            "variables", "ui-input", "assets", "joints", "java-api", "cpp-api", "csharp-api", "recipes", "recipes-2", "testing", "pitfalls"};
 
     // ------------------------------------------------------------------ public API
 

@@ -25,12 +25,27 @@ A Nebulon Engine **project** is a folder on the phone. It holds **scenes** (leve
 
 Do NOT edit by hand (generated): `java/com/lumina/engine/Game/<scene>.java`, `dex/`, `bin/`, `logs/`, `Events/JavaChanges.json`, `Events/*/UndoRedo.json`. Prefer the dedicated tools (`elements`, `events`, `scenes`, `variables`, `joints`) over `files` for anything they cover; they keep the editor in sync. After you change files with `files`, the app refreshes.
 
+## C++ and C# projects
+
+`configs/project.json` stores the language chosen when the project was created:
+
+| `language` | `compiler` | User code | Topic |
+|---|---|---|---|
+| `java` | `javac` / `ecj` | `Events/`, `scripts/`, `java/` | `java-api` |
+| `cpp` | `ndk-clang` | `cpp/*.cpp`, `cpp/*.h` | `cpp-api` |
+| `csharp` | `roslyn` | `scripts/*.cs` | `csharp-api` |
+
+The editor still keeps its generated Java backend internally for C++/C# projects, but it is hidden from the Files panel and is not the user's code. Do not write Java events for a C++/C# project and do not claim its game is written in Java.
+
+- **C++**: only `lumina::update(float)`, `lumina::log(const char*)` and `lumina::version()` are exposed. There is exactly one `update`. Scenes/elements/physics/UI are not available from C++ yet. The editor generates `cpp/CMakeLists.txt`, `cpp/lumina_user_bridge.cpp` and `cpp/lumina_game.h` on export; GitHub Actions compiles with NDK clang C++17.
+- **C#**: `using Nebulon;` gives `Engine`, `Entity`, `Input`, `Vector2` and `Vector3`. The host runs `Start()` once and `Update()` once (there is no automatic per-frame loop yet). Run C# compiles with Roslyn in the isolated `:csharp` process.
+
 A new project has one scene, `scene1` (the main scene, the game starts there), and the empty folders `sounds`, `anims`, `images`, `files`, `icon`.
 
 ## How logic becomes code
 
 1. Blocks you write with `events` are saved as `.visual` files. The app turns every block into Java (each block has a Java template, see `blocks-catalog`).
-2. For each scene the generator writes a class `com.lumina.engine.Game.<scene in lowercase>` that extends the engine's `StageImp`. Inside it:
+2. For each scene the generator writes a class `com.lumina.engine.Game.<scene in lowercase>` that extends the engine's `com.lumina.engine.runtime.Items.StageImp` (NOT `com.lumina.engine.runtime.StageImp`). Inside it:
    - every element becomes a field `PlayerItem <name>` (so you can write `player.getBody()` in blocks and Java),
    - every scene variable becomes a field,
    - scene events become `OnCreate`, `OnStep` (generated as `onDraw`), collision callbacks, ...,

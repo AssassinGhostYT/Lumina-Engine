@@ -36,6 +36,8 @@ Nebulon Engine is a 2D game-engine editor on an Android phone (LibGDX + Box2D). 
 - `groups`: the GROUP element and `parent`: children follow the parent (world/UI rules), hide/destroy cascade. Before building anything with moving parts (a car with wheels, a HUD panel).
 - `prefabs`: reusable groups of elements saved as files: the `prefabs` tool (create, add, apply, revert, unpack, link), overrides, scripts. Before repeating the same enemy/UI piece.
 - `java-api`: Java API, file locations, package rules (only for raw Java).
+- `cpp-api`: C++ API for projects created with language C++ (`cpp/main.cpp`, `lumina::update`, NDK export). Read before writing C++.
+- `csharp-api`: C# API for projects created with language C# (`scripts/*.cs`, `Engine`, `Entity`, `Input`, Roslyn run). Read before writing C#.
 - `recipes`, `recipes-2`: complete small games as ordered tool calls (platformer, shooter, clicker, breakout, runner, ...). Read ONE recipe section.
 - `testing`: `run_test` / `game_input` examples and limits.
 - `pitfalls`: the mistakes that cost the most time (skim once).

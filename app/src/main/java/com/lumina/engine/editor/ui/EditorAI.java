@@ -22,6 +22,7 @@ import com.lumina.engine.editor.TestApp;
 import com.lumina.engine.editor.utils.EditorAction;
 import com.lumina.engine.editor.ui.sub.EditorField;
 import com.lumina.engine.editor.ui.SingleInputDialog;
+import com.lumina.engine.ui.ai.AiContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -588,6 +589,16 @@ public class EditorAI extends VisTable {
     private void applyCode(String code, String lang) {
         String scene = app.getEditor().getScene();
         String projectPath = app.getEditor().getProject().getPath();
+        String language = AiContext.projectLanguage();
+        if ("cpp".equals(language)) {
+            applyNativeCode(code, "cpp", scene, projectPath);
+            return;
+        }
+        if ("csharp".equals(language)) {
+            applyNativeCode(code, "csharp", scene, projectPath);
+            return;
+        }
+        code = fixCommonImports(code);
         
         // Try to identify class name
         String className = "";
@@ -615,11 +626,6 @@ public class EditorAI extends VisTable {
             file = Gdx.files.absolute(path);
         } else {
              // Item Script
-             // User path: project/java/com/lumina/engine/Game/Scripts/scene/{itemName}Script.java
-             // We use 'scene' generic folder or actual scene name? 
-             // "project/java/com/lumina/engine/Game/Scripts/scene/{itemName}Script.java" -> suggesting 'scene' might be literal or variable?
-             // Based on context, it usually organizes by scene name. I will use the scene name directory.
-             
              String path = projectPath + "/java/com/lumina/engine/Game/Scripts/" + scene + "/" + className + ".java";
              file = Gdx.files.absolute(path);
         }
@@ -632,10 +638,57 @@ public class EditorAI extends VisTable {
         }
     }
 
+    /** Writes C++/C# generated code to the project tree instead of the Java backend. */
+    private void applyNativeCode(String code, String language, String scene, String projectPath) {
+        String base = scene == null || scene.trim().isEmpty() ? "game" : scene.replaceAll("[^A-Za-z0-9_]", "_");
+        if ("cpp".equals(language)) {
+            boolean header = code.contains("#pragma once") || code.contains("#ifndef ");
+            String path = projectPath + "/cpp/ai_" + base + (header ? ".h" : ".cpp");
+            FileHandle main = Gdx.files.absolute(projectPath + "/cpp/main.cpp");
+            if (!header && code.contains("void update(") && main.exists()) path = main.path();
+            FileHandle file = Gdx.files.absolute(path);
+            file.parent().mkdirs();
+            file.writeString(code, false);
+            app.toast("Applied to: " + file.name());
+            return;
+        }
+        String className = "";
+        try {
+            int classIndex = code.indexOf("class ");
+            if (classIndex != -1) {
+                int end = code.indexOf(" ", classIndex + 6);
+                int brace = code.indexOf("{", classIndex + 6);
+                int open = (end != -1 && end < brace) ? end : brace;
+                if (open != -1) className = code.substring(classIndex + 6, open).trim();
+            }
+        } catch (Exception ignored) {}
+        className = className.replaceAll("[^A-Za-z0-9_]", "");
+        if (className.isEmpty()) className = "AI_" + base;
+        FileHandle file = Gdx.files.absolute(projectPath + "/scripts/" + className + ".cs");
+        file.parent().mkdirs();
+        file.writeString(code, false);
+        app.toast("Applied to: " + file.name());
+    }
+
+    private String fixCommonImports(String code) {
+        if (code == null) return "";
+        return code
+                .replace("com.lumina.engine.runtime.StageImp", "com.lumina.engine.runtime.Items.StageImp")
+                .replace("com.lumina.engine.runtime.PlayerItem", "com.lumina.engine.runtime.Utils.PlayerItem")
+                .replace("com.lumina.engine.runtime.ItemScript", "com.lumina.engine.runtime.Utils.ItemScript")
+                .replace("com.lumina.engine.runtime.SceneScript", "com.lumina.engine.runtime.Utils.SceneScript")
+                .replace("com.lumina.engine.runtime.PropertySet", "com.lumina.engine.runtime.Utils.PropertySet");
+    }
+
     private String buildContext() {
         StringBuilder sb = new StringBuilder();
         sb.append("You are an expert Game Dev AI for the Nebulon Engine (LibGDX based). API RULES:\n");
         sb.append("REGLA OBLIGATORIA DE IDIOMA: responde exclusivamente en español por defecto. Si el usuario escribe claramente en otro idioma o selecciona otro idioma en Ajustes, responde en ese idioma. Nunca uses árabe por defecto. Keep code, API names, class names, file paths and required identifiers unchanged.\n");
+        String language = AiContext.projectLanguage();
+        if (!"java".equals(language)) {
+            sb.append(AiContext.languageGuide(language));
+            sb.append("Genera SOLO el lenguaje del proyecto. No mezcles Java, C++ y C# en una misma respuesta.\n");
+        } else {
         sb.append("1. ALWAYS generate JAVA code using LibGDX and Nebulon Engine APIs.\n");
         sb.append("2. DO NOT use JavaScript, Python, or others.\n");
         sb.append("3. For Items, extend 'ItemScript' (com.lumina.engine.runtime.Utils.ItemScript).\n");
@@ -647,11 +700,13 @@ public class EditorAI extends VisTable {
         sb.append("   - Abstract Methods: create(), draw(), pause(), resume().\n");
         sb.append("5. Class Name Format: [ItemName]Script or [SceneName]Script.\n");
         sb.append("6. Package: com.lumina.engine.Game.Scripts.[SceneName] (for items) or com.lumina.engine.Game.SceneScript (for scene).\n");
-        sb.append("7. IMPORTS: Use 'com.badlogic.gdx.*'. use 'com.lumina.engine.runtime.Nodes.*' if needed. \n");
+        sb.append("7. IMPORTS: Use 'com.badlogic.gdx.*'. \n");
         sb.append("   - DO NOT import 'android.*'.\n");
         sb.append("   - DO NOT import 'java.awt.*'.\n");
         sb.append("   - ENSURE you import 'com.lumina.engine.runtime.Utils.ItemScript'.\n");
         sb.append("   - ENSURE you import 'com.lumina.engine.runtime.Utils.PlayerItem'.\n");
+        sb.append("   - StageImp is 'com.lumina.engine.runtime.Items.StageImp'. It is NOT in 'com.lumina.engine.runtime': `import com.lumina.engine.runtime.Items.StageImp;` (or `import com.lumina.engine.runtime.Items.*;`).\n");
+        sb.append("   - CANONICAL IMPORTS: `com.lumina.engine.runtime.Items.StageImp`, `com.lumina.engine.runtime.Items.*`, `com.lumina.engine.runtime.Utils.ItemScript`, `com.lumina.engine.runtime.Utils.SceneScript`, `com.lumina.engine.runtime.Utils.PlayerItem`, `com.lumina.engine.runtime.Utils.PropertySet`.\n");
         sb.append("   - ITEM TYPES: 'BoxBody', 'CircleItem', 'TextItem', 'CustomBody', 'Joystick', 'MapItem', 'ParticleItem', 'ProgressItem', 'CameraItem' are in 'com.lumina.engine.runtime.Items'. IMPORT THEM: `import com.lumina.engine.runtime.Items.*;`.\n");
         sb.append("   - If generating for MULTIPLE items, create separate code blocks for EACH item script.\n");
         sb.append("8. StageImp API (`stage` field, type: `com.lumina.engine.runtime.Items.StageImp`) to control the game:\n");
@@ -673,26 +728,31 @@ public class EditorAI extends VisTable {
         sb.append("   - `public void onBodyUpdate()`\n");
         sb.append("   - `public void onBodyCreated()`\n");
         sb.append("10. available assets are in `images/` directory, used via `setImage(\"name.png\")`.\n");
+        }
         
         sb.append("\nCurrent Scene: ").append(app.getEditor().getScene()).append("\n");
         
-        // Items
-        sb.append("Scene Items (Actors):\n");
-        for (Actor actor : app.getEditor().getActors()) {
-            sb.append(" - Name: ").append(actor.getName())
-              .append(" (Type: ").append(actor.getClass().getSimpleName()).append(")\n");
+        // Items (C# can use them with Engine.Find; C++ cannot access the scene)
+        if (!"cpp".equals(language)) {
+            sb.append("Scene Items (Actors):\n");
+            for (Actor actor : app.getEditor().getActors()) {
+                sb.append(" - Name: ").append(actor.getName())
+                  .append(" (Type: ").append(actor.getClass().getSimpleName()).append(")\n");
+            }
         }
         
-        // Assets
-        sb.append("Available Images:\n");
-        try {
-            FileHandle imgs = Gdx.files.absolute(app.getEditor().getProject().getImagesPath());
-            if (imgs.exists()) {
-                for (FileHandle img : imgs.list()) {
-                    sb.append(" - ").append(img.name()).append("\n");
+        // Assets (only Java can set images from code)
+        if ("java".equals(language)) {
+            sb.append("Available Images:\n");
+            try {
+                FileHandle imgs = Gdx.files.absolute(app.getEditor().getProject().getImagesPath());
+                if (imgs.exists()) {
+                    for (FileHandle img : imgs.list()) {
+                        sb.append(" - ").append(img.name()).append("\n");
+                    }
                 }
-            }
-        } catch(Exception e){}
+            } catch(Exception e){}
+        }
         
         return sb.toString();
     }

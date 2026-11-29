@@ -17,6 +17,7 @@ import com.lumina.engine.editor.TestApp;
 import com.lumina.engine.editor.items.EditorItem;
 import com.lumina.engine.git.AiDocs;
 import com.lumina.engine.ui.Bridge;
+import com.lumina.engine.ui.ai.AiContext;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -77,6 +78,7 @@ final class CoreTools {
             LibgdxEditor ed = app.getEditor();
             Project p = ed.getProject();
             o.addProperty("project", new File(p.getPath()).getName());
+            o.addProperty("project_language", AiContext.projectLanguage());
             o.addProperty("scene", ed.getScene());
             JsonArray sc = new JsonArray();
             for (String n : Proj.scenes(p)) sc.add(n);

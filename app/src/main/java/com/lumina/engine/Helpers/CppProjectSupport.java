@@ -31,6 +31,8 @@ public final class CppProjectSupport {
                 "#pragma once\n#include <cstdint>\nnamespace lumina {\nvoid update(float deltaSeconds);\nconst char* version();\nvoid log(const char* message);\n}\n");
         write(new File(cppDir, "lumina_user_bridge.cpp"),
                 "#include <jni.h>\n#include \"lumina_game.h\"\n\nextern \"C\" JNIEXPORT void JNICALL Java_com_lumina_engine_runtime_NativeUserGame_nativeUpdate(JNIEnv*, jclass, jfloat deltaSeconds) {\n    lumina::update(deltaSeconds);\n}\n");
+        write(new File(cppDir, "lumina_runtime.cpp"),
+                "#include \"lumina_game.h\"\n#include <android/log.h>\n\nnamespace lumina {\n\nvoid log(const char* message) {\n    __android_log_print(ANDROID_LOG_INFO, \"LuminaGame\", \"%s\", message ? message : \"\");\n}\n\nconst char* version() {\n    return \"Lumina C++ Runtime 1.0\";\n}\n\n}\n");
 
         StringBuilder cmake = new StringBuilder();
         cmake.append("cmake_minimum_required(VERSION 3.22)\n")
@@ -40,6 +42,7 @@ public final class CppProjectSupport {
         cmake.append("add_library(lumina_user_game SHARED\n");
         for (String source : sources) cmake.append("    ").append(toCmakePath(source)).append("\n");
         cmake.append("    lumina_user_bridge.cpp\n")
+             .append("    lumina_runtime.cpp\n")
              .append(")\n")
              .append("find_library(log-lib log)\n")
              .append("target_include_directories(lumina_user_game PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})\n")
@@ -54,7 +57,7 @@ public final class CppProjectSupport {
         if (files == null) return result;
         for (File file : files) {
             String name = file.getName();
-            if (name.equals("lumina_user_bridge.cpp")) continue;
+            if (name.equals("lumina_user_bridge.cpp") || name.equals("lumina_runtime.cpp")) continue;
             if (file.isDirectory()) {
                 if (!name.equals(".git") && !name.equals("build") && !name.equals(".gradle"))
                     collect(file, base, headers, result);

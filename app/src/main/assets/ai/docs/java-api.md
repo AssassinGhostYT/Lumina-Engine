@@ -1,5 +1,7 @@
 # Java API (use only when blocks cannot do it)
 
+This topic is for projects with `"language": "java"` in `configs/project.json`. For C++ projects read `cpp-api`; for C# projects read `csharp-api`.
+
 Blocks first. Raw Java is for: key polling, text alignment, arrays/lists, string work, anything with `final` copies, reading files. Three places for Java:
 
 1. A `codeLine` block or `"java"` in `events` (statements inside an event, no method header).
@@ -19,6 +21,7 @@ Blocks first. Raw Java is for: key polling, text alignment, arrays/lists, string
 
 - `<Script>` is the element's `Script` property (default = the element name). The script class is attached automatically when its file exists, via `new ...Script().setItem(element).setStage(this)`; it needs a public no-arg constructor (the default one). Keep scene names lowercase so folder and package agree.
 - Imports usually needed: `com.lumina.engine.runtime.Utils.ItemScript`, `com.lumina.engine.runtime.Utils.PlayerItem`, `com.lumina.engine.runtime.Utils.SceneScript`, `com.lumina.engine.runtime.Items.*`, `com.badlogic.gdx.math.Vector2`, `com.badlogic.gdx.Gdx`, `com.badlogic.gdx.utils.Timer`.
+- `StageImp` is `com.lumina.engine.runtime.Items.StageImp` (NOT `com.lumina.engine.runtime.StageImp`). `PlayerItem`, `ItemScript`, `SceneScript` and `PropertySet` are in `com.lumina.engine.runtime.Utils`; item types (`BoxBody`, `CircleItem`, ...) are in `com.lumina.engine.runtime.Items`.
 - Scripts and events of the same element both run. After writing Java with `files`, call `build` to see the compile errors.
 
 ### ItemScript (element script)
