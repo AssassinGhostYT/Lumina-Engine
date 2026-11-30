@@ -10,7 +10,8 @@ import java.util.Locale;
 /**
  * 2D / 3D filter of the blocks. A block (or a category, a custom block, a section of the block creator) is made for 2D
  * scenes, 3D scenes or both ("dims": "2D", "3D", "BOTH"; missing = BOTH so old files keep working). A scene is 3D when
- * {@code <project>/configs/<scene>.json} has {@code "sceneType": "3D"} (missing = 2D). No Android code.
+ * {@code <project>/configs/<scene>.json} has {@code "sceneType": "3D"}; "2.5D" is a 3D world with a 2D layer, so it
+ * shows both kinds of blocks. Missing = 2D. No Android code.
  */
 public final class SceneDims {
 	private SceneDims() {
@@ -18,6 +19,19 @@ public final class SceneDims {
 
 	/** Bit flags: a block for 2D scenes, for 3D scenes, or both. */
 	public static final int D2 = 1, D3 = 2, BOTH = 3;
+
+	/** Scene type stored in {@code configs/<scene>.json}. */
+	public static final String TYPE_2D = "2D", TYPE_3D = "3D", TYPE_25D = "2.5D";
+
+	/** True for a 3D world: "3D" and "2.5D". */
+	public static boolean is3DType(String type) {
+		return type != null && (TYPE_3D.equalsIgnoreCase(type.trim()) || TYPE_25D.equalsIgnoreCase(type.trim()));
+	}
+
+	/** True only for "2.5D". */
+	public static boolean is25DType(String type) {
+		return type != null && TYPE_25D.equalsIgnoreCase(type.trim());
+	}
 
 	/** "2D", "3D", "BOTH" (also "ALL", "2D3D", "2D/3D", "any") -> flags; null / empty / unknown -> BOTH. */
 	public static int parse(String s) {
@@ -58,25 +72,33 @@ public final class SceneDims {
 		return (dims & sceneMode) != 0;
 	}
 
-	/** True when {@code configs/<scene>.json} of the project says "sceneType": "3D". */
-	public static boolean is3D(String projectPath, String scene) {
-		if (projectPath == null || scene == null || scene.length() == 0) return false;
+	/** Scene type of {@code configs/<scene>.json}: "2.5D", "3D" or "2D" (missing / unreadable). */
+	public static String typeOf(String projectPath, String scene) {
+		if (projectPath == null || scene == null || scene.length() == 0) return TYPE_2D;
 		try {
 			File f = new File(new File(projectPath, "configs"), scene + ".json");
-			if (!f.isFile()) return false;
+			if (!f.isFile()) return TYPE_2D;
 			String text = BehaviorBlocks.readFile(f);
 			JsonElement root = JsonParser.parseString(text);
-			if (!root.isJsonObject()) return false;
+			if (!root.isJsonObject()) return TYPE_2D;
 			JsonElement t = root.getAsJsonObject().get("sceneType");
-			return t != null && t.isJsonPrimitive() && "3D".equalsIgnoreCase(t.getAsString().trim());
+			if (t == null || !t.isJsonPrimitive()) return TYPE_2D;
+			String type = t.getAsString().trim();
+			return is25DType(type) ? TYPE_25D : TYPE_3D.equalsIgnoreCase(type) ? TYPE_3D : TYPE_2D;
 		} catch (Throwable e) {
-			return false;
+			return TYPE_2D;
 		}
 	}
 
-	/** {@link #D3} or {@link #D2} for a scene of a project. */
+	/** True when {@code configs/<scene>.json} of the project is a 3D world ("3D" or "2.5D"). */
+	public static boolean is3D(String projectPath, String scene) {
+		return is3DType(typeOf(projectPath, scene));
+	}
+
+	/** {@link #D3}, {@link #D2}, or {@link #BOTH} for a 2.5D scene (3D world + 2D layer). */
 	public static int modeOf(String projectPath, String scene) {
-		return is3D(projectPath, scene) ? D3 : D2;
+		String type = typeOf(projectPath, scene);
+		return is25DType(type) ? BOTH : is3DType(type) ? D3 : D2;
 	}
 
 	/** Mode of the scene of an event file (".../Events/<scene>/..."); {@link #D2} when it can't be told. */

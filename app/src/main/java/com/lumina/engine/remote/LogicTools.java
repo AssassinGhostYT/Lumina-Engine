@@ -309,14 +309,17 @@ final class LogicTools {
                 active = com.lumina.engine.blocks.SceneBehaviors.inProject(projectPath, Proj.sceneOrDefault(sceneArg));
             } catch (Throwable ignored) {
             }
-            // 2D / 3D scene: only the blocks made for this kind of scene (all:true lists both)
+            // 2D / 3D / 2.5D scene: only the blocks made for this kind of scene (all:true lists both)
             int mode = 0;
+            String sceneType = com.lumina.engine.blocks.SceneDims.TYPE_2D;
             try {
-                mode = com.lumina.engine.blocks.SceneDims.modeOf(projectPath, Proj.sceneOrDefault(sceneArg));
+                String sceneName = Proj.sceneOrDefault(sceneArg);
+                mode = com.lumina.engine.blocks.SceneDims.modeOf(projectPath, sceneName);
+                sceneType = com.lumina.engine.blocks.SceneDims.typeOf(projectPath, sceneName);
             } catch (Throwable ignored) {
             }
             final int sceneMode = showAll ? 0 : mode;
-            out.addProperty("scene_type", mode == com.lumina.engine.blocks.SceneDims.D3 ? "3D" : "2D");
+            out.addProperty("scene_type", sceneType);
             JsonArray statements = new JsonArray();
             JsonArray cats = new JsonArray();
             for (Map.Entry<String, ArrayList<BlockCatalog.Def>> e : BlockCatalog.CATEGORIES.entrySet()) {

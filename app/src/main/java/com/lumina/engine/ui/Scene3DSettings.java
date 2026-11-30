@@ -59,7 +59,12 @@ public final class Scene3DSettings {
 
 	/** Values a new 3D scene starts with. */
 	public static void defaults(PropertySet<String, Object> cfg) {
-		cfg.put("sceneType", "3D");
+		defaults(cfg, "3D");
+	}
+
+	/** Values a new 3D / 2.5D scene starts with; {@code type} is stored as sceneType. */
+	public static void defaults(PropertySet<String, Object> cfg, String type) {
+		cfg.put("sceneType", type == null || type.isEmpty() ? "3D" : type);
 		for (String[] f : FIELDS) if (!cfg.containsKey(f[0])) cfg.put(f[0], f[2]);
 	}
 
@@ -184,7 +189,8 @@ public final class Scene3DSettings {
 					Bridge.gl(() -> {
 						LibgdxEditor ed = Bridge.editor();
 						PropertySet<String, Object> cfg = ed.getConfig();
-						cfg.put("sceneType", "3D");
+						String type = String.valueOf(cfg.get("sceneType"));
+						cfg.put("sceneType", com.lumina.engine.blocks.SceneDims.is25DType(type) ? "2.5D" : "3D");
 						for (java.util.Map.Entry<String, String> e : out.entrySet()) cfg.put(e.getKey(), e.getValue());
 						ed.saveConfig();
 						Editor3D e3 = ed.get3D();

@@ -16,7 +16,7 @@ public final class EditorProfiler {
                 + "FPS: " + Gdx.graphics.getFramesPerSecond() + "\n"
                 + String.format(java.util.Locale.US, "Delta: %.2f ms\n", Gdx.graphics.getDeltaTime() * 1000f)
                 + "Elementos: " + actors + "\n"
-                + "Escena: " + ed.getScene() + (ed.is3DScene() ? " (3D)" : " (2D)") + "\n"
+                + "Escena: " + ed.getScene() + (ed.is25DScene() ? " (2.5D)" : ed.is3DScene() ? " (3D)" : " (2D)") + "\n"
                 + "Memoria Java: " + used + " / " + total + " MB\n"
                 + "Memoria nativa: " + (android.os.Debug.getNativeHeapAllocatedSize() / (1024 * 1024)) + " MB\n\n"
                 + "Consejo: si baja el FPS, reduce partículas, luces, sombras o elementos visibles.";

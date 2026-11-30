@@ -65,7 +65,7 @@ final class PhysicsInfo {
             if (f.is3D) {
                 // 3D scene: Bullet physics in meters, gravity from the scene settings (Gravity Y, default -9.81)
                 is3D[0] = true;
-                out.addProperty("sceneType", "3D");
+                out.addProperty("sceneType", f.type);
                 if (gravity[0] <= 0) {
                     double gy = -9.81;
                     try {

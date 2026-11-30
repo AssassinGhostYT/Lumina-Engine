@@ -235,7 +235,9 @@ public class ExportThread extends Thread {
 			java.io.File[] cfgs = new java.io.File(project+"/configs").listFiles();
 			if(cfgs != null) for(java.io.File f : cfgs){
 				String t = FileUtil.readFile(f.getAbsolutePath());
-				if(t != null && t.replace(" ","").contains("\"sceneType\":\"3D\"")) { has3D = true; break; }
+				if(t == null) continue;
+				String flat = t.replace(" ","");
+				if(flat.contains("\"sceneType\":\"3D\"") || flat.contains("\"sceneType\":\"2.5D\"")) { has3D = true; break; }
 			}
 			ZipFile z = new ZipFile(apk);
 			java.util.ArrayList<String> rm = new java.util.ArrayList<>();

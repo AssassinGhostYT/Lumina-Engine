@@ -110,17 +110,17 @@ final class EditTools {
                 if (!asked.isEmpty() && !asked.equals("landscape") && !asked.equals("portrait"))
                     return ToolResult.error("orientation must be 'landscape' or 'portrait' (got '" + asked + "')");
                 final String wantOr = asked;
-                // scene kind of a NEW scene: type "3D" (also scene_type / config.sceneType / 3d:true), default 2D
+                // scene kind of a NEW scene: type "3D" / "2.5D" (also scene_type / config.sceneType / 3d:true), default 2D
                 String kind = CoreTools.s(a, "type");
                 if (kind.isEmpty()) kind = CoreTools.s(a, "scene_type");
                 if (kind.isEmpty()) kind = CoreTools.s(a, "sceneType");
                 if (kind.isEmpty() && config != null) kind = CoreTools.s(config, "sceneType");
                 if (kind.isEmpty() && CoreTools.b(a, "3d", false)) kind = "3D";
                 kind = kind.trim().toUpperCase(Locale.ROOT);
-                if (!kind.isEmpty() && !kind.equals("2D") && !kind.equals("3D"))
-                    return ToolResult.error("type must be '2D' or '3D' (got '" + kind + "')");
-                if (kind.equals("3D") && !action.equals("create"))
-                    return ToolResult.error("type '3D' is only for create (copy keeps the kind of the copied scene)");
+                if (!kind.isEmpty() && !kind.equals("2D") && !kind.equals("3D") && !kind.equals("2.5D"))
+                    return ToolResult.error("type must be '2D', '2.5D' or '3D' (got '" + kind + "')");
+                if (com.lumina.engine.blocks.SceneDims.is3DType(kind) && !action.equals("create"))
+                    return ToolResult.error("type '" + kind + "' is only for create (copy keeps the kind of the copied scene)");
                 final String sceneKind = kind.isEmpty() ? "2D" : kind;
                 if (config != null) config.remove("sceneType");
                 final String projectOr = action.equals("create") ? Gl.run(() -> Proj.projectOrientation(target)) : null;
@@ -133,7 +133,7 @@ final class EditTools {
                 });
                 if (err != null) return ToolResult.error(err);
                 Proj.waitLoaded(20_000);
-                if (sceneKind.equals("3D")) Gl.sleep(400); // the starter ground, cube and camera are added right after loading
+                if (com.lumina.engine.blocks.SceneDims.is3DType(sceneKind)) Gl.sleep(400); // the starter camera and elements are added right after loading
                 if (config != null && config.size() > 0) configure(config);
                 String extra = "";
                 if (action.equals("create")) {
@@ -153,7 +153,9 @@ final class EditTools {
                         String note = "";
                         if (!wantOr.isEmpty() && !wantOr.equals(projectOr))
                             note = " NOTE: the other scenes are " + projectOr.toUpperCase(Locale.ROOT) + "; an exported game has ONE screen orientation, keep all scenes the same unless you really mean it.";
-                        if (sceneKind.equals("3D"))
+                        if ("2.5D".equals(sceneKind))
+                            note += " 2.5D scene: a 3D world with an orthographic CAMERA3D and a billboard QUAD sprite (set Texture in its properties). Use OBJ3D sprites / 3D shapes in METERS (y up) and the normal 2D layer for HUD. read_docs {topic:'scenes', section:'3D scenes'}.";
+                        else if ("3D".equals(sceneKind))
                             note += " 3D scene: it starts with a ground PLANE, a CUBE and an active CAMERA3D (rename/replace them, see scene_dump). 3D elements: OBJ3D, LIGHT3D, CAMERA3D in METERS (y up); settings via configure (Render Mode, Lighting Preset, Sky, Fog, Gravity Y, Quality, Post Effect...). read_docs {topic:'scenes', section:'3D scenes'}.";
                         return fixed + note;
                     });
@@ -175,7 +177,7 @@ final class EditTools {
                 return ToolResult.text(configure(config) + " " + Gl.run(() -> SceneInfo.describe(Proj.editor(), Proj.project(), Proj.editor().getScene())));
             }
             default:
-                return ToolResult.error("Unknown action '" + action + "'. Use list|open|create|rename|copy|delete|configure (create {type:'3D'} makes a 3D scene).");
+                return ToolResult.error("Unknown action '" + action + "'. Use list|open|create|rename|copy|delete|configure (create {type:'3D'} makes a 3D scene, {type:'2.5D'} makes a 2.5D sprite scene).");
         }
     }
 
@@ -207,8 +209,8 @@ final class EditTools {
                 }
                 switch (k) {
                     case "sceneType":
-                        if (!v.equalsIgnoreCase(is3D ? "3D" : "2D"))
-                            sb.append("sceneType cannot be changed (make a new scene with scenes create {type:'").append(is3D ? "2D" : "3D").append("'}); ");
+                        if (!v.equalsIgnoreCase(ed.is25DScene() ? "2.5D" : is3D ? "3D" : "2D"))
+                            sb.append("sceneType cannot be changed (make a new scene with scenes create {type:'2D'|'2.5D'|'3D'}); ");
                         break;
                     case "sceneColor": ed.setSceneColor(v.startsWith("#") ? v : "#" + v); break;
                     case "Ambient Light":
@@ -238,7 +240,7 @@ final class EditTools {
                 ed.saveConfig();
             }
             if (changed3D) {
-                ed.getConfig().put("sceneType", "3D");
+                ed.getConfig().put("sceneType", ed.is25DScene() ? "2.5D" : "3D");
                 ed.saveConfig();
                 try {
                     if (ed.get3D() != null) ed.get3D().configure(ed.getConfig());
@@ -496,7 +498,7 @@ final class EditTools {
             switch (op) {
                 case "add": {
                     String type = CoreTools.s(o, "type");
-                    if (type.isEmpty()) return res(op, name, false, "type is required (BOX, CIRCLE, TEXT, JOYSTICK, PROGRESS, CUSTOM, PARTICLE, CAMERA, MAP, GROUP, UIHOLDER, LIGHT, CAMERAVIEW; 3D scenes: OBJ3D, LIGHT3D, CAMERA3D)");
+                    if (type.isEmpty()) return res(op, name, false, "type is required (BOX, CIRCLE, TEXT, JOYSTICK, PROGRESS, CUSTOM, PARTICLE, CAMERA, MAP, GROUP, UIHOLDER, LIGHT, CAMERAVIEW; 3D / 2.5D scenes: OBJ3D, LIGHT3D, CAMERA3D)");
                     if (!name.isEmpty() && ed.getBodiesList().contains(name)) return res(op, name, false, "an element named '" + name + "' already exists (use set)");
                     if (!name.isEmpty() && !name.matches("[A-Za-z_][A-Za-z0-9_]*")) return res(op, name, false, "name must be letters, digits and _ (not starting with a digit)");
                     String t = type.toUpperCase(Locale.ROOT).replace(" ", "");

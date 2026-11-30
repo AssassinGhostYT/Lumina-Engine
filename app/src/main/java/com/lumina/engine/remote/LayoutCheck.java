@@ -138,7 +138,7 @@ final class LayoutCheck {
                     add(problems, "no_active_camera3d", null, null, "No CAMERA3D has Active true: set Active true on the main camera.");
             }
             out.addProperty("scene", scene);
-            out.addProperty("sceneType", frame.is3D ? "3D" : "2D");
+            out.addProperty("sceneType", frame.type);
             if (frame.is3D) {
                 out.addProperty("elements_3d", n3d);
                 out.addProperty("note_3d", "Only the 2D layer (px) and the 3D camera are checked here; 3D positions are meters. Look at the 3D world with screenshot.");

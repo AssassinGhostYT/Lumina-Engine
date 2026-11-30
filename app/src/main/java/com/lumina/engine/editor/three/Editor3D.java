@@ -148,6 +148,13 @@ public class Editor3D {
 		updateCamera();
 	}
 
+	/** 2.5D: straight-on front view (no perspective tilt). */
+	public void viewFrontFlat() {
+		pitch = 0;
+		yaw = 0;
+		updateCamera();
+	}
+
 	public void viewSide() {
 		pitch = -5;
 		yaw = 90;

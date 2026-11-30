@@ -98,7 +98,7 @@ final class CoreTools {
             o.addProperty("orientation", ed.isLandscape() ? "landscape" : "portrait");
             // plain words first: this is the frame every x/y/width/height you type lives in
             o.addProperty("frame", SceneInfo.describe(ed, p, ed.getScene()));
-            o.addProperty("sceneType", !ed.isLoading() && ed.is3DScene() ? "3D" : "2D");
+            o.addProperty("sceneType", SceneInfo.typeOf(ed, p, ed.getScene()));
             o.addProperty("project_orientation", Proj.projectOrientation(null));
             JsonObject logic = new JsonObject();
             logic.addProperty("width", ed.getLogicWidth());
@@ -208,7 +208,7 @@ final class CoreTools {
                     }
                 }
                 so.addProperty("frame", SceneInfo.describe(ed, p, n));
-                so.addProperty("sceneType", SceneInfo.is3DScene(ed, p, n) ? "3D" : "2D");
+                so.addProperty("sceneType", SceneInfo.typeOf(ed, p, n));
                 scenes.add(so);
             }
             o.add("scenes", scenes);
@@ -325,7 +325,7 @@ final class CoreTools {
             boolean live = scene.equals(ed.getScene());
             if (live && ed.isLoading()) throw new Gl.ToolError("The scene is still loading, try again in a moment.");
             o.addProperty("frame", SceneInfo.describe(ed, p, scene));
-            o.addProperty("sceneType", SceneInfo.is3DScene(ed, p, scene) ? "3D" : "2D");
+            o.addProperty("sceneType", SceneInfo.typeOf(ed, p, scene));
             FileHandle cf = Gdx.files.absolute(p.getConfig(scene));
             try {
                 if (cf.exists()) o.add("config", JsonParser.parseString(cf.readString()));

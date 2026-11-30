@@ -819,6 +819,17 @@ public class ControlLayer extends Table {
 			com.badlogic.gdx.math.Vector3 p = ed.get3D() != null ? ed.get3D().spawnPoint() : new com.badlogic.gdx.math.Vector3();
 			float y = 0.5f;
 			if("OBJ3D".equals(kind)){
+				if("SPRITE".equals(preset)){
+					ps.put("Mesh","QUAD");
+					ps.put("Unlit","true");
+					ps.put("Double Sided","true");
+					ps.put("Billboard","true");
+					ps.put("Cast Shadows","false");
+					ps.put("Receive Shadows","false");
+					ps.put("Scale X","2");
+					ps.put("Scale Y","2");
+					y = 1f;
+				} else {
 				ps.put("Mesh",preset == null ? "CUBE" : preset);
 				if("PLANE".equals(preset)){ ps.put("Scale X","10"); ps.put("Scale Z","10"); y = 0; }
 				else if("TERRAIN".equals(preset)){ ps.put("Scale X","60"); ps.put("Scale Y","1"); ps.put("Scale Z","60"); ps.put("Terrain Noise","1"); ps.put("Color","#7CB65A"); y = 0; }
@@ -833,6 +844,7 @@ public class ControlLayer extends Table {
 					ps.put("Lock Rotation Z","true");
 					ps.put("Color","#A6D928");
 					y = 1f;
+				}
 				}
 			} else if("LIGHT3D".equals(kind)){
 				ps.put("Light Kind",preset == null ? "POINT" : preset);
@@ -1072,14 +1084,42 @@ public class ControlLayer extends Table {
 				if(sceneAction == SceneAction.CREATE){
 				    Boolean land = orientation == null || orientation.isEmpty() ? null : Boolean.valueOf(!orientation.equalsIgnoreCase("portrait"));
 				    com.lumina.engine.editor.ProjectOrientation.seed(app.getEditor().getProject(),name,land);
-				    if("3D".equals(pendingSceneType)) seed3D(name);
+				    if(com.lumina.engine.blocks.SceneDims.is3DType(pendingSceneType)) seed3D(name);
 				}
-				final boolean newScene3D = "3D".equals(pendingSceneType);
+				final boolean newScene25D = com.lumina.engine.blocks.SceneDims.is25DType(pendingSceneType);
+				final boolean newScene3D = com.lumina.engine.blocks.SceneDims.is3DType(pendingSceneType);
 				app.openSceneInNewEditor(name);
 				if(sceneAction == SceneAction.CREATE){
 					final com.lumina.engine.editor.LibgdxEditor ne = app.getEditor();
 					ne.whenLoaded(()->{
-						if(newScene3D){
+						if(newScene25D){
+							actionAdd3D("OBJ3D","SPRITE");
+							com.lumina.engine.Helpers.PropertySet<String,Object> sprite = com.lumina.engine.Helpers.PropertySet.getPropertySet(ne.getSelectedActor());
+							sprite.put("name","Sprite");
+							sprite.put("Color","#42E6A0");
+							sprite.put("Scale X","2");
+							sprite.put("Scale Y","3");
+							sprite.put("Unlit","true");
+							sprite.put("Double Sided","true");
+							sprite.put("Cast Shadows","false");
+							sprite.put("Receive Shadows","false");
+							ne.getSelectedActor().setName("Sprite");
+							((com.lumina.engine.editor.items.Editor3DItem)ne.getSelectedActor()).update();
+							actionAdd3D("CAMERA3D",null);
+							com.lumina.engine.Helpers.PropertySet<String,Object> camera = com.lumina.engine.Helpers.PropertySet.getPropertySet(ne.getSelectedActor());
+							camera.put("name","Camera");
+							camera.put("x","0");
+							camera.put("y","0");
+							camera.put("z","10");
+							camera.put("Rotation X","0");
+							camera.put("Rotation Y","0");
+							camera.put("Orthographic","true");
+							camera.put("Ortho Size","10");
+							camera.put("Active","true");
+							ne.getSelectedActor().setName("Camera");
+							((com.lumina.engine.editor.items.Editor3DItem)ne.getSelectedActor()).update();
+							if(ne.get3D()!=null) ne.get3D().viewFrontFlat();
+						} else if(newScene3D){
 							actionAdd3D("OBJ3D","PLANE");
                             com.lumina.engine.editor.LibgdxEditor sceneEditor = app.getEditor();
                             for (com.badlogic.gdx.scenes.scene2d.Actor a : sceneEditor.getActors()) {
@@ -1135,7 +1175,7 @@ public class ControlLayer extends Table {
 			String txt = f.exists() ? f.readString() : Gdx.files.internal("scene.json").readString();
 			com.lumina.engine.Helpers.PropertySet<String,Object> cfg = com.lumina.engine.editor.Utils.getProperty(txt);
 			if(cfg == null) cfg = new com.lumina.engine.Helpers.PropertySet<>();
-			com.lumina.engine.ui.Scene3DSettings.defaults(cfg);
+			com.lumina.engine.ui.Scene3DSettings.defaults(cfg, com.lumina.engine.blocks.SceneDims.is25DType(pendingSceneType) ? "2.5D" : "3D");
 			f.writeString(cfg.toString(),false);
 		} catch(Throwable t){
 			Gdx.files.external("logs/scene3d.error.txt").writeString(Utils.getStackTraceString(t)+"\n",true);

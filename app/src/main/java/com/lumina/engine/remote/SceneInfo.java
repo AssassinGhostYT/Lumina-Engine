@@ -25,7 +25,9 @@ final class SceneInfo {
         String scene = "";
         /** true when the numbers come from the phone screen because the config has none */
         boolean guessed;
-        /** 3D scene (config "sceneType":"3D"): the 3D elements use meters, the frame above is only the 2D layer (HUD). */
+        /** "2D", "3D" or "2.5D" (config sceneType). */
+        String type = "2D";
+        /** 3D world ("3D" or "2.5D"): the 3D elements use meters, the frame above is only the 2D layer (HUD). */
         boolean is3D;
     }
 
@@ -40,25 +42,36 @@ final class SceneInfo {
         return m != null && is3DType(m.get("TYPE"));
     }
 
-    /** "3D" or "2D" for a scene: live flag of the open one, else its config file. */
-    static boolean is3DScene(LibgdxEditor ed, Project p, String scene) {
-        if (ed != null && scene.equals(ed.getScene()) && !ed.isLoading()) return ed.is3DScene();
+    /** "2.5D", "3D" or "2D" for a scene: live flag of the open one, else its config file. */
+    static String typeOf(LibgdxEditor ed, Project p, String scene) {
+        if (ed != null && scene.equals(ed.getScene()) && !ed.isLoading())
+            return ed.is25DScene() ? "2.5D" : ed.is3DScene() ? "3D" : "2D";
         try {
             FileHandle cf = Gdx.files.absolute(p.getConfig(scene));
             if (cf.exists()) {
                 JsonObject c = JsonParser.parseString(cf.readString()).getAsJsonObject();
-                return c.has("sceneType") && "3D".equalsIgnoreCase(c.get("sceneType").getAsString());
+                if (c.has("sceneType")) {
+                    String t = c.get("sceneType").getAsString().trim();
+                    if (com.lumina.engine.blocks.SceneDims.is25DType(t)) return "2.5D";
+                    if ("3D".equalsIgnoreCase(t)) return "3D";
+                }
             }
         } catch (Exception ignored) {
         }
-        return false;
+        return "2D";
+    }
+
+    /** True for a 3D world ("3D" or "2.5D"): live flag of the open one, else its config file. */
+    static boolean is3DScene(LibgdxEditor ed, Project p, String scene) {
+        return com.lumina.engine.blocks.SceneDims.is3DType(typeOf(ed, p, scene));
     }
 
     /** Frame of a scene: live editor values when it is the open one, else its config file. */
     static Frame of(LibgdxEditor ed, Project p, String scene) {
         Frame f = new Frame();
         f.scene = scene;
-        f.is3D = is3DScene(ed, p, scene);
+        f.type = typeOf(ed, p, scene);
+        f.is3D = com.lumina.engine.blocks.SceneDims.is3DType(f.type);
         if (ed != null && scene.equals(ed.getScene()) && !ed.isLoading()) {
             ed.getConfig(); // reload the config first: the orientation flag follows it
             f.landscape = ed.isLandscape();
@@ -94,7 +107,8 @@ final class SceneInfo {
         String s = "scene '" + f.scene + "': " + (f.landscape ? "LANDSCAPE" : "PORTRAIT") + ", " + Math.round(f.width) + " wide x " + Math.round(f.height)
                 + " tall (x 0.." + Math.round(f.width) + ", y 0.." + Math.round(f.height) + ", origin bottom-left, y up)";
         if (f.is3D)
-            s = "3D " + s + ". This px frame is only the 2D layer (HUD, joysticks, UIHOLDER, CAMERAVIEW); OBJ3D/LIGHT3D/CAMERA3D use METERS: x right, y UP, z toward the viewer (depth), ground at y 0";
+            s = f.type + " " + s + ". This px frame is only the 2D layer (HUD, joysticks, UIHOLDER, CAMERAVIEW); OBJ3D/LIGHT3D/CAMERA3D use METERS: x right, y UP, z toward the viewer (depth), ground at y 0"
+                    + ("2.5D".equals(f.type) ? "; the main camera is orthographic (flat front view) for 2D sprites in the 3D world" : "");
         return s;
     }
 
@@ -106,6 +120,6 @@ final class SceneInfo {
     static void put(JsonObject o, LibgdxEditor ed, Project p, String scene) {
         Frame f = of(ed, p, scene);
         o.addProperty("frame", describe(f));
-        o.addProperty("sceneType", f.is3D ? "3D" : "2D");
+        o.addProperty("sceneType", f.type);
     }
 }

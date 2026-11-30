@@ -37,7 +37,7 @@ A scene is one screen/level: its own elements, events, joints and variables. Fil
 | `or` | `landscape` (also stored as empty string) or `portrait`. |
 | `logicWidth` | The LONG side of the logic screen in pixels. |
 | `logicHeight` | The SHORT side of the logic screen in pixels. |
-| `sceneType` | `3D` for a 3D scene (set by `create {type:'3D'}`, read-only afterwards); missing = 2D. The 3D settings are in "3D scenes" below. |
+| `sceneType` | `3D` for a 3D scene, `2.5D` for a 3D world with an orthographic camera for sprites (set by `create {type:'3D'|'2.5D'}`, read-only afterwards); missing = 2D. The 3D settings are in "3D scenes" below. |
 
 Light quality keys (only if you really need them): `Enable Blur`, `Blur Number`, `Enable Culling`, `Gamma Correction`, `Enable Shadows`, `Use Diffuse Light`. They are written by the editor's light settings dialog.
 
@@ -72,6 +72,10 @@ Elements with `type: "UI"` are drawn on a fixed screen layer (not affected by th
 A scene is 2D (default) or 3D. Make a 3D one with `{"action":"create","name":"world","type":"3D"}` (any orientation). It is stored as `"sceneType":"3D"` in `configs/<scene>.json`; the kind cannot be changed later (make a new scene). `status`, `scene_dump`, `project_info`, `layout_check` and `physics_info` report `sceneType`. A new 3D scene starts with a ground `Plane`, a `Cube` and an active `Camera` (rename, change or delete them).
 
 A 3D scene is a normal scene with a 3D world drawn FIRST and the 2D layer on top: same events (OnCreate, OnStep, element onClick / onTouchStart / onTouchEnd by tapping the 3D object, OnBodyCreated, OnBodyUpdate, onBodyCollided / onBodyCollideEnd, scene onCollisionStart / onCollisionEnd), variables, scripts, behaviors, sounds and scene switching. 2D and 3D scenes mix freely in one game (2D menu -> 3D level).
+
+### 2.5D scenes
+
+`{"action":"create","name":"level","type":"2.5D"}` makes a **2.5D** scene: the same 3D world as above, but it starts with an **orthographic Camera3D** (`Orthographic:true`, `Ortho Size:10`) looking straight at the XY plane, plus a **billboard Quad sprite**. Use `OBJ3D` with `Mesh:"QUAD"`, a `Texture` and `Billboard:true` for characters, props and parallax layers; the normal 2D layer stays in pixels for the HUD. The Sprite preset in the Add panel does this in one tap. All 3D properties, physics (Bullet), lights, models and blocks also work here; 2.5D scenes show both 2D and 3D blocks.
 
 ### Units and axes
 - 3D elements (`OBJ3D`, `LIGHT3D`, `CAMERA3D`): **meters**. x right, **y UP**, z toward the viewer of the default camera (the default camera sits at z +8 looking toward -z). The ground is y 0; an object stands on it when `y` = half its height (a 1 m cube: y 0.5).

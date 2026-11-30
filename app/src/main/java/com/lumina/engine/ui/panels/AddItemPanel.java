@@ -81,6 +81,10 @@ public class AddItemPanel implements PanelHost.Panel {
             {"s3_camera", "Camera 3D", "CAMERA3D", "What the player sees; follow, orbit, first person.", "ما يراه اللاعب: تتبع، دوران، منظور أول.", "CAMERA3D", ""},
             {"s3_cameraview", "Camera view", "CAMERAVIEW", "Shows a camera live on screen (mirror, minimap).", "يعرض كاميرا مباشرة على الشاشة (مرآة، خريطة مصغرة).", "CAMERAVIEW", ""},
     };
+    /** 2.5D: a textured quad that always faces the camera. */
+    private static final String[][] SPRITES_25D = {
+            {"s25_sprite", "Sprite", "Cube", "Textured quad for characters, props and parallax layers. Set its Texture in Properties.", "مستطيل بصورته للشخصيات والأغراض وطبقات الخلفية. اختر Texture في الخصائص.", "OBJ3D", "SPRITE"},
+    };
     /** 2D layer of a 3D scene: indexes of BODIES that make sense on top of 3D. */
     private static final int[] OVERLAY_2D = {2, 3, 4, 0, 10};
 
@@ -91,6 +95,11 @@ public class AddItemPanel implements PanelHost.Panel {
         col.setPadding(Ui.dp(c, 10), Ui.dp(c, 4), Ui.dp(c, 10), Ui.dp(c, 12));
         com.lumina.engine.editor.LibgdxEditor ed = Bridge.app() == null ? null : Bridge.app().getEditor();
         if (ed != null && ed.is3DScene()) {
+            if (ed.is25DScene()) {
+                col.addView(Ui.sectionLabel(c, Tr.t("s25_sprites", "2.5D sprites")));
+                col.addView(grid3d(c, SPRITES_25D, ar));
+                col.addView(Ui.text(c, Tr.t("s25_hint", "Sprite = textured Quad. It faces the camera; turn Billboard off in Properties to keep it fixed."), 12, Ui.TEXT_3));
+            }
             col.addView(Ui.sectionLabel(c, Tr.t("s3_shapes", "3D shapes")));
             col.addView(grid3d(c, SHAPES_3D, ar));
             LinearLayout imp = Ui.button(c, R.drawable.ic_lumina_download, Tr.t("s3_import_glb", "Import 3D models or Unity package"), true, v -> importModels(c));

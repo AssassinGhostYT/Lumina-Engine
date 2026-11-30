@@ -105,6 +105,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private ProgressBar playProgress;
     private BuildConsole console;
     private ImageView consoleBtn;
+    private LogcatConsole logcat;
+    private ImageView logcatBtn;
     private LinearLayout loadingBox;
     private ProgressBar loadingBar;
     private TextView loadingText;
@@ -156,6 +158,10 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         console.setOnVisibilityChange(this::updateConsoleChip);
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         addView(console, cl);
+
+        logcat = new LogcatConsole(activity);
+        FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        addView(logcat, ll);
         buildLoadingBar();
         current = this;
         ControlLayer.nativeUi = this;
@@ -207,6 +213,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public void build() {
         Context c = activity;
         if (console != null) console.rebuild();
+        if (logcat != null) logcat.rebuild();
         chrome.removeAllViews();
         shields.clear();
         toolButtons.clear();
@@ -562,6 +569,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         }
         t.setClickable(true);
 
+        // logcat (opens the live console of this app, before Add as the first tool)
+        logcatBtn = Ui.iconButton(c, R.drawable.ic_lumina_terminal, Tr.t("logcat_title", "Logcat"), v -> toggleLogcat());
+        logcatBtn.setImageTintList(ColorStateList.valueOf(0xFF42E6A0));
+        Tut.tag(logcatBtn, "tool:logcat");
+        t.addView(logcatBtn);
+        t.addView(gap(c, vertical));
+
         // add (accent)
         ImageView add = Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("ui_add_element", "Add element"), v -> panels.toggle(addItem));
         add.setBackground(Ui.ripple(Ui.ACCENT, Ui.dp(c, 10)));
@@ -749,8 +763,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         });
     }
 
-    /** New scene: name + 2D / 3D choice in one dialog. */
+    /** New scene: name + 2D / 2.5D / 3D choice in one dialog. */
     private void newSceneDialog(String initial, boolean threeD) {
+        newSceneDialog(initial, threeD ? "3D" : "2D");
+    }
+
+    private void newSceneDialog(String initial, String initialType) {
         LinearLayout col = Ui.column(activity);
         col.setPadding(Ui.dp(activity, 20), Ui.dp(activity, 8), Ui.dp(activity, 20), 0);
         col.addView(Ui.text(activity, Tr.t("name", "Name") + " (A-Z, 0-9, _)", 13, Ui.TEXT_3));
@@ -758,23 +776,31 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         col.addView(name, Ui.matchWrap());
         col.addView(Ui.sectionLabel(activity, Tr.t("s3_scene_type", "Scene type")));
         LinearLayout row = Ui.row(activity);
-        final boolean[] is3d = {threeD};
+        final String[] type = {initialType == null || initialType.isEmpty() ? "2D" : initialType};
         TextView b2 = Ui.text(activity, Tr.t("s3_scene_2d", "2D scene"), 15, Ui.TEXT);
+        TextView b25 = Ui.text(activity, Tr.t("s3_scene_25d", "2.5D sprites"), 15, Ui.TEXT);
         TextView b3 = Ui.text(activity, Tr.t("s3_scene_3d", "3D scene"), 15, Ui.TEXT);
-        for (TextView b : new TextView[]{b2, b3}) {
+        TextView[] buttons = {b2, b25, b3};
+        String[] values = {"2D", "2.5D", "3D"};
+        for (TextView b : buttons) {
             b.setGravity(Gravity.CENTER);
             b.setTypeface(Typeface.DEFAULT_BOLD);
             b.setPadding(0, Ui.dp(activity, 14), 0, Ui.dp(activity, 14));
         }
         Runnable paint = () -> {
-            b2.setBackground(Ui.rounded(is3d[0] ? Ui.SURFACE_2 : 0xFF2B4A66, Ui.dp(activity, 10), is3d[0] ? Ui.BORDER : Ui.ACCENT, Ui.dp(activity, 2)));
-            b3.setBackground(Ui.rounded(is3d[0] ? 0xFF2B4A66 : Ui.SURFACE_2, Ui.dp(activity, 10), is3d[0] ? Ui.ACCENT : Ui.BORDER, Ui.dp(activity, 2)));
+            for (int i = 0; i < buttons.length; i++) {
+                boolean selected = values[i].equals(type[0]);
+                buttons[i].setBackground(Ui.rounded(selected ? 0xFF2B4A66 : Ui.SURFACE_2, Ui.dp(activity, 10), selected ? Ui.ACCENT : Ui.BORDER, Ui.dp(activity, 2)));
+                buttons[i].setTextColor(selected ? Ui.ACCENT : Ui.TEXT);
+            }
         };
         paint.run();
-        b2.setOnClickListener(v -> { is3d[0] = false; paint.run(); });
-        b3.setOnClickListener(v -> { is3d[0] = true; paint.run(); });
-        row.addView(b2, Ui.margins(Ui.weight(1), activity, 0, 0, 6, 0));
-        row.addView(b3, Ui.margins(Ui.weight(1), activity, 6, 0, 0, 0));
+        b2.setOnClickListener(v -> { type[0] = "2D"; paint.run(); });
+        b25.setOnClickListener(v -> { type[0] = "2.5D"; paint.run(); });
+        b3.setOnClickListener(v -> { type[0] = "3D"; paint.run(); });
+        row.addView(b2, Ui.margins(Ui.weight(1), activity, 0, 0, 4, 0));
+        row.addView(b25, Ui.margins(Ui.weight(1), activity, 4, 0, 4, 0));
+        row.addView(b3, Ui.margins(Ui.weight(1), activity, 4, 0, 0, 0));
         col.addView(row, Ui.matchWrap());
         new android.app.AlertDialog.Builder(activity).setTitle(Tr.t("newScene", "New scene")).setView(col)
                 .setPositiveButton(Tr.t("ok", "OK"), (d, w) -> {
@@ -782,13 +808,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     String err = Dialogs.checkName(n);
                     if (err != null) {
                         Ui.toast(activity, err);
-                        newSceneDialog(n, is3d[0]);
+                        newSceneDialog(n, type[0]);
                         return;
                     }
-                    Bridge.query(() -> Bridge.controls().applySceneAction(n, ControlLayer.SceneAction.CREATE, null, is3d[0] ? "3D" : "2D"), e -> {
+                    Bridge.query(() -> Bridge.controls().applySceneAction(n, ControlLayer.SceneAction.CREATE, null, type[0]), e -> {
                         if (e != null) {
                             Ui.toast(activity, e);
-                            newSceneDialog(n, is3d[0]);
+                            newSceneDialog(n, type[0]);
                         }
                     });
                 })
@@ -1109,10 +1135,24 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         Bridge.gl(() -> Bridge.controls().actionPlay());
     }
 
+    private void toggleLogcat() {
+        if (logcat == null) return;
+        if (logcat.getVisibility() == VISIBLE) {
+            logcat.hide();
+        } else {
+            console.hide();
+            logcat.show();
+        }
+        updateConsoleChip();
+    }
+
     private void updateConsoleChip() {
         if (consoleBtn == null) return;
+        boolean consoleOpen = console.getVisibility() == VISIBLE;
+        if (consoleOpen && logcat != null && logcat.getVisibility() == VISIBLE) logcat.hide();
         consoleBtn.setVisibility(console.count() > 0 ? VISIBLE : GONE);
-        consoleBtn.setSelected(console.getVisibility() == VISIBLE);
+        consoleBtn.setSelected(consoleOpen);
+        if (logcatBtn != null) logcatBtn.setSelected(logcat != null && logcat.getVisibility() == VISIBLE);
     }
 
     private void openError(com.lumina.engine.CodeEditor.smart.BuildError e) {

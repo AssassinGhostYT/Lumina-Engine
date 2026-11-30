@@ -941,9 +941,11 @@ public class StageImp extends ApplicationAdapter {
 
 	// ------------------------------------------------------------------ 3D
 
-	/** Scene type 3D (configs/scene.json "sceneType")? */
+	/** Scene type 3D (configs/scene.json "sceneType": "3D" or "2.5D")? */
 	public boolean is3D(){
-		return propertySet!=null && "3D".equalsIgnoreCase(String.valueOf(propertySet.get("sceneType")));
+		if(propertySet==null) return false;
+		String type = String.valueOf(propertySet.get("sceneType"));
+		return "3D".equalsIgnoreCase(type) || "2.5D".equalsIgnoreCase(type);
 	}
 
 	/** The 3D world of the scene (created on first use). */

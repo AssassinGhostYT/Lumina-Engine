@@ -87,7 +87,12 @@ public class LibgdxEditor extends Stage {
 	}
 
 	public boolean is3DScene(){
-		return editorConfig != null && "3D".equalsIgnoreCase(String.valueOf(editorConfig.get("sceneType")));
+		return editorConfig != null && com.lumina.engine.blocks.SceneDims.is3DType(String.valueOf(editorConfig.get("sceneType")));
+	}
+
+	/** 2.5D scene: a 3D world rendered with an orthographic camera plus the normal 2D layer. */
+	public boolean is25DScene(){
+		return editorConfig != null && com.lumina.engine.blocks.SceneDims.is25DType(String.valueOf(editorConfig.get("sceneType")));
 	}
 
 	/** MOVE / SCALE / ROTATE / GRID (= camera only). */
@@ -121,7 +126,10 @@ public class LibgdxEditor extends Stage {
 
 	private void ensure3D(){
 		if(is3DScene()){
-			if(e3d==null) e3d = new com.lumina.engine.editor.three.Editor3D(this);
+			if(e3d==null) {
+				e3d = new com.lumina.engine.editor.three.Editor3D(this);
+				if(is25DScene()) e3d.viewFrontFlat();
+			}
 			e3d.configure(editorConfig);
 		} else if(e3d!=null){
 			// the scene became 2D (or another scene opened in this editor): drop the 3D viewport
