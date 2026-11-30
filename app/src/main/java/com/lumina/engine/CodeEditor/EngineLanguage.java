@@ -43,7 +43,9 @@ public class EngineLanguage extends EmptyLanguage {
 		
 		String lowerPath = filePath == null ? "" : filePath.toLowerCase();
 		String scope = lowerPath.endsWith(".cs") ? "source.cs"
-				: (lowerPath.endsWith(".cpp") || lowerPath.endsWith(".cc") || lowerPath.endsWith(".cxx") || lowerPath.endsWith(".h") || lowerPath.endsWith(".hpp") ? "source.cpp"
+				: (lowerPath.endsWith(".cpp") || lowerPath.endsWith(".cc") || lowerPath.endsWith(".cxx")
+				|| lowerPath.endsWith(".c") || lowerPath.endsWith(".h") || lowerPath.endsWith(".hpp")
+				|| lowerPath.endsWith(".hh") || lowerPath.endsWith(".hxx") ? "source.cpp"
 				: (lowerPath.endsWith(".json") ? "source.json" : "source.java"));
 		try {
 			if (GrammarRegistry.getInstance().findGrammar(scope) == null) {

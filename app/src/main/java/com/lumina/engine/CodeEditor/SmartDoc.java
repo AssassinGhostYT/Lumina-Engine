@@ -23,13 +23,35 @@ import java.util.regex.Pattern;
  * from the project) and offsets are shifted by the length of the code before it.
  */
 public final class SmartDoc {
+    private static final int JAVA = 0, CPP = 1, CSHARP = 2, OTHER = 3;
+
     public final String file;
     public final SmartProject project;
+    private final int language;
     private String prefix, suffix, docPath;
 
     private SmartDoc(String file, SmartProject project) {
         this.file = file;
         this.project = project;
+        this.language = languageOf(file);
+    }
+
+    private static int languageOf(String file) {
+        String lower = file == null ? "" : file.toLowerCase(java.util.Locale.ROOT);
+        if (lower.endsWith(".cpp") || lower.endsWith(".cc") || lower.endsWith(".cxx")
+                || lower.endsWith(".h") || lower.endsWith(".hpp") || lower.endsWith(".hh")
+                || lower.endsWith(".c")) return CPP;
+        if (lower.endsWith(".cs")) return CSHARP;
+        if (lower.endsWith(".json")) return OTHER;
+        return JAVA;
+    }
+
+    private boolean isCpp() {
+        return language == CPP;
+    }
+
+    private boolean isCSharp() {
+        return language == CSHARP;
     }
 
     public boolean regionMode() {
@@ -38,13 +60,13 @@ public final class SmartDoc {
 
     /** Can imports be added to the text being edited? (not for code pasted into a method) */
     public boolean canImport() {
-        return !regionMode();
+        return !regionMode() && language != OTHER;
     }
 
     /** Opens the document. Takes a moment in region mode (generates the scene), so call it off the UI thread. */
     public static SmartDoc open(String file) {
-        String lower = file == null ? "" : file.toLowerCase(java.util.Locale.ROOT);
-        if (lower.endsWith(".cs")) return new SmartDoc(file, null);
+        SmartDoc direct = new SmartDoc(file, null);
+        if (direct.language != JAVA) return direct;
         String root = SmartProject.rootOf(file);
         if (root == null) return new SmartDoc(file, null);
         SmartDoc d = new SmartDoc(file, SmartProject.get(root));
@@ -96,12 +118,16 @@ public final class SmartDoc {
 
     /** Package the file declares (so classes of the same package need no import). */
     public CompletionResult complete(String editorText, int offset) {
+        if (isCpp()) return CppCompletion.complete(editorText, offset);
+        if (isCSharp()) return CSharpCompletion.complete(editorText, offset);
         if (project == null) return CompletionResult.EMPTY;
         project.env.allowImports = canImport();
         return project.analyzer.complete(docPath, docText(editorText), toDoc(offset));
     }
 
     public Hint hint(String editorText, int offset) {
+        if (isCpp()) return CppCompletion.hint(editorText, offset);
+        if (isCSharp()) return CSharpCompletion.hint(editorText, offset);
         if (project == null) return null;
         return project.analyzer.hint(docPath, docText(editorText), toDoc(offset));
     }
@@ -109,7 +135,9 @@ public final class SmartDoc {
     /** Errors inside the edited text, in editor coordinates. */
     public List<BuildError> diagnose(String editorText) {
         ArrayList<BuildError> out = new ArrayList<>();
-        if (project == null) return out;
+        if (isCpp()) return CppCompletion.diagnose(editorText, file);
+        if (isCSharp()) return CSharpCompletion.diagnose(editorText, file);
+        if (language == OTHER || project == null) return out;
         String doc = docText(editorText);
         List<BuildError> all = project.analyzer.diagnose(docPath, doc, null);
         int from = regionMode() ? prefix.length() : 0, to = regionMode() ? prefix.length() + editorText.length() : editorText.length();

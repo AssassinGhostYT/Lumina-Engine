@@ -14,6 +14,7 @@ import android.widget.TextView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import com.lumina.engine.CodeEditor.EditorThemes;
 import com.lumina.engine.CodeEditor.EngineLanguage;
 import com.lumina.engine.CodeEditor.SmartEditor;
 import com.lumina.engine.Helpers.EngineSettings;
@@ -253,6 +254,7 @@ public class CodeEditorActivity extends AppCompatActivity {
 			
 		}
 		setupTeam();
+		findViewById(R.id.info).setOnClickListener(v -> showThemePicker());
 		findViewById(R.id.rotate).setOnClickListener(new View.OnClickListener(){
 			@Override
 			public void onClick(View arg0) {
@@ -263,6 +265,7 @@ public class CodeEditorActivity extends AppCompatActivity {
 		
 		try {
 		loadTMThemes(this);
+		EditorThemes.apply(this, EditorThemes.current(this));
 		TextMateColorScheme scheme = TextMateColorScheme.create(ThemeRegistry.getInstance());
 		editor.setColorScheme(scheme);
 		smart = new SmartEditor(this, editor, path, (TextView) findViewById(R.id.hint_bar), (TextView) findViewById(R.id.error_badge));
@@ -396,34 +399,21 @@ public class CodeEditorActivity extends AppCompatActivity {
 
 	//by abodi Nagdat... :) 
 	public static void loadTMThemes(Context context) {
-		FileProviderRegistry.getInstance()
-		.addFileProvider(new AssetsFileResolver(context.getAssets()));
-		if (!languagesLoaded) {
-			try {
-				GrammarRegistry.getInstance().loadGrammars("editor/languages.json");
-				languagesLoaded = true;
-			} catch (Throwable e) {
-				e.printStackTrace();
-			}
-		}
-		ThemeRegistry scheme = ThemeRegistry.getInstance();
-		String light = "editor/codestudio.json";
-		for (String theme : new String[] { "editor/darcula.json", light }) {
-			String path =  theme;
-			try {
-				scheme.loadTheme(
-				new ThemeModel(
-				IThemeSource.fromInputStream(
-				FileProviderRegistry.getInstance().tryGetInputStream(path),
-				path,
-				null),
-				theme));
-				} catch(Error | Exception e) {
-				e.printStackTrace();
-			}
-		}
-		
-		scheme.setTheme(light);
+		EditorThemes.load(context);
+	}
+
+	private void showThemePicker() {
+		int cur = EditorThemes.indexOf(EditorThemes.current(this));
+		new AlertDialog.Builder(this)
+				.setTitle(Tr.t("editor_theme", "Tema del editor"))
+				.setSingleChoiceItems(EditorThemes.NAMES, cur, (dialog, which) -> {
+					String name = EditorThemes.NAMES[which];
+					EditorThemes.save(this, name);
+					EditorThemes.applyTo(this, editor, name);
+					dialog.dismiss();
+				})
+				.setNegativeButton(Tr.t("close", "Cerrar"), null)
+				.show();
 	}
 	
 	public boolean hideKeyboard() {

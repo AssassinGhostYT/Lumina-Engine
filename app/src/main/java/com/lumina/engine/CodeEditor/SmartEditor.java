@@ -89,7 +89,7 @@ public final class SmartEditor {
                 }
                 ui.post(new Runnable() {
                     public void run() {
-                        if (doc == null || doc.project == null) busy(false);
+                        if (doc == null) busy(false);
                         else scheduleDiagnostics(50);
                     }
                 });
@@ -172,7 +172,8 @@ public final class SmartEditor {
 
     private boolean isCppFile() {
         String p = file == null ? "" : file.toLowerCase(java.util.Locale.ROOT);
-        return p.endsWith(".cpp") || p.endsWith(".cc") || p.endsWith(".cxx") || p.endsWith(".h") || p.endsWith(".hpp");
+        return p.endsWith(".cpp") || p.endsWith(".cc") || p.endsWith(".cxx") || p.endsWith(".c")
+                || p.endsWith(".h") || p.endsWith(".hpp") || p.endsWith(".hh") || p.endsWith(".hxx");
     }
 
     private boolean isCSharpFile() {
@@ -188,7 +189,7 @@ public final class SmartEditor {
         if (result.items.isEmpty()) return;
         ArrayList<CompletionItem> list = new ArrayList<>(result.items.size());
         int rank = 0;
-        for (Item item : result.items) list.add(new SmartCompletionItem(item, result.prefix.length(), false, rank++));
+        for (Item item : result.items) list.add(new SmartCompletionItem(item, result.prefix.length(), true, rank++));
         publisher.addItems(list);
     }
 
@@ -200,7 +201,7 @@ public final class SmartEditor {
         if (result.items.isEmpty()) return;
         ArrayList<CompletionItem> list = new ArrayList<>(result.items.size());
         int rank = 0;
-        for (Item item : result.items) list.add(new SmartCompletionItem(item, result.prefix.length(), false, rank++));
+        for (Item item : result.items) list.add(new SmartCompletionItem(item, result.prefix.length(), true, rank++));
         publisher.addItems(list);
     }
 
@@ -257,18 +258,19 @@ public final class SmartEditor {
         DiagnosticsContainer c = new DiagnosticsContainer();
         int len = editor.getText().length();
         long id = 0;
-        int errs = 0;
+        int total = 0;
         for (BuildError e : list) {
-            if (e.start < 0 || e.start > len) continue;
-            int end = Math.max(e.start + 1, Math.min(e.end, len));
+            if (len <= 0 || e.start < 0) continue;
+            int start = Math.min(e.start, len - 1);
+            int end = Math.max(start + 1, Math.min(e.end, len));
             short sev = e.warning ? DiagnosticRegion.SEVERITY_WARNING : DiagnosticRegion.SEVERITY_ERROR;
-            if (!e.warning) errs++;
-            c.addDiagnostic(new DiagnosticRegion(e.start, end, sev, id++, new DiagnosticDetail(e.headline(), e.message, null, null)));
+            total++;
+            c.addDiagnostic(new DiagnosticRegion(start, end, sev, id++, new DiagnosticDetail(e.headline(), e.message, null, null)));
         }
         editor.setDiagnostics(c);
         if (errorBadge != null) {
-            errorBadge.setVisibility(errs > 0 ? View.VISIBLE : View.GONE);
-            errorBadge.setText(String.valueOf(errs));
+            errorBadge.setVisibility(total > 0 ? View.VISIBLE : View.GONE);
+            errorBadge.setText(String.valueOf(total));
         }
     }
 

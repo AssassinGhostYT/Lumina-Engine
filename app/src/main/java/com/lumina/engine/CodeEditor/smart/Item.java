@@ -20,6 +20,8 @@ public final class Item {
     public String owner = "";
     /** Fully qualified class that must be imported when this item is used (null = nothing to import). */
     public String importFqn;
+    /** Full import line for non-Java languages, e.g. {@code using System;} or {@code #include <vector>}. */
+    public String importLine;
     public boolean deprecated;
     public boolean isStatic;
 

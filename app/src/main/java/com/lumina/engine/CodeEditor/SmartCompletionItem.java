@@ -81,8 +81,10 @@ public final class SmartCompletionItem extends CompletionItem {
             try { onPick.picked(item); } catch (Throwable ignored) {}
         }
         String insert = item.insert;
-        boolean importIt = item.importFqn != null && canImport;
-        if (item.importFqn != null && !canImport) insert = item.importFqn; // can't add an import line here: use the full name
+        boolean importIt = (item.importFqn != null || item.importLine != null) && canImport;
+        // can't add an import line here (code pasted inside a method): use the full name
+        if (item.importFqn != null && !canImport) insert = item.importFqn;
+        if (item.importLine != null && !canImport) insert = item.name;
         String lineText = text.getLineString(line);
         char next = column < lineText.length() ? lineText.charAt(column) : 0;
         // editing an existing call: keep its brackets
@@ -109,7 +111,7 @@ public final class SmartCompletionItem extends CompletionItem {
                     cc = 0;
                 } else cc++;
             }
-            int added = importIt ? addImport(text, item.importFqn) : 0;
+            int added = importIt ? addImport(text, item.importLine != null ? item.importLine : "import " + item.importFqn + ";") : 0;
             editor.setSelection(cl + added, cc);
         } finally {
             text.endBatchEdit();
@@ -117,18 +119,19 @@ public final class SmartCompletionItem extends CompletionItem {
     }
 
     /** @return number of lines inserted above the caret */
-    private static int addImport(Content text, String fqn) {
-        String line = "import " + fqn + ";";
+    private static int addImport(Content text, String rawLine) {
+        String line = rawLine.trim();
+        boolean cpp = line.startsWith("#include");
+        boolean csharp = line.startsWith("using ") && line.endsWith(";");
         int last = -1, pkg = -1;
         int n = text.getLineCount();
         for (int i = 0; i < n; i++) {
             String s = text.getLineString(i).trim();
             if (s.equals(line)) return 0;
-            if (s.startsWith("import ")) last = i;
-            else if (s.startsWith("package ")) pkg = i;
+            if (cpp ? s.startsWith("#include") : (csharp ? s.startsWith("using ") && s.endsWith(";") : s.startsWith("import "))) last = i;
+            else if (!cpp && !csharp && s.startsWith("package ")) pkg = i;
             else if (s.length() > 0 && !s.startsWith("//") && !s.startsWith("/*") && !s.startsWith("*") && last < 0 && pkg < 0) break;
         }
-        // same package: nothing to import
         if (last >= 0) {
             text.insert(last + 1, 0, line + "\n");
             return 1;

@@ -13,6 +13,7 @@ import android.widget.TextView;
 
 import androidx.appcompat.widget.SwitchCompat;
 
+import com.lumina.engine.CodeEditor.EditorThemes;
 import com.lumina.engine.Helpers.PropertySet;
 import com.lumina.engine.MainActivity;
 import com.lumina.engine.R;
@@ -112,6 +113,14 @@ public class SettingsPanel implements PanelHost.Panel {
         })));
         col.addView(sw(c, p, "SaveUndoRedo", Tr.t("saveUndoRedo", "Persist undo/redo history"), null));
         col.addView(sw(c, p, "Auto Completion", Tr.t("codeCompletion", "Script code completion"), null));
+        col.addView(Ui.text(c, Tr.t("editor_theme", "Tema del código"), 13, Ui.TEXT_2));
+        final TextView themeView = chooser(c, p.getString(EditorThemes.PREF, EditorThemes.DEFAULT));
+        themeView.setOnClickListener(v -> Dialogs.choose(c, Tr.t("editor_theme", "Tema del código"), EditorThemes.NAMES, i -> {
+            String name = EditorThemes.NAMES[i];
+            p.edit().putString(EditorThemes.PREF, name).apply();
+            themeView.setText(name);
+        }));
+        col.addView(themeView, Ui.matchWrap());
 
         col.addView(Ui.text(c, Tr.t("ui_compiler", "Compilador del proyecto"), 13, Ui.TEXT_2));
         String compilerValue = p.getString("compiler", "javac");
