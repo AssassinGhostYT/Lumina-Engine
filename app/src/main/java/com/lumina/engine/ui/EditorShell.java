@@ -69,6 +69,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public final JointsPanel joints;
     public final VariablesPanel variables;
     public final FilesPanel files;
+    public final FilesPanel filesDock;
     public final AiPanel ai;
     public final com.lumina.engine.ui.panels.GitPanel git;
     public final SettingsPanel settings;
@@ -91,6 +92,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private boolean playing = false, projectOpen = false;
     /** Optional Unity/Godot-style split workspace: canvas + project tree + inspector. */
     private boolean splitMode = false;
+    private boolean splitTouched = false;
     private FrameLayout splitHost;
     private ImageView splitBtn;
     /** A full-screen LibGDX tool (the font editor) is open: the whole shell is hidden meanwhile, closer = what the Back key calls. */
@@ -136,6 +138,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         joints = new JointsPanel(this);
         variables = new VariablesPanel(this);
         files = new FilesPanel(this);
+        filesDock = new FilesPanel(this, true);
         ai = new AiPanel(this);
         git = new com.lumina.engine.ui.panels.GitPanel(this);
         settings = new SettingsPanel(this);
@@ -211,6 +214,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         railButtons.clear();
         railPanels.clear();
         boolean land = Ui.isLandscape(c);
+        if (!splitTouched) splitMode = land && !inPrefabMode();
 
         LinearLayout root = Ui.column(c);
         chrome.addView(root, Ui.match());
@@ -262,44 +266,53 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         applyRemoteLock();
     }
 
-    /** Builds a touch-toggleable workspace: scene canvas remains visible while tree and inspector stay docked. */
+    /** CodeStudio-style workspace: project explorer docked on the left in landscape, bottom sheet in portrait. */
     private void buildSplitWorkspace(Context c, FrameLayout middle, boolean land) {
         LinearLayout dock = Ui.column(c);
         dock.setBackground(Ui.rounded(0xF0181A1E, Ui.dp(c, 10), Ui.BORDER, 1));
         dock.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 6));
-        TextView heading = Ui.text(c, "ÁRBOL · INSPECTOR", 11, Ui.ACCENT);
-        heading.setTypeface(Typeface.DEFAULT_BOLD);
-        heading.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 6));
-        dock.addView(heading, Ui.matchWrap());
-        LinearLayout tabs = Ui.row(c);
-        TextView treeTab = Ui.text(c, "Escena", 12, Ui.TEXT);
-        TextView inspectTab = Ui.text(c, "Inspector", 12, Ui.TEXT);
-        for (TextView t : new TextView[]{treeTab, inspectTab}) {
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(Ui.dp(c, 8), Ui.dp(c, 7), Ui.dp(c, 8), Ui.dp(c, 7));
-            t.setBackground(Ui.toggleBg(c));
-            tabs.addView(t, Ui.weight(1));
+        if (land) {
+            FrameLayout body = new FrameLayout(c);
+            dock.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            body.addView(filesDock.view(c), Ui.match());
+            filesDock.onShown();
+        } else {
+            TextView heading = Ui.text(c, "PROJECT EXPLORER", 11, Ui.ACCENT);
+            heading.setTypeface(Typeface.DEFAULT_BOLD);
+            heading.setLetterSpacing(0.06f);
+            heading.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 6));
+            dock.addView(heading, Ui.matchWrap());
+            LinearLayout tabs = Ui.row(c);
+            TextView treeTab = Ui.text(c, "Archivos", 12, Ui.TEXT);
+            TextView inspectTab = Ui.text(c, "Inspector", 12, Ui.TEXT);
+            for (TextView t : new TextView[]{treeTab, inspectTab}) {
+                t.setGravity(Gravity.CENTER);
+                t.setPadding(Ui.dp(c, 8), Ui.dp(c, 7), Ui.dp(c, 8), Ui.dp(c, 7));
+                t.setBackground(Ui.toggleBg(c));
+                tabs.addView(t, Ui.weight(1));
+            }
+            dock.addView(tabs, Ui.matchWrap());
+            FrameLayout body = new FrameLayout(c);
+            dock.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            View tree = files.view(c);
+            View inspector = properties.view(c);
+            body.addView(tree, Ui.match());
+            inspector.setVisibility(GONE);
+            body.addView(inspector, Ui.match());
+            treeTab.setSelected(true);
+            treeTab.setOnClickListener(v -> { tree.setVisibility(VISIBLE); inspector.setVisibility(GONE); treeTab.setSelected(true); inspectTab.setSelected(false); });
+            inspectTab.setOnClickListener(v -> { tree.setVisibility(GONE); inspector.setVisibility(VISIBLE); treeTab.setSelected(false); inspectTab.setSelected(true); });
+            files.onShown();
         }
-        dock.addView(tabs, Ui.matchWrap());
-        FrameLayout body = new FrameLayout(c);
-        dock.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        View tree = files.view(c);
-        View inspector = properties.view(c);
-        body.addView(tree, Ui.match());
-        inspector.setVisibility(GONE);
-        body.addView(inspector, Ui.match());
-        treeTab.setSelected(true);
-        treeTab.setOnClickListener(v -> { tree.setVisibility(VISIBLE); inspector.setVisibility(GONE); treeTab.setSelected(true); inspectTab.setSelected(false); });
-        inspectTab.setOnClickListener(v -> { tree.setVisibility(GONE); inspector.setVisibility(VISIBLE); treeTab.setSelected(false); inspectTab.setSelected(true); });
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int)(getResources().getDisplayMetrics().widthPixels * (land ? 0.34f : 0.94f)), ViewGroup.LayoutParams.MATCH_PARENT);
-        lp.gravity = land ? (Ui.isRtl(c) ? Gravity.START : Gravity.END) : Gravity.BOTTOM;
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int)(getResources().getDisplayMetrics().widthPixels * (land ? 0.30f : 0.94f)), ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.gravity = land ? (Ui.isRtl(c) ? Gravity.END : Gravity.START) : Gravity.BOTTOM;
         lp.setMargins(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
         if (!land) lp.height = (int)(getResources().getDisplayMetrics().heightPixels * 0.48f);
         middle.addView(dock, lp);
-        files.onShown();
     }
 
     private void toggleSplitWorkspace() {
+        splitTouched = true;
         splitMode = !splitMode;
         if (!splitMode) { if (splitHost != null) splitHost.removeAllViews(); }
         build();
@@ -1336,6 +1349,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         joints.refresh();
         variables.refresh();
         files.onEditorChanged();
+        filesDock.onEditorChanged();
     }
 
     private void updateVisibility() {

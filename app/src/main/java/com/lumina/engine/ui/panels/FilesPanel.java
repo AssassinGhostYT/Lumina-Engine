@@ -65,13 +65,19 @@ public class FilesPanel implements PanelHost.Panel {
     private EditText search;
     private File rootDir, dir;
     private boolean gridMode = true, logsMode = false;
+    private final boolean treeOnly;
     private String projectPath;
     private final Set<String> expanded = new HashSet<>();
     private final ArrayList<File> items = new ArrayList<>();
     private final Adapter adapter = new Adapter();
 
     public FilesPanel(EditorShell shell) {
+        this(shell, false);
+    }
+
+    public FilesPanel(EditorShell shell, boolean treeOnly) {
         this.shell = shell;
+        this.treeOnly = treeOnly;
         gridMode = Ui.prefs(shell.activity()).getBoolean("files_grid", true);
     }
 
@@ -124,7 +130,7 @@ public class FilesPanel implements PanelHost.Panel {
             dir = rootDir;
             expanded.clear();
             expandTo(rootDir);
-            if (shell.panels.isShowing(this)) reload();
+            if (treeOnly || shell.panels.isShowing(this)) reload();
         });
     }
 
@@ -194,26 +200,40 @@ public class FilesPanel implements PanelHost.Panel {
             return root;
         }
         root = Ui.column(c);
-        root.setPadding(Ui.dp(c, 6), Ui.dp(c, 2), Ui.dp(c, 6), 0);
+        root.setPadding(Ui.dp(c, treeOnly ? 0 : 6), Ui.dp(c, treeOnly ? 0 : 2), Ui.dp(c, treeOnly ? 0 : 6), 0);
 
-        LinearLayout bar = Ui.row(c);
-        ImageView up = Ui.iconButton(c, R.drawable.ic_lumina_arrow_back, Tr.t("back", "Up"), v -> goUp());
-        up.setScaleX(Ui.isRtl(c) ? -1 : 1);
-        bar.addView(up);
-        HorizontalScrollView hs = new HorizontalScrollView(c);
-        hs.setHorizontalScrollBarEnabled(false);
-        crumbs = Ui.row(c);
-        hs.addView(crumbs);
-        bar.addView(hs, Ui.weight(1));
-        root.addView(bar, Ui.matchWrap());
+        if (treeOnly) {
+            LinearLayout head = Ui.row(c);
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 6));
+            TextView title = Ui.text(c, "PROJECT EXPLORER", 11, Ui.ACCENT);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setLetterSpacing(0.06f);
+            head.addView(title, Ui.weight(1));
+            ImageView refresh = Ui.iconButton(c, R.drawable.ic_lumina_refresh, Tr.t("ui_refresh", "Refresh"), v -> reload());
+            head.addView(refresh);
+            root.addView(head, Ui.matchWrap());
+            root.addView(Ui.divider(c), Ui.matchWrap());
+        } else {
+            LinearLayout bar = Ui.row(c);
+            ImageView up = Ui.iconButton(c, R.drawable.ic_lumina_arrow_back, Tr.t("back", "Up"), v -> goUp());
+            up.setScaleX(Ui.isRtl(c) ? -1 : 1);
+            bar.addView(up);
+            HorizontalScrollView hs = new HorizontalScrollView(c);
+            hs.setHorizontalScrollBarEnabled(false);
+            crumbs = Ui.row(c);
+            hs.addView(crumbs);
+            bar.addView(hs, Ui.weight(1));
+            root.addView(bar, Ui.matchWrap());
 
-        search = Ui.input(c, "", Tr.t("ui_search", "Search..."));
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int d) {}
-            @Override public void afterTextChanged(Editable s) { reload(); }
-        });
-        root.addView(search, Ui.margins(Ui.matchWrap(), c, 2, 2, 2, 6));
+            search = Ui.input(c, "", Tr.t("ui_search", "Search..."));
+            search.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) {}
+                @Override public void onTextChanged(CharSequence s, int a, int b, int d) {}
+                @Override public void afterTextChanged(Editable s) { reload(); }
+            });
+            root.addView(search, Ui.margins(Ui.matchWrap(), c, 2, 2, 2, 6));
+        }
 
         LinearLayout body = Ui.row(c);
         body.setGravity(Gravity.TOP);
@@ -221,24 +241,37 @@ public class FilesPanel implements PanelHost.Panel {
         tree = Ui.column(c);
         tree.setPadding(0, 0, Ui.dp(c, 4), 0);
         treeScroll.addView(tree);
-        body.addView(treeScroll, new LinearLayout.LayoutParams(Ui.dp(c, 170), ViewGroup.LayoutParams.MATCH_PARENT));
-        LinearLayout right = Ui.column(c);
-        empty = Ui.text(c, Tr.t("ui_empty_folder", "This folder is empty. Use Import to add images, sounds and more."), 13, Ui.TEXT_3);
-        empty.setGravity(Gravity.CENTER);
-        empty.setPadding(Ui.dp(c, 10), Ui.dp(c, 20), Ui.dp(c, 10), 0);
-        right.addView(empty, Ui.matchWrap());
-        grid = new RecyclerView(c);
-        grid.setAdapter(adapter);
-        grid.setItemAnimator(null);
-        right.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        body.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        if (!treeOnly) {
+            body.addView(treeScroll, new LinearLayout.LayoutParams(Ui.dp(c, 170), ViewGroup.LayoutParams.MATCH_PARENT));
+            LinearLayout right = Ui.column(c);
+            empty = Ui.text(c, Tr.t("ui_empty_folder", "This folder is empty. Use Import to add images, sounds and more."), 13, Ui.TEXT_3);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(Ui.dp(c, 10), Ui.dp(c, 20), Ui.dp(c, 10), 0);
+            right.addView(empty, Ui.matchWrap());
+            grid = new RecyclerView(c);
+            grid.setAdapter(adapter);
+            grid.setItemAnimator(null);
+            right.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            body.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        } else {
+            body.addView(treeScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         applyLayout(c);
         return root;
     }
 
     private void applyLayout(Context c) {
-        if (grid == null || treeScroll == null) return;
+        if (treeScroll == null) return;
+        if (treeOnly) {
+            ViewGroup.LayoutParams tlp = treeScroll.getLayoutParams();
+            if (tlp != null) {
+                tlp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                treeScroll.setLayoutParams(tlp);
+            }
+            return;
+        }
+        if (grid == null) return;
         boolean land = Ui.isLandscape(c);
         int w = c.getResources().getDisplayMetrics().widthPixels;
         int available = land ? (int) (w * 0.42f) : w;
@@ -278,16 +311,20 @@ public class FilesPanel implements PanelHost.Panel {
         if (root == null || dir == null) return;
         Context c = root.getContext();
         if (!dir.exists()) dir = rootDir;
-        String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        String q = search == null ? "" : search.getText().toString().trim().toLowerCase(Locale.ROOT);
         items.clear();
         if (q.isEmpty()) {
             File[] l = dir.listFiles();
             if (l != null) for (File f : l) if (!hideJavaBackend(f)) items.add(f);
         } else collect(dir, q, items, 0);
         java.util.Collections.sort(items, (a, b) -> a.isDirectory() != b.isDirectory() ? (a.isDirectory() ? -1 : 1) : a.getName().compareToIgnoreCase(b.getName()));
-        adapter.notifyDataSetChanged();
-        empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+        if (!treeOnly) adapter.notifyDataSetChanged();
+        if (empty != null) empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
         // breadcrumb
+        if (crumbs == null) {
+            buildTree(c);
+            return;
+        }
         crumbs.removeAllViews();
         ArrayList<File> chain = new ArrayList<>();
         for (File f = dir; f != null; f = f.getParentFile()) {
