@@ -92,7 +92,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private boolean playing = false, projectOpen = false;
     /** Optional Unity/Godot-style split workspace: canvas + project tree + inspector. */
     private boolean splitMode = false;
-    private boolean splitTouched = false;
     private FrameLayout splitHost;
     private ImageView splitBtn;
     /** A full-screen LibGDX tool (the font editor) is open: the whole shell is hidden meanwhile, closer = what the Back key calls. */
@@ -214,7 +213,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         railButtons.clear();
         railPanels.clear();
         boolean land = Ui.isLandscape(c);
-        if (!splitTouched) splitMode = land && !inPrefabMode();
 
         LinearLayout root = Ui.column(c);
         chrome.addView(root, Ui.match());
@@ -312,7 +310,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     }
 
     private void toggleSplitWorkspace() {
-        splitTouched = true;
         splitMode = !splitMode;
         if (!splitMode) { if (splitHost != null) splitHost.removeAllViews(); }
         build();
