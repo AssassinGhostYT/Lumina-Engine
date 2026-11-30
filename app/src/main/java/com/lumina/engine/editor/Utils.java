@@ -159,7 +159,14 @@ public class Utils {
 		Texture texture = editorTexture;
 		if(texture == null){
 			try {
-				texture = new Texture(fileHandle.exists()?fileHandle:Gdx.files.internal("images/logo.png"));
+				if(fileHandle.exists() && "tga".equalsIgnoreCase(fileHandle.extension())){
+					com.badlogic.gdx.graphics.Pixmap pm = com.lumina.engine.runtime.d3.TgaReader.pixmap(fileHandle.readBytes());
+					if(pm != null){
+						texture = new Texture(pm);
+						pm.dispose();
+					}
+				}
+				if(texture == null) texture = new Texture(fileHandle.exists()?fileHandle:Gdx.files.internal("images/logo.png"));
 			} catch(Throwable bad){
 				// a corrupt / empty / unsupported image file: show the default picture instead of failing the whole edit
 				Gdx.files.external("logs/image.error.txt").writeString("bad image : "+path+" : "+bad+"\n",true);

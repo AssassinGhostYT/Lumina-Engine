@@ -116,10 +116,13 @@ public final class Assets3D {
 		if (t != null) return t;
 		FileHandle f = file(path, "images");
 		Pixmap merged = f == null ? mergedPixmap(path) : null;
-		if (f == null && merged == null) return null;
+		Pixmap decoded = merged == null && isTga(f) ? TgaReader.pixmap(f.readBytes()) : null;
+		if (f == null && merged == null && decoded == null) return null;
 		try {
-			t = merged != null ? new Texture(merged, true) : new Texture(f, true);
+			Pixmap source = merged != null ? merged : decoded;
+			t = source != null ? new Texture(source, true) : new Texture(f, true);
 			if (merged != null) merged.dispose();
+			if (decoded != null) decoded.dispose();
 			t.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
 			if (repeat) t.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat);
 			TEXTURES.put(key, t);
@@ -142,10 +145,15 @@ public final class Assets3D {
 		FileHandle f = file(path, "images");
 		if (f == null) return mergedPixmap(path);
 		try {
-			return new Pixmap(f);
+			return isTga(f) ? TgaReader.pixmap(f.readBytes()) : new Pixmap(f);
 		} catch (Throwable e) {
 			return null;
 		}
+	}
+
+	/** libGDX does not decode TGA: TgaReader reads the files Unity and Unreal export. */
+	public static boolean isTga(FileHandle f) {
+		return f != null && "tga".equalsIgnoreCase(f.extension());
 	}
 
 	private static Object glOwner;

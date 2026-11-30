@@ -82,7 +82,9 @@ public class JoyStickItem extends Touchpad implements EditorItem {
                          propertySet.getString(propertyKey).replace(Utils.seperator, "/");
         File file = new File(imagePath);
         if (file.exists() && !file.isDirectory()) {
-            Texture texture = new Texture(Gdx.files.absolute(imagePath));
+            com.badlogic.gdx.files.FileHandle imageHandle = Gdx.files.absolute(imagePath);
+            Texture texture = com.lumina.engine.runtime.d3.TgaReader.texture(imageHandle);
+            if (texture == null) texture = new Texture(imageHandle);
             TextureRegionDrawable drawable = new TextureRegionDrawable(texture);
             
             if (isKnob) {

@@ -231,6 +231,10 @@ public class FilePicker extends VisWindow implements Disposable {
 		}
 		if(ext.contains("png") || ext.contains("jpeg") || ext.contains("jpg"))
 			return new Texture(file);
+		if(ext.equals("tga")){
+			Texture tga = com.lumina.engine.runtime.d3.TgaReader.texture(file);
+			if(tga != null) return tga;
+		}
         return new Texture(Gdx.files.internal("images/file.png"));
     }
 

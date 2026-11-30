@@ -31,7 +31,8 @@ public class Utils {
 				Drawable merged = AtlasIndex.drawable(fileHandle.path());
 				if(merged != null) return merged;
 			}
-			return new TextureRegionDrawable(new TextureRegion(new Texture(fileHandle)));
+			com.badlogic.gdx.graphics.Texture texture = com.lumina.engine.runtime.d3.TgaReader.texture(fileHandle);
+			return new TextureRegionDrawable(new TextureRegion(texture != null ? texture : new Texture(fileHandle)));
 		}
 		
 		public static Drawable getDrawable(Texture texture){

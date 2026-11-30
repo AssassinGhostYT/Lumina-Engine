@@ -133,7 +133,8 @@ public class AnimationEditor extends VisWindow {
 		for(FileHandle fileHandle:files){
 			try {
 				VisTable table = new VisTable();
-				VisImage image = (fileHandle == null || fileHandle.isDirectory()) ? new VisImage(folder) : new VisImage(assetLoader.contains(fileHandle.path())?assetLoader.get(fileHandle.path()) : new Texture(fileHandle));
+				com.badlogic.gdx.graphics.Texture tga = fileHandle == null || fileHandle.isDirectory() ? null : com.lumina.engine.runtime.d3.TgaReader.texture(fileHandle);
+				VisImage image = (fileHandle == null || fileHandle.isDirectory()) ? new VisImage(folder) : new VisImage(tga != null ? tga : (assetLoader.contains(fileHandle.path())?assetLoader.get(fileHandle.path()) : new Texture(fileHandle)));
 				VisLabel label = new VisLabel(fileHandle == null ? "..." : fileHandle.name());
 				table.add(image).size(35,35).pad(5);
 				table.add(label).growX();

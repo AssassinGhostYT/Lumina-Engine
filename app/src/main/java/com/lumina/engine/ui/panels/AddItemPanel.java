@@ -67,7 +67,7 @@ public class AddItemPanel implements PanelHost.Panel {
             {"s3_disc", "Disc", "Sphere", "Round flat plate.", "قرص مسطح دائري.", "OBJ3D", "DISC"},
     };
     private static final String[][] SPECIAL_3D = {
-            {"s3_model", "3D model", "Model", "Import a .glb / .gltf / .fbx / .obj / .blend model (with animations).", "استورد نموذج ‎.glb / .gltf / .fbx / .obj / .blend (مع الحركات).", "OBJ3D", "MODEL"},
+            {"s3_model", "3D model", "Model", "Import a model or Unity package (with animations and textures).", "استورد نموذجاً أو حزمة Unity (مع الحركات والصور).", "OBJ3D", "MODEL"},
             {"s3_terrain", "Terrain", "Terrain", "Hills and valleys (noise or height image).", "تلال ووديان (ضوضاء أو صورة ارتفاعات).", "OBJ3D", "TERRAIN"},
             {"s3_water", "Water", "Water", "Animated water with waves; things can float.", "ماء متحرك بأمواج، والأشياء تطفو عليه.", "OBJ3D", "WATER"},
             {"s3_empty", "Empty", "Cube", "Invisible point: parent, spawn point, target.", "نقطة غير مرئية: أب، نقطة ظهور، هدف.", "OBJ3D", "EMPTY"},
@@ -93,7 +93,7 @@ public class AddItemPanel implements PanelHost.Panel {
         if (ed != null && ed.is3DScene()) {
             col.addView(Ui.sectionLabel(c, Tr.t("s3_shapes", "3D shapes")));
             col.addView(grid3d(c, SHAPES_3D, ar));
-            LinearLayout imp = Ui.button(c, R.drawable.ic_lumina_download, Tr.t("s3_import_glb", "Import 3D models (.glb / .gltf / .fbx / .obj / .blend)"), true, v -> importModels(c));
+            LinearLayout imp = Ui.button(c, R.drawable.ic_lumina_download, Tr.t("s3_import_glb", "Import 3D models or Unity package"), true, v -> importModels(c));
             col.addView(imp, Ui.margins(new LinearLayout.LayoutParams(-1, Ui.dp(c, 44)), c, 4, 4, 4, 6));
             col.addView(Ui.sectionLabel(c, Tr.t("s3_special", "Models, terrain and water")));
             col.addView(grid3d(c, SPECIAL_3D, ar));
@@ -144,22 +144,44 @@ public class AddItemPanel implements PanelHost.Panel {
         final String project = shell.projectPath();
         if (project == null) return;
         final java.io.File tmp = new java.io.File(project, ".glb_import");
+        com.lumina.engine.Helpers.FileUtil.deleteFile(tmp.getAbsolutePath());
         tmp.mkdirs();
-        shell.host().importFiles(tmp.getAbsolutePath(), () -> {
+        shell.host().importFiles(tmp.getAbsolutePath(), () -> new Thread(() -> {
             final java.util.ArrayList<java.io.File> models = new java.util.ArrayList<>();
+            final java.io.File modelsDir = new java.io.File(project, "models");
+            modelsDir.mkdirs();
+            int unrealAssets = 0;
+            String unityError = "";
             try {
-                java.io.File dest = new java.io.File(project, "models");
-                dest.mkdirs();
-                java.io.File[] chosen = tmp.listFiles();
-                if (chosen != null) for (java.io.File f : chosen) {
-                    String n = f.getName();
-                    String low = n.toLowerCase();
+                java.util.ArrayList<java.io.File> picked = new java.util.ArrayList<>();
+                collect(tmp, picked);
+                for (java.io.File f : picked) {
+                    if (!com.lumina.engine.Helpers.UnityPackage.isPackage(f)) continue;
+                    java.io.File out = new java.io.File(tmp, "unity_" + safeName(f.getName()));
+                    try {
+                        int n = com.lumina.engine.Helpers.UnityPackage.extract(f, out);
+                        if (n == 0 && unityError.isEmpty()) unityError = f.getName() + ": empty package";
+                    } catch (Throwable t) {
+                        if (unityError.isEmpty()) unityError = f.getName() + ": " + t.getMessage();
+                    }
+                }
+                picked.clear();
+                collect(tmp, picked);
+                for (java.io.File f : picked) {
+                    String low = f.getName().toLowerCase();
+                    if (low.endsWith(".uasset") || low.endsWith(".umap") || low.endsWith(".ubulk") || low.endsWith(".uexp")) {
+                        unrealAssets++;
+                        continue;
+                    }
                     boolean model = low.endsWith(".glb") || low.endsWith(".gltf") || low.endsWith(".fbx")
                             || low.endsWith(".obj") || low.endsWith(".blend");
                     boolean part = low.endsWith(".bin") || low.endsWith(".mtl") || low.endsWith(".png") || low.endsWith(".jpg")
-                            || low.endsWith(".jpeg") || low.endsWith(".webp");
-                    if (!model && !part) continue; // anything else is ignored
-                    java.io.File to = new java.io.File(dest, n.replace(' ', '_'));
+                            || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".tga") || low.endsWith(".bmp");
+                    if (!model && !part) continue;
+                    String rel = relative(tmp, f);
+                    java.io.File to = new java.io.File(modelsDir, rel);
+                    java.io.File parent = to.getParentFile();
+                    if (parent != null) parent.mkdirs();
                     if (to.exists()) to.delete();
                     if (!f.renameTo(to)) {
                         com.lumina.engine.Helpers.FileUtil.copyFile(f.getAbsolutePath(), to.getAbsolutePath());
@@ -167,42 +189,78 @@ public class AddItemPanel implements PanelHost.Panel {
                     if (model) models.add(to);
                 }
             } catch (Throwable t) {
-                Ui.toast(c, String.valueOf(t));
+                Ui.ui(() -> Ui.toast(c, String.valueOf(t)));
             }
             com.lumina.engine.Helpers.FileUtil.deleteFile(tmp.getAbsolutePath());
-            if (models.isEmpty()) {
-                Ui.toast(c, Tr.t("s3_import_none", "No .glb / .gltf / .fbx / .obj / .blend model was chosen"));
-                return;
-            }
-            // Assimp may take a few seconds: convert on a worker, then add the elements on the GL thread
-            new Thread(() -> {
-                final java.util.ArrayList<String> ready = new java.util.ArrayList<>();
-                String firstError = "";
-                for (java.io.File m : models) {
-                    com.badlogic.gdx.files.FileHandle fh = com.badlogic.gdx.Gdx.files.absolute(m.getAbsolutePath());
-                    com.badlogic.gdx.files.FileHandle glb = com.lumina.engine.runtime.d3.ModelImporter.isRaw(m)
-                            ? com.lumina.engine.runtime.d3.ModelImporter.convert(fh) : fh;
-                    if (glb == null) {
-                        if (firstError.isEmpty()) firstError = com.lumina.engine.runtime.d3.ModelImporter.lastError();
-                        continue;
-                    }
-                    ready.add("/" + glb.name());
+            final int unreal = unrealAssets;
+            final String error = unityError;
+            Ui.ui(() -> {
+                if (models.isEmpty()) {
+                    String msg = Tr.t("s3_import_none", "No 3D model was chosen");
+                    if (unreal > 0) msg = Tr.t("s3_import_unreal", "Unreal .uasset files cannot be read directly. Export the asset from Unreal as FBX or glTF and import it here.");
+                    if (!error.isEmpty()) msg += " (" + error + ")";
+                    Ui.toast(c, msg);
+                    return;
                 }
-                final String error = firstError;
-                Ui.ui(() -> {
-                    if (ready.isEmpty()) {
-                        Ui.toast(c, Tr.t("s3_import_none", "The model could not be imported") + (error.isEmpty() ? "" : ": " + error));
-                        return;
-                    }
-                    shell.panels.hide();
-                    Bridge.gl(() -> {
-                        for (String m : ready) Bridge.controls().actionAdd3D("OBJ3D", "MODEL", m);
-                    });
-                    Ui.toast(c, Tr.t("s3_import_done", "Imported") + ": " + ready.size()
-                            + (error.isEmpty() ? "" : " (" + error + ")"));
+                convertModels(c, models, modelsDir);
+            });
+        }, "lumina-import").start());
+    }
+
+    private void convertModels(Context c, java.util.ArrayList<java.io.File> models, java.io.File modelsDir) {
+        // Assimp may take a few seconds: convert on a worker, then add the elements on the GL thread
+        new Thread(() -> {
+            final java.util.ArrayList<String> ready = new java.util.ArrayList<>();
+            String firstError = "";
+            for (java.io.File m : models) {
+                com.badlogic.gdx.files.FileHandle fh = com.badlogic.gdx.Gdx.files.absolute(m.getAbsolutePath());
+                com.badlogic.gdx.files.FileHandle glb = com.lumina.engine.runtime.d3.ModelImporter.isRaw(m)
+                        ? com.lumina.engine.runtime.d3.ModelImporter.convert(fh) : fh;
+                if (glb == null) {
+                    if (firstError.isEmpty()) firstError = com.lumina.engine.runtime.d3.ModelImporter.lastError();
+                    continue;
+                }
+                ready.add("/" + relative(modelsDir, glb.file()));
+            }
+            final String error = firstError;
+            Ui.ui(() -> {
+                if (ready.isEmpty()) {
+                    Ui.toast(c, Tr.t("s3_import_none", "The model could not be imported") + (error.isEmpty() ? "" : ": " + error));
+                    return;
+                }
+                shell.panels.hide();
+                Bridge.gl(() -> {
+                    for (String m : ready) Bridge.controls().actionAdd3D("OBJ3D", "MODEL", m);
                 });
-            }, "lumina-model-import").start();
-        });
+                Ui.toast(c, Tr.t("s3_import_done", "Imported") + ": " + ready.size()
+                        + (error.isEmpty() ? "" : " (" + error + ")"));
+            });
+        }, "lumina-model-import").start();
+    }
+
+    private static void collect(java.io.File dir, java.util.ArrayList<java.io.File> out) {
+        java.io.File[] files = dir.listFiles();
+        if (files == null) return;
+        for (java.io.File f : files) {
+            if (f.isDirectory()) {
+                if (!f.getName().toLowerCase().endsWith(".raw")) collect(f, out);
+            } else out.add(f);
+        }
+    }
+
+    private static String relative(java.io.File root, java.io.File f) {
+        String r = f.getAbsolutePath();
+        String base = root.getAbsolutePath();
+        if (r.startsWith(base)) {
+            r = r.substring(base.length());
+            while (r.startsWith("/") || r.startsWith("\\")) r = r.substring(1);
+        }
+        return r.replace('\\', '/');
+    }
+
+    private static String safeName(String name) {
+        String s = name.replaceAll("[^A-Za-z0-9._-]", "_");
+        return s.length() == 0 ? "package" : s;
     }
 
     private GridLayout grid3d(Context c, String[][] items, boolean ar) {

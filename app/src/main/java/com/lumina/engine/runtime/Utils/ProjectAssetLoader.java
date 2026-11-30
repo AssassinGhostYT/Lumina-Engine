@@ -18,6 +18,7 @@ public class ProjectAssetLoader extends AssetManager {
 	boolean isListenerCalled = false;
 	public ProjectAssetLoader(Project p){
 	    super(new AbsoluteFileHandleResolver());
+	    setLoader(Texture.class, ".tga", new TgaTextureLoader(new AbsoluteFileHandleResolver()));
 	    setLoader(TiledMap.class, new TmxMapLoader(new AbsoluteFileHandleResolver()));
 		load(p);
 	}
@@ -65,7 +66,7 @@ public class ProjectAssetLoader extends AssetManager {
 	public void loadFile(String file,Class<?> Type){
 		// name.9.png is drawn through NinePatchLoader (cropped, with stretch splits), not as a plain Texture
 		if(NinePatchLoader.is9(file)) return;
-		if(endsWith(file,".jpg",".png",".jpeg")){
+		if(endsWith(file,".jpg",".png",".jpeg",".tga",".bmp")){
 			load(file,Texture.class);
 			return;
 		}
