@@ -9,13 +9,13 @@
 		android:id="@+id/linear1"
 		android:layout_width="match_parent"
 		android:layout_height="match_parent"
-		android:background="#080B10"
+		android:background="#161719"
 		android:orientation="vertical">
 		<LinearLayout
 			android:id="@+id/linear2"
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			android:background="#101923"
+			android:background="#1B1C1F"
 			android:orientation="horizontal">
 			<ImageView
 				android:id="@+id/imageview1"
@@ -31,7 +31,7 @@
 				android:text="@string/code_editor"
 				android:textSize="12sp"
 				android:textStyle="bold"
-				android:textColor="#FFFFFF"
+				android:textColor="#E9E9EC"
 				android:layout_weight="1" />
 			<TextView
 				android:id="@+id/error_badge"
@@ -43,8 +43,8 @@
 				android:paddingRight="8dp"
 				android:paddingTop="2dp"
 				android:paddingBottom="2dp"
-				android:background="#D32F2F"
-				android:textColor="#FFFFFF"
+				android:background="#FF6B63"
+				android:textColor="#E9E9EC"
 				android:textSize="12sp"
 				android:textStyle="bold"
 				android:visibility="gone" />
@@ -56,7 +56,7 @@
 				android:padding="4dp"
 				android:src="@drawable/ic_error_black"
 				android:scaleType="fitCenter"
-				android:tint="#FFFFFF" />
+				android:tint="#E9E9EC" />
 			<ImageView
 				android:id="@+id/run_cs"
 				android:layout_width="35dp"
@@ -64,7 +64,7 @@
 				android:padding="6dp"
 				android:src="@drawable/ic_lumina_play"
 				android:scaleType="fitCenter"
-				android:tint="#66BB6A"
+				android:tint="#34D058"
 				android:visibility="gone" />
 			<ImageView
 				android:id="@+id/rotate"
@@ -73,7 +73,7 @@
 				android:padding="6dp"
 				android:src="@drawable/screen_rotation"
 				android:scaleType="fitCenter"
-				android:tint="#FFFFFF" />
+				android:tint="#E9E9EC" />
 			<ImageView
 			android:id="@+id/back"
 			android:layout_width="35dp"
@@ -81,7 +81,7 @@
 			android:padding="6dp"
 			android:src="@drawable/back_arrow"
 			android:scaleType="fitCenter"
-			android:tint="#FFFFFF" />
+			android:tint="#E9E9EC" />
 		</LinearLayout>
 		<ProgressBar
 			android:id="@+id/init_progress"
@@ -95,14 +95,14 @@
 			android:layout_width="match_parent"
 			android:layout_height="match_parent"
 			android:padding="1dp"
-			android:background="#F44336"
+			android:background="#FF6B63"
 			android:orientation="vertical"
 			android:layout_weight="1">
 			<LinearLayout
 				android:id="@+id/linear6"
 				android:layout_width="match_parent"
 				android:layout_height="match_parent"
-				android:background="#080B10"
+				android:background="#1B1C1F"
 				android:orientation="vertical">
 				<io.github.rosemoe.sora.widget.CodeEditor
 					android:id="@+id/editor"
@@ -112,23 +112,23 @@
 					android:background="@android:color/transparent"
 					android:gravity="top"
 					android:textSize="12sp"
-					android:textColor="#FFFFFF"
+					android:textColor="#C7C8CF"
 					android:hint="write your code here\n\n"
-					android:textColorHint="#607D8B" />
+					android:textColorHint="#6F7079" />
 			</LinearLayout>
 		</LinearLayout>
 		<TextView
 			android:id="@+id/hint_bar"
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			android:background="#0D151E"
+			android:background="#232428"
 			android:paddingLeft="10dp"
 			android:paddingRight="10dp"
 			android:paddingTop="6dp"
 			android:paddingBottom="6dp"
 			android:singleLine="true"
 			android:ellipsize="end"
-			android:textColor="#CFD8DC"
+			android:textColor="#A0A1AA"
 			android:textSize="12sp"
 			android:typeface="monospace"
 			android:visibility="gone" />
@@ -145,7 +145,7 @@
 					android:layout_width="50dp"
 					android:text="TAB"
 					android:padding="8dp"
-					android:textColor="#FFFFFF"
+					android:textColor="#E9E9EC"
 					/>
 			</LinearLayout>
 		</HorizontalScrollView>
@@ -153,7 +153,7 @@
 			android:id="@+id/linear3"
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			android:background="#101923"
+			android:background="#1B1C1F"
 			android:gravity="right"
 			android:orientation="horizontal">
 			<ImageView
@@ -173,13 +173,13 @@
 				android:text="@string/saved"
 				android:textSize="12sp"
 				android:textStyle="bold"
-				android:textColor="#FFFFFF"
+				android:textColor="#E9E9EC"
 				android:scaleY="0.0" />
 			<LinearLayout
 				android:id="@+id/save"
 				android:layout_width="wrap_content"
 				android:layout_height="wrap_content"
-				android:background="#0078FE"
+				android:background="#B487F7"
 				android:layout_marginRight="8dp"
 				android:gravity="center_horizontal|center_vertical"
 				android:orientation="horizontal">
@@ -188,7 +188,8 @@
 					android:layout_width="wrap_content"
 					android:layout_height="30dp"
 					android:src="@drawable/save_icon"
-					android:scaleType="fitCenter" />
+					android:scaleType="fitCenter"
+					android:tint="#38158A" />
 				<TextView
 					android:id="@+id/textview2"
 					android:layout_width="wrap_content"
@@ -197,7 +198,7 @@
 					android:text="@string/save"
 					android:textSize="12sp"
 					android:textStyle="bold"
-					android:textColor="#FFFFFF" />
+					android:textColor="#38158A" />
 			</LinearLayout>
 		</LinearLayout>
 	</LinearLayout>

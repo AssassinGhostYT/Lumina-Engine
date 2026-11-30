@@ -45,7 +45,9 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -57,12 +59,14 @@ public class FilesPanel implements PanelHost.Panel {
     private final EditorShell shell;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private LinearLayout root, tree, crumbs;
+    private ScrollView treeScroll;
     private RecyclerView grid;
     private TextView empty;
     private EditText search;
     private File rootDir, dir;
     private boolean gridMode = true, logsMode = false;
     private String projectPath;
+    private final Set<String> expanded = new HashSet<>();
     private final ArrayList<File> items = new ArrayList<>();
     private final Adapter adapter = new Adapter();
 
@@ -118,6 +122,8 @@ public class FilesPanel implements PanelHost.Panel {
             logsMode = false;
             rootDir = new File(p);
             dir = rootDir;
+            expanded.clear();
+            expandTo(rootDir);
             if (shell.panels.isShowing(this)) reload();
         });
     }
@@ -130,6 +136,7 @@ public class FilesPanel implements PanelHost.Panel {
         File f = new File(rootDir, rel);
         f.mkdirs();
         dir = f;
+        expandTo(f);
         if (root != null) reload();
     }
 
@@ -145,7 +152,19 @@ public class FilesPanel implements PanelHost.Panel {
         logsMode = true;
         rootDir = logs;
         dir = logs;
+        expanded.clear();
+        expandTo(logs);
         if (root != null) reload();
+    }
+
+    private void expandTo(File f) {
+        if (rootDir == null || f == null) return;
+        ArrayList<File> chain = new ArrayList<>();
+        for (File cur = f; cur != null; cur = cur.getParentFile()) {
+            chain.add(0, cur);
+            if (cur.equals(rootDir)) break;
+        }
+        for (File cur : chain) expanded.add(cur.getAbsolutePath());
     }
 
     /** Back key: go to parent folder. Returns false at root. */
@@ -155,12 +174,15 @@ public class FilesPanel implements PanelHost.Panel {
                 logsMode = false;
                 rootDir = new File(projectPath);
                 dir = rootDir;
+                expanded.clear();
+                expandTo(rootDir);
                 reload();
                 return true;
             }
             return false;
         }
         dir = dir.getParentFile();
+        expandTo(dir);
         reload();
         return true;
     }
@@ -195,11 +217,11 @@ public class FilesPanel implements PanelHost.Panel {
 
         LinearLayout body = Ui.row(c);
         body.setGravity(Gravity.TOP);
-        ScrollView ts = new ScrollView(c);
+        treeScroll = new ScrollView(c);
         tree = Ui.column(c);
-        tree.setPadding(0, 0, Ui.dp(c, 6), 0);
-        ts.addView(tree);
-        body.addView(ts, new LinearLayout.LayoutParams(Ui.dp(c, 160), ViewGroup.LayoutParams.MATCH_PARENT));
+        tree.setPadding(0, 0, Ui.dp(c, 4), 0);
+        treeScroll.addView(tree);
+        body.addView(treeScroll, new LinearLayout.LayoutParams(Ui.dp(c, 170), ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout right = Ui.column(c);
         empty = Ui.text(c, Tr.t("ui_empty_folder", "This folder is empty. Use Import to add images, sounds and more."), 13, Ui.TEXT_3);
         empty.setGravity(Gravity.CENTER);
@@ -216,12 +238,18 @@ public class FilesPanel implements PanelHost.Panel {
     }
 
     private void applyLayout(Context c) {
-        if (grid == null) return;
+        if (grid == null || treeScroll == null) return;
         boolean land = Ui.isLandscape(c);
-        ((View) tree.getParent()).setVisibility(land ? View.VISIBLE : View.GONE);
         int w = c.getResources().getDisplayMetrics().widthPixels;
-        int panelW = land ? (int) (w * 0.42f) - Ui.dp(c, 170) : w;
-        int span = gridMode ? Math.max(3, panelW / Ui.dp(c, 92)) : 1;
+        int available = land ? (int) (w * 0.42f) : w;
+        int treeW = land ? Ui.dp(c, 170) : Math.max(Ui.dp(c, 150), (int) (available * 0.44f));
+        ViewGroup.LayoutParams tlp = treeScroll.getLayoutParams();
+        if (tlp != null) {
+            tlp.width = treeW;
+            treeScroll.setLayoutParams(tlp);
+        }
+        int panelW = Math.max(Ui.dp(c, 140), available - treeW);
+        int span = gridMode ? Math.max(2, panelW / Ui.dp(c, 92)) : 1;
         grid.setLayoutManager(new GridLayoutManager(c, span));
         adapter.notifyDataSetChanged();
     }
@@ -271,7 +299,7 @@ public class FilesPanel implements PanelHost.Panel {
             TextView t = Ui.text(c, i == 0 ? (logsMode ? "logs" : Tr.t("ui_project", "Project")) : f.getName(), 13.5f, i == chain.size() - 1 ? Ui.TEXT : Ui.ACCENT);
             t.setTypeface(i == chain.size() - 1 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             t.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
-            t.setOnClickListener(v -> { dir = f; reload(); });
+            t.setOnClickListener(v -> { dir = f; expandTo(f); reload(); });
             crumbs.addView(t);
             if (i < chain.size() - 1) crumbs.addView(Ui.text(c, "›", 14, Ui.TEXT_3));
         }
@@ -288,29 +316,75 @@ public class FilesPanel implements PanelHost.Panel {
     }
 
     private void buildTree(Context c) {
-        if (tree == null || ((View) tree.getParent()).getVisibility() != View.VISIBLE) return;
+        if (tree == null || rootDir == null) return;
         tree.removeAllViews();
         addTreeNode(c, rootDir, 0);
     }
 
     private void addTreeNode(Context c, File f, int depth) {
-        boolean open = dir.getAbsolutePath().startsWith(f.getAbsolutePath());
-        boolean current = dir.equals(f);
-        LinearLayout r = Ui.row(c);
-        r.setPadding(Ui.dp(c, 4 + depth * 12), Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6));
-        r.setBackground(current ? Ui.rounded(Ui.ACCENT_SOFT, Ui.dp(c, 6)) : Ui.ripple(0, Ui.dp(c, 6)));
-        r.addView(Ui.smallIcon(c, R.drawable.ic_lumina_folder, folderColor(f.getName()), 16));
-        TextView t = Ui.text(c, depth == 0 ? (logsMode ? "logs" : Tr.t("ui_project", "Project")) : f.getName(), 13, current ? Ui.TEXT : Ui.TEXT_2);
+        final boolean isDir = f.isDirectory();
+        final String path = f.getAbsolutePath();
+        final boolean open = isDir && expanded.contains(path);
+        final boolean current = dir != null && dir.equals(f);
+
+        LinearLayout row = Ui.row(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(c, 6 + depth * 16), 0, Ui.dp(c, 6), 0);
+        row.setBackground(current
+                ? Ui.rounded(Ui.ACCENT_SOFT, Ui.dp(c, 8), Ui.ACCENT_DARK, Ui.dp(c, 1))
+                : Ui.ripple(0, Ui.dp(c, 8)));
+        row.setClickable(true);
+
+        if (isDir) {
+            ImageView caret = Ui.smallIcon(c, R.drawable.ic_lumina_chevron_right, Ui.TEXT_3, 14);
+            caret.setRotation(open ? 90 : 0);
+            LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams) caret.getLayoutParams();
+            clp.setMarginEnd(Ui.dp(c, 4));
+            row.addView(caret, clp);
+            ImageView icon = Ui.smallIcon(c, open ? R.drawable.ic_lumina_folder_open : R.drawable.ic_lumina_folder, folderColor(f.getName()), 18);
+            row.addView(icon);
+        } else {
+            row.addView(new View(c), new LinearLayout.LayoutParams(Ui.dp(c, 18), 1));
+            ImageView icon = Ui.smallIcon(c, fileIcon(f), fileColor(f), 18);
+            row.addView(icon);
+        }
+
+        String label = depth == 0 ? (logsMode ? "logs" : rootDir.getName()) : f.getName();
+        TextView t = Ui.text(c, label, 13.5f, current ? Ui.TEXT : (isDir ? Ui.TEXT : Ui.TEXT_2));
+        if (depth == 0) t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setMaxLines(1);
-        t.setPadding(Ui.dp(c, 6), 0, 0, 0);
-        r.addView(t);
-        r.setOnClickListener(v -> { dir = f; reload(); });
-        tree.addView(r, Ui.matchWrap());
-        if (!open && depth > 0) return;
-        File[] l = f.listFiles(x -> x.isDirectory() && !hideJavaBackend(x));
-        if (l == null) return;
-        Arrays.sort(l, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
-        for (File s : l) addTreeNode(c, s, depth + 1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setPadding(Ui.dp(c, 8), 0, 0, 0);
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        row.setOnClickListener(v -> {
+            if (isDir) {
+                if (open && current) {
+                    expanded.remove(path);
+                } else {
+                    expanded.add(path);
+                    dir = f;
+                }
+                reload();
+            } else {
+                open(c, f);
+            }
+        });
+        row.setOnLongClickListener(v -> {
+            menu(c, v, f);
+            return true;
+        });
+        tree.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 40)));
+
+        if (isDir && open) {
+            File[] children = f.listFiles(x -> !hideJavaBackend(x));
+            if (children == null) return;
+            Arrays.sort(children, (a, b) -> {
+                if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1;
+                return a.getName().compareToIgnoreCase(b.getName());
+            });
+            for (File child : children) addTreeNode(c, child, depth + 1);
+        }
     }
 
     // ------------------------------------------------------------ icons
@@ -501,6 +575,7 @@ public class FilesPanel implements PanelHost.Panel {
         if (f.isDirectory()) {
             dir = f;
             search.setText("");
+            expandTo(f);
             reload();
             return;
         }

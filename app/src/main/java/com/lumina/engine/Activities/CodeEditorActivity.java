@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
-import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -48,13 +47,9 @@ import org.eclipse.tm4e.core.registry.IThemeSource;
 */
 public class CodeEditorActivity extends AppCompatActivity {
 
-	/** The editor class that matches the orientation of the scene being edited (landscape / portrait). */
+	/** Code is always edited in portrait; when it closes the game editor returns to the project's orientation. */
 	public static Class<? extends CodeEditorActivity> forScene(){
-		try {
-			com.lumina.engine.editor.LibgdxEditor e = com.lumina.engine.editor.LibgdxEditor.getCurrentEditor();
-			if(e != null) return e.isLandscape() ? CodeEditorLandscapeActivity.class : CodeEditorPortraitActivity.class;
-		} catch(Throwable ignored){}
-		return CodeEditorActivity.class;
+		return CodeEditorPortraitActivity.class;
 	}
 
 	/** The new script extends the scene's generated Refs base class: make sure that class exists (from the saved scene). */
@@ -188,7 +183,7 @@ public class CodeEditorActivity extends AppCompatActivity {
 			int pd = Utils.convertPixelsToDp(this,8);
 			int hg = Utils.convertPixelsToDp(this,40);
 			int wd = Utils.convertPixelsToDp(this,50);
-			text.setTextColor(Color.WHITE);
+			text.setTextColor(0xFFE9E9EC);
 			text.setPadding(pd,pd,pd,pd);
 			text.setLayoutParams(new LinearLayout.LayoutParams(wd,hg));
 			text.setText(c+"");
@@ -405,8 +400,8 @@ public class CodeEditorActivity extends AppCompatActivity {
 			}
 		}
 		ThemeRegistry scheme = ThemeRegistry.getInstance();
-		String light = "editor/darcula.json";
-		for (String theme : new String[] { light}) {
+		String light = "editor/codestudio.json";
+		for (String theme : new String[] { "editor/darcula.json", light }) {
 			String path =  theme;
 			try {
 				scheme.loadTheme(

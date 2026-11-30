@@ -1,0 +1,125 @@
+{
+    "name": "codestudio",
+    "settings": [{
+        "settings": {
+            "background": "#1B1C1F",
+            "foreground": "#C7C8CF",
+            "lineHighlight": "#0BFFFFFF",
+            "selection": "#57B487F7",
+            "highlightedDelimetersForeground": "#B487F7"
+        }
+    },
+        {
+            "name": "Comment",
+            "scope": "comment",
+            "settings": {
+                "foreground": "#6C7078"
+            }
+        },
+        {
+            "name": "Keyword",
+            "scope": "keyword,keyword.control,keyword.other,keyword.operator.new,keyword.operator.delete,keyword.operator.static,keyword.operator.this,keyword.operator.expression",
+            "settings": {
+                "foreground": "#CD7EE0"
+            }
+        },
+        {
+            "name": "Storage",
+            "scope": "storage,storage.type,storage.modifier,storage.arrow",
+            "settings": {
+                "foreground": "#CD7EE0"
+            }
+        },
+        {
+            "name": "String",
+            "scope": "string,string.character.escape,string.template.quoted,string.template.quoted.punctuation,string.template.quoted.punctuation.single,string.template.quoted.punctuation.double,string.type.declaration.annotation,string.template.quoted.punctuation.tag",
+            "settings": {
+                "foreground": "#98C97A"
+            }
+        },
+        {
+            "name": "Number",
+            "scope": "constant.numeric",
+            "settings": {
+                "foreground": "#D9A066"
+            }
+        },
+        {
+            "name": "Constant",
+            "scope": "constant.language,constant.character,constant.other,variable.language",
+            "settings": {
+                "foreground": "#D9A066"
+            }
+        },
+        {
+            "name": "Function",
+            "scope": "support.function,entity.name.function,function-declaration,method-declaration,method-overload-declaration",
+            "settings": {
+                "foreground": "#61AFEF"
+            }
+        },
+        {
+            "name": "Type",
+            "scope": "entity.name.type,entity.name.type.class,meta.return.type,meta.type.annotation,meta.type.parameters,support.type.primitive,support.class,support.type,type-declaration,enum-declaration",
+            "settings": {
+                "foreground": "#E6C178"
+            }
+        },
+        {
+            "name": "Property",
+            "scope": "variable.property,variable.other.property,variable.other.object.property,variable.object.property,support.variable.property,meta.object-literal.key,entity.other.attribute-name",
+            "settings": {
+                "foreground": "#57B6C2"
+            }
+        },
+        {
+            "name": "Variable",
+            "scope": "variable,variable.parameter,variable.other,operator.rest.parameters",
+            "settings": {
+                "foreground": "#E08C84"
+            }
+        },
+        {
+            "name": "Punctuation",
+            "scope": "punctuation,punctuation.separator,punctuation.terminator,punctuation.definition,keyword.operator",
+            "settings": {
+                "foreground": "#8B8D96"
+            }
+        },
+        {
+            "name": "Annotation",
+            "scope": "annotation,meta.annotation,storage.type.annotation,entity.name.type.instance.jsdoc",
+            "settings": {
+                "foreground": "#E6C178"
+            }
+        },
+        {
+            "name": "Label",
+            "scope": "label,entity.name.label",
+            "settings": {
+                "foreground": "#B5895B"
+            }
+        },
+        {
+            "name": "Markup Heading",
+            "scope": "markup.heading,entity.name.tag,punctuation.definition.tag.html,punctuation.definition.tag.begin,punctuation.definition.tag.end",
+            "settings": {
+                "foreground": "#E6C178"
+            }
+        },
+        {
+            "name": "Regex",
+            "scope": "regex,string.regexp",
+            "settings": {
+                "foreground": "#98C97A"
+            }
+        },
+        {
+            "name": "Invalid",
+            "scope": "invalid,invalid.illegal",
+            "settings": {
+                "foreground": "#FF6B63"
+            }
+        }
+    ]
+}
