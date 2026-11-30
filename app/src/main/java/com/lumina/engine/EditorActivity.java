@@ -289,8 +289,11 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 		});
 		TestApp app = editor.getApp();
 		app.openDonate = this::openDonate;
-		// Keep the native projects screen on top while the project loads. It is hidden in continueInit(),
-		// when the LibGDX editor is really ready, so the legacy projects stage is never visible.
+		// Hide the native projects screen as soon as the project starts opening. Keeping it visible while the
+		// engine loads makes the home screen compete with the GL thread and delays the whole editor.
+		app.onProjectOpening = ()->runOnUiThread(()->{
+			if (homeView != null) homeView.setVisibility(View.GONE);
+		});
 		app.onProjectClosed = ()->runOnUiThread(()->{
 			openingProject = false;
 			shell.onProjectClosed();
