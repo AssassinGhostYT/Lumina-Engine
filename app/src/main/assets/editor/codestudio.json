@@ -2,11 +2,11 @@
     "name": "codestudio",
     "settings": [{
         "settings": {
-            "background": "#1B1C1F",
-            "foreground": "#C7C8CF",
-            "lineHighlight": "#0BFFFFFF",
-            "selection": "#57B487F7",
-            "highlightedDelimetersForeground": "#B487F7"
+            "background": "#0A1711",
+            "foreground": "#F0FFF6",
+            "lineHighlight": "#0B42E6A0",
+            "selection": "#5742E6A0",
+            "highlightedDelimetersForeground": "#42E6A0"
         }
     },
         {

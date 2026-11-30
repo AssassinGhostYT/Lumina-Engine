@@ -34,22 +34,22 @@ import com.lumina.engine.Helpers.EngineSettings;
 public final class Ui {
     private Ui() {}
 
-    // ---- palette (CodeStudio dark, violet accent) ----
-    public static final int BG = 0xFF161719;
-    public static final int SURFACE = 0xFF1B1C1F;
-    public static final int SURFACE_2 = 0xFF232428;
-    public static final int SURFACE_3 = 0xFF34353B;
-    public static final int BORDER = 0x24FFFFFF;
-    public static final int ACCENT = 0xFFB487F7;
-    public static final int ACCENT_DARK = 0xFFA06BFF;
-    public static final int ACCENT_SOFT = 0x29B487F7;
-    public static final int TEXT = 0xFFE9E9EC;
-    public static final int TEXT_2 = 0xFFA0A1AA;
-    public static final int TEXT_3 = 0xFF6F7079;
-    public static final int DANGER = 0xFFFF6B63;
-    public static final int SUCCESS = 0xFF34D058;
-    public static final int WARNING = 0xFFFFB340;
-    public static final int ON_ACCENT = 0xFF38158A;
+    // ---- palette (Nebulon emerald, CodeStudio layout) ----
+    public static final int BG = 0xFF050D0A;
+    public static final int SURFACE = 0xFF0A1711;
+    public static final int SURFACE_2 = 0xFF102219;
+    public static final int SURFACE_3 = 0xFF173326;
+    public static final int BORDER = 0xFF245A40;
+    public static final int ACCENT = 0xFF42E6A0;
+    public static final int ACCENT_DARK = 0xFF159765;
+    public static final int ACCENT_SOFT = 0x3342E6A0;
+    public static final int TEXT = 0xFFF0FFF6;
+    public static final int TEXT_2 = 0xFFB0D2BF;
+    public static final int TEXT_3 = 0xFF789987;
+    public static final int DANGER = 0xFFEF5350;
+    public static final int SUCCESS = 0xFF42E6A0;
+    public static final int WARNING = 0xFFFFB300;
+    public static final int ON_ACCENT = 0xFF042015;
 
     public static final String PREF_ICON_SIZE = "icon_size";
 
@@ -233,8 +233,8 @@ public final class Ui {
         b.setMinimumHeight(h);
         b.setPadding(dp(c, 12), 0, dp(c, 14), 0);
         b.setBackground(primary
-                ? new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rounded(ACCENT, dp(c, 12)), null)
-                : new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rounded(SURFACE_2, dp(c, 12), BORDER, dp(c, 1)), null));
+                ? new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF159765, 0xFF42E6A0}), null)
+                : new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), rounded(SURFACE_2, dp(c, 12), ACCENT_DARK, dp(c, 1)), null));
         int fg = primary ? ON_ACCENT : TEXT;
         if (icon != 0) {
             ImageView i = smallIcon(c, icon, fg, 18);

@@ -166,7 +166,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private void buildLoadingBar() {
         Context c = activity;
         loadingBox = Ui.column(c);
-        loadingBox.setBackgroundColor(0xE6161719);
+        loadingBox.setBackgroundColor(0xE617191D);
         loadingBox.setPadding(Ui.dp(c, 16), Ui.dp(c, 8), Ui.dp(c, 16), Ui.dp(c, 8));
         loadingText = Ui.text(c, Tr.t("ui_loading_scene", "Loading scene…"), 12, Ui.TEXT_2);
         loadingBox.addView(loadingText, Ui.matchWrap());
@@ -218,7 +218,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         root.addView(shield(buildTopBar(c, land), true), Ui.matchWrap());
         if (!land && !inPrefabMode()) {
             LinearLayout tools = bar(c);
-            tools.setBackgroundColor(0xEC1B1C1F);
+            tools.setBackgroundColor(0xEC1C1F24);
             addSceneTools(c, tools);
             root.addView(shield(wrapScroll(c, tools, false), true), Ui.matchWrap());
         }   // (landscape: the tabs are inside the top bar, buildTopBar made tabsRow; prefab mode: it is null)
@@ -246,7 +246,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         }
 
         indexingChip = Ui.text(c, "  " + Tr.t("indexing", "Indexing files...") + "  ", 12, Ui.TEXT_2);
-        indexingChip.setBackground(Ui.rounded(0xCC232428, Ui.dp(c, 12), Ui.BORDER, 1));
+        indexingChip.setBackground(Ui.rounded(0xCC202328, Ui.dp(c, 12), Ui.BORDER, 1));
         indexingChip.setPadding(Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8), Ui.dp(c, 4));
         indexingChip.setVisibility(GONE);
         FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -265,7 +265,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     /** Builds a touch-toggleable workspace: scene canvas remains visible while tree and inspector stay docked. */
     private void buildSplitWorkspace(Context c, FrameLayout middle, boolean land) {
         LinearLayout dock = Ui.column(c);
-        dock.setBackground(Ui.rounded(0xF01B1C1F, Ui.dp(c, 10), Ui.BORDER, 1));
+        dock.setBackground(Ui.rounded(0xF0181A1E, Ui.dp(c, 10), Ui.BORDER, 1));
         dock.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 6));
         TextView heading = Ui.text(c, "ÁRBOL · INSPECTOR", 11, Ui.ACCENT);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
@@ -317,7 +317,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         FrameLayout f = new FrameLayout(activity);
         f.addView(v, new FrameLayout.LayoutParams(matchWidth ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         View s = new View(activity);
-        s.setBackgroundColor(0x99161719);
+        s.setBackgroundColor(0x99101216);
         s.setClickable(true);
         s.setVisibility(GONE);
         s.setOnClickListener(x -> Ui.toast(activity, Tr.t("rc_locked_toast", "The AI is working. Press “Take control” to edit.")));
@@ -359,8 +359,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     private LinearLayout bar(Context c) {
         LinearLayout b = Ui.row(c);
-        b.setBackgroundColor(0xF01B1C1F);
+        b.setBackgroundColor(0xF0181A1E);
         b.setPadding(Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3));
+        b.setMinimumHeight(Ui.dp(c, 48));
         b.setClickable(true);
         return b;
     }
@@ -373,10 +374,18 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         Tut.tag(back, "top:exit");
         top.addView(back);
 
+        ImageView brandIcon = new ImageView(c);
+        brandIcon.setImageResource(R.mipmap.ic_launcher);
+        brandIcon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22)));
+        top.addView(brandIcon);
+
         LinearLayout titleBox = Ui.column(c);
-        titleBox.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), 0);
-        titleView = Ui.text(c, "", 15, Ui.TEXT);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleBox.setPadding(Ui.dp(c, 7), 0, Ui.dp(c, 7), 0);
+        TextView brand = Ui.text(c, "Nebulon", 13, Ui.TEXT);
+        brand.setTypeface(Typeface.DEFAULT_BOLD);
+        brand.setMaxLines(1);
+        titleBox.addView(brand);
+        titleView = Ui.text(c, "", 10.5f, Ui.TEXT_2);
         titleView.setMaxLines(1);
         titleBox.addView(titleView);
         if (pm) {
@@ -399,6 +408,17 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             scenesHolder = null;
             // a plain View measures to the whole available height when WRAP_CONTENT (it made the whole top bar full height): keep it 1px tall
             top.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
+        }
+        if (land && !pm) {
+            LinearLayout branch = Ui.row(c);
+            branch.setGravity(Gravity.CENTER_VERTICAL);
+            branch.setBackground(Ui.rounded(Ui.SURFACE_2, Ui.dp(c, 14), Ui.BORDER, Ui.dp(c, 1)));
+            branch.setPadding(Ui.dp(c, 8), Ui.dp(c, 3), Ui.dp(c, 9), Ui.dp(c, 3));
+            branch.addView(Ui.smallIcon(c, R.drawable.ic_lumina_git, Ui.ACCENT, 14));
+            TextView branchName = Ui.text(c, "main", 11, Ui.TEXT_2);
+            branchName.setPadding(Ui.dp(c, 5), 0, 0, 0);
+            branch.addView(branchName);
+            top.addView(branch, Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 26)), c, 0, 0, 4, 0));
         }
         undoBtn = Ui.iconButton(c, R.drawable.ic_lumina_undo, Tr.t("undo", "Undo"), v -> Bridge.gl(() -> Bridge.controls().actionUndo()));
         redoBtn = Ui.iconButton(c, R.drawable.ic_lumina_redo, Tr.t("redo", "Redo"), v -> Bridge.gl(() -> Bridge.controls().actionRedo()));
@@ -477,7 +497,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     private LinearLayout buildTabsBar(Context c) {
         LinearLayout tabs = Ui.row(c);
-        tabs.setBackgroundColor(0xE6161719);
+        tabs.setBackgroundColor(0xE617191D);
         tabs.setPadding(Ui.dp(c, 6), Ui.dp(c, 3), Ui.dp(c, 6), Ui.dp(c, 3));
         tabs.setClickable(true);
         HorizontalScrollView hs = new HorizontalScrollView(c);
@@ -490,7 +510,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     private LinearLayout buildRail(Context c) {
         LinearLayout rail = Ui.column(c);
-        rail.setBackground(Ui.rounded(0xE6232428, Ui.dp(c, 12), Ui.BORDER, 1));
+        rail.setBackground(Ui.rounded(0xE6181A1E, Ui.dp(c, 12), Ui.BORDER, 1));
         rail.setPadding(Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4));
         rail.setClickable(true);
         addRail(c, rail, elements);
@@ -523,10 +543,10 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LinearLayout buildTools(Context c, boolean vertical) {
         LinearLayout t = vertical ? Ui.column(c) : Ui.row(c);
         if (vertical) {
-            t.setBackground(Ui.rounded(0xE6232428, Ui.dp(c, 12), Ui.BORDER, 1));
+            t.setBackground(Ui.rounded(0xE6181A1E, Ui.dp(c, 12), Ui.BORDER, 1));
             t.setPadding(Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4));
         } else {
-            t.setBackgroundColor(0xF01B1C1F);
+            t.setBackgroundColor(0xF0181A1E);
             t.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 6));
             t.setGravity(Gravity.CENTER_VERTICAL);
         }

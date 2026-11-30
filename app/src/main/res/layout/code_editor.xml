@@ -1,205 +1,289 @@
 <LinearLayout
 	xmlns:android="http://schemas.android.com/apk/res/android"
-	xmlns:app="http://schemas.android.com/apk/res-auto"
-	xmlns:tools="http://schemas.android.com/tools"
 	android:layout_width="match_parent"
 	android:layout_height="match_parent"
-	android:orientation="vertical">
+	android:orientation="vertical"
+	android:background="#FF050D0A">
+
 	<LinearLayout
-		android:id="@+id/linear1"
+		android:id="@+id/linear2"
 		android:layout_width="match_parent"
-		android:layout_height="match_parent"
-		android:background="#161719"
-		android:orientation="vertical">
+		android:layout_height="48dp"
+		android:background="#FF0A1711"
+		android:gravity="center_vertical"
+		android:orientation="horizontal"
+		android:paddingLeft="4dp"
+		android:paddingRight="4dp">
+
+		<ImageView
+			android:id="@+id/back"
+			android:layout_width="38dp"
+			android:layout_height="38dp"
+			android:padding="7dp"
+			android:src="@drawable/back_arrow"
+			android:scaleType="fitCenter"
+			android:tint="#FFF0FFF6" />
+
 		<LinearLayout
-			android:id="@+id/linear2"
-			android:layout_width="match_parent"
-			android:layout_height="wrap_content"
-			android:background="#1B1C1F"
-			android:orientation="horizontal">
-			<ImageView
-				android:id="@+id/imageview1"
-				android:layout_width="35dp"
-				android:layout_height="35dp"
-				android:src="@drawable/field"
-				android:scaleType="fitCenter" />
+			android:layout_width="wrap_content"
+			android:layout_height="32dp"
+			android:layout_marginStart="2dp"
+			android:background="@drawable/code_tab_bg"
+			android:gravity="center_vertical"
+			android:orientation="horizontal"
+			android:paddingLeft="7dp"
+			android:paddingRight="10dp">
+
+			<TextView
+				android:id="@+id/file_badge"
+				android:layout_width="18dp"
+				android:layout_height="18dp"
+				android:background="@drawable/code_badge_bg"
+				android:gravity="center"
+				android:text="A"
+				android:textColor="#FF042015"
+				android:textSize="10sp"
+				android:textStyle="bold" />
+
 			<TextView
 				android:id="@+id/textview1"
 				android:layout_width="wrap_content"
 				android:layout_height="wrap_content"
-				android:padding="8dp"
+				android:layout_marginStart="7dp"
+				android:ellipsize="end"
+				android:maxLines="1"
 				android:text="@string/code_editor"
+				android:textColor="#FFF0FFF6"
+				android:textSize="12.5sp"
+				android:textStyle="bold" />
+		</LinearLayout>
+
+		<View
+			android:layout_width="0dp"
+			android:layout_height="1dp"
+			android:layout_weight="1" />
+
+		<TextView
+			android:id="@+id/run_cs"
+			android:layout_width="wrap_content"
+			android:layout_height="32dp"
+			android:background="@drawable/code_accent_pill"
+			android:gravity="center"
+			android:paddingLeft="14dp"
+			android:paddingRight="14dp"
+			android:text="Run"
+			android:textColor="#FF042015"
+			android:textSize="12sp"
+			android:textStyle="bold"
+			android:visibility="gone" />
+
+		<ImageView
+			android:id="@+id/info"
+			android:layout_width="38dp"
+			android:layout_height="38dp"
+			android:layout_marginStart="2dp"
+			android:padding="8dp"
+			android:src="@drawable/ic_lumina_info"
+			android:scaleType="fitCenter"
+			android:tint="#FFB0D2BF" />
+
+		<ImageView
+			android:id="@+id/rotate"
+			android:layout_width="38dp"
+			android:layout_height="38dp"
+			android:padding="8dp"
+			android:src="@drawable/screen_rotation"
+			android:scaleType="fitCenter"
+			android:tint="#FFB0D2BF" />
+	</LinearLayout>
+
+	<ProgressBar
+		android:id="@+id/init_progress"
+		style="?android:attr/progressBarStyleHorizontal"
+		android:layout_width="match_parent"
+		android:layout_height="2dp"
+		android:indeterminate="true"
+		android:visibility="gone" />
+
+	<FrameLayout
+		android:layout_width="match_parent"
+		android:layout_height="0dp"
+		android:layout_weight="1"
+		android:background="#FF0A1711">
+
+		<io.github.rosemoe.sora.widget.CodeEditor
+			android:id="@+id/editor"
+			android:layout_width="match_parent"
+			android:layout_height="match_parent"
+			android:padding="8dp"
+			android:background="@android:color/transparent"
+			android:gravity="top"
+			android:textSize="12sp"
+			android:textColor="#FFF0FFF6"
+			android:hint="write your code here\n\n"
+			android:textColorHint="#FF789987" />
+	</FrameLayout>
+
+	<LinearLayout
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:background="#FF0A1711"
+		android:orientation="vertical">
+
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="36dp"
+			android:background="#FF102219"
+			android:gravity="center_vertical"
+			android:orientation="horizontal"
+			android:paddingLeft="10dp"
+			android:paddingRight="4dp">
+
+			<ImageView
+				android:layout_width="18dp"
+				android:layout_height="18dp"
+				android:src="@drawable/ic_lumina_terminal"
+				android:scaleType="fitCenter"
+				android:tint="#FF42E6A0" />
+
+			<TextView
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content"
+				android:layout_marginStart="7dp"
+				android:text="Terminal / Log Panel"
+				android:textColor="#FFF0FFF6"
 				android:textSize="12sp"
-				android:textStyle="bold"
-				android:textColor="#E9E9EC"
+				android:textStyle="bold" />
+
+			<View
+				android:layout_width="0dp"
+				android:layout_height="1dp"
 				android:layout_weight="1" />
+
 			<TextView
 				android:id="@+id/error_badge"
 				android:layout_width="wrap_content"
 				android:layout_height="wrap_content"
-				android:layout_gravity="center_vertical"
-				android:layout_marginRight="6dp"
-				android:paddingLeft="8dp"
-				android:paddingRight="8dp"
+				android:layout_marginEnd="4dp"
+				android:background="#FFEF5350"
+				android:paddingLeft="7dp"
 				android:paddingTop="2dp"
+				android:paddingRight="7dp"
 				android:paddingBottom="2dp"
-				android:background="#FF6B63"
-				android:textColor="#E9E9EC"
-				android:textSize="12sp"
+				android:textColor="#FF042015"
+				android:textSize="11sp"
 				android:textStyle="bold"
 				android:visibility="gone" />
+
 			<ImageView
-				android:id="@+id/info"
-				android:layout_width="35dp"
-				android:layout_height="match_parent"
-				android:layout_marginRight="5dp"
-				android:padding="4dp"
-				android:src="@drawable/ic_error_black"
-				android:scaleType="fitCenter"
-				android:tint="#E9E9EC" />
-			<ImageView
-				android:id="@+id/run_cs"
-				android:layout_width="35dp"
-				android:layout_height="match_parent"
+				android:id="@+id/keyboard"
+				android:layout_width="34dp"
+				android:layout_height="34dp"
 				android:padding="6dp"
-				android:src="@drawable/ic_lumina_play"
+				android:src="@drawable/keyboard_close"
 				android:scaleType="fitCenter"
-				android:tint="#34D058"
-				android:visibility="gone" />
-			<ImageView
-				android:id="@+id/rotate"
-				android:layout_width="35dp"
-				android:layout_height="match_parent"
-				android:padding="6dp"
-				android:src="@drawable/screen_rotation"
-				android:scaleType="fitCenter"
-				android:tint="#E9E9EC" />
-			<ImageView
-			android:id="@+id/back"
-			android:layout_width="35dp"
-			android:layout_height="match_parent"
-			android:padding="6dp"
-			android:src="@drawable/back_arrow"
-			android:scaleType="fitCenter"
-			android:tint="#E9E9EC" />
+				android:tint="#FFB0D2BF" />
 		</LinearLayout>
-		<ProgressBar
-			android:id="@+id/init_progress"
-			style="?android:attr/progressBarStyleHorizontal"
-			android:layout_width="match_parent"
-			android:layout_height="3dp"
-			android:indeterminate="true"
-			android:visibility="gone" />
-		<LinearLayout
-			android:id="@+id/linear5"
-			android:layout_width="match_parent"
-			android:layout_height="match_parent"
-			android:padding="1dp"
-			android:background="#FF6B63"
-			android:orientation="vertical"
-			android:layout_weight="1">
-			<LinearLayout
-				android:id="@+id/linear6"
-				android:layout_width="match_parent"
-				android:layout_height="match_parent"
-				android:background="#1B1C1F"
-				android:orientation="vertical">
-				<io.github.rosemoe.sora.widget.CodeEditor
-					android:id="@+id/editor"
-					android:layout_width="match_parent"
-					android:layout_height="match_parent"
-					android:padding="8dp"
-					android:background="@android:color/transparent"
-					android:gravity="top"
-					android:textSize="12sp"
-					android:textColor="#C7C8CF"
-					android:hint="write your code here\n\n"
-					android:textColorHint="#6F7079" />
-			</LinearLayout>
-		</LinearLayout>
+
 		<TextView
 			android:id="@+id/hint_bar"
 			android:layout_width="match_parent"
 			android:layout_height="wrap_content"
-			android:background="#232428"
+			android:background="#FF0A1711"
+			android:fontFamily="monospace"
+			android:minLines="2"
+			android:maxLines="4"
 			android:paddingLeft="10dp"
-			android:paddingRight="10dp"
 			android:paddingTop="6dp"
+			android:paddingRight="10dp"
 			android:paddingBottom="6dp"
-			android:singleLine="true"
-			android:ellipsize="end"
-			android:textColor="#A0A1AA"
-			android:textSize="12sp"
-			android:typeface="monospace"
+			android:textColor="#FFB0D2BF"
+			android:textSize="11.5sp"
 			android:visibility="gone" />
-		<HorizontalScrollView
-			android:layout_height="wrap_content"
-			android:scrollbars="none"
-			android:layout_width="match_parent">
+	</LinearLayout>
+
+	<HorizontalScrollView
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:background="#FF0A1711"
+		android:scrollbars="none">
+
 		<LinearLayout
+			android:id="@+id/symbols"
+			android:layout_width="wrap_content"
 			android:layout_height="wrap_content"
-			android:layout_width="match_parent"
-			android:id="@+id/symbols">
-				<TextView
-					android:layout_height="match_parent"
-					android:layout_width="50dp"
-					android:text="TAB"
-					android:padding="8dp"
-					android:textColor="#E9E9EC"
-					/>
-			</LinearLayout>
-		</HorizontalScrollView>
-		<LinearLayout
-			android:id="@+id/linear3"
-			android:layout_width="match_parent"
-			android:layout_height="wrap_content"
-			android:background="#1B1C1F"
-			android:gravity="right"
-			android:orientation="horizontal">
-			<ImageView
-				android:src="@drawable/keyboard_close"
-				android:layout_height="match_parent"
-				android:layout_width="40dp"
-				android:id="@+id/keyboard"
-				android:padding="3dp"
-				/>
+			android:background="#FF0A1711"
+			android:orientation="horizontal"
+			android:paddingLeft="6dp"
+			android:paddingTop="4dp"
+			android:paddingRight="6dp"
+			android:paddingBottom="4dp">
+
 			<TextView
-				android:id="@+id/save_info"
-				android:layout_width="match_parent"
-				android:layout_weight="1"
-				android:layout_height="wrap_content"
-				android:padding="8dp"
-				android:gravity="right"
-				android:text="@string/saved"
-				android:textSize="12sp"
-				android:textStyle="bold"
-				android:textColor="#E9E9EC"
-				android:scaleY="0.0" />
-			<LinearLayout
-				android:id="@+id/save"
+				android:layout_width="wrap_content"
+				android:layout_height="34dp"
+				android:background="@drawable/code_key_bg"
+				android:gravity="center"
+				android:minWidth="48dp"
+				android:paddingLeft="10dp"
+				android:paddingRight="10dp"
+				android:text="Tab"
+				android:textColor="#FFF0FFF6"
+				android:textSize="12sp" />
+		</LinearLayout>
+	</HorizontalScrollView>
+
+	<LinearLayout
+		android:id="@+id/linear3"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:background="#FF0A1711"
+		android:gravity="center_vertical|end"
+		android:orientation="horizontal"
+		android:paddingLeft="10dp"
+		android:paddingTop="6dp"
+		android:paddingRight="8dp"
+		android:paddingBottom="6dp">
+
+		<TextView
+			android:id="@+id/save_info"
+			android:layout_width="0dp"
+			android:layout_height="wrap_content"
+			android:layout_weight="1"
+			android:gravity="end"
+			android:paddingRight="8dp"
+			android:text="@string/saved"
+			android:textColor="#FFB0D2BF"
+			android:textSize="11sp"
+			android:scaleY="0.0" />
+
+		<LinearLayout
+			android:id="@+id/save"
+			android:layout_width="wrap_content"
+			android:layout_height="36dp"
+			android:background="@drawable/code_accent_button"
+			android:gravity="center"
+			android:orientation="horizontal"
+			android:paddingLeft="14dp"
+			android:paddingRight="14dp">
+
+			<ImageView
+				android:id="@+id/imageview2"
+				android:layout_width="18dp"
+				android:layout_height="18dp"
+				android:src="@drawable/save_icon"
+				android:scaleType="fitCenter"
+				android:tint="#FF042015" />
+
+			<TextView
+				android:id="@+id/textview2"
 				android:layout_width="wrap_content"
 				android:layout_height="wrap_content"
-				android:background="#B487F7"
-				android:layout_marginRight="8dp"
-				android:gravity="center_horizontal|center_vertical"
-				android:orientation="horizontal">
-				<ImageView
-					android:id="@+id/imageview2"
-					android:layout_width="wrap_content"
-					android:layout_height="30dp"
-					android:src="@drawable/save_icon"
-					android:scaleType="fitCenter"
-					android:tint="#38158A" />
-				<TextView
-					android:id="@+id/textview2"
-					android:layout_width="wrap_content"
-					android:layout_height="wrap_content"
-					android:padding="8dp"
-					android:text="@string/save"
-					android:textSize="12sp"
-					android:textStyle="bold"
-					android:textColor="#38158A" />
-			</LinearLayout>
+				android:layout_marginStart="6dp"
+				android:text="@string/save"
+				android:textColor="#FF042015"
+				android:textSize="12sp"
+				android:textStyle="bold" />
 		</LinearLayout>
 	</LinearLayout>
 </LinearLayout>

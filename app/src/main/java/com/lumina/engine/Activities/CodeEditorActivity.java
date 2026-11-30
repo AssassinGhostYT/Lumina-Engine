@@ -111,6 +111,11 @@ public class CodeEditorActivity extends AppCompatActivity {
 		save_info = findViewById(R.id.save_info);
 		path = getIntent().getStringExtra("path");
 		editor = findViewById(R.id.editor);
+		try {
+			String fileName = new File(path).getName();
+			((TextView) findViewById(R.id.textview1)).setText(fileName);
+			((TextView) findViewById(R.id.file_badge)).setText(fileName.isEmpty() ? "?" : fileName.substring(0, 1).toUpperCase());
+		} catch (Throwable ignored) {}
 		// a binary or huge file would freeze / crash the editor: show it by pages instead
 		try {
 			File big = new File(path);
@@ -181,9 +186,11 @@ public class CodeEditorActivity extends AppCompatActivity {
 		for(char c:smbls.toCharArray()){
 			TextView text = new TextView(this);
 			int pd = Utils.convertPixelsToDp(this,8);
-			int hg = Utils.convertPixelsToDp(this,40);
-			int wd = Utils.convertPixelsToDp(this,50);
-			text.setTextColor(0xFFE9E9EC);
+			int hg = Utils.convertPixelsToDp(this,34);
+			int wd = Utils.convertPixelsToDp(this,48);
+			text.setTextColor(0xFFF0FFF6);
+			text.setGravity(android.view.Gravity.CENTER);
+			text.setBackgroundResource(R.drawable.code_key_bg);
 			text.setPadding(pd,pd,pd,pd);
 			text.setLayoutParams(new LinearLayout.LayoutParams(wd,hg));
 			text.setText(c+"");
