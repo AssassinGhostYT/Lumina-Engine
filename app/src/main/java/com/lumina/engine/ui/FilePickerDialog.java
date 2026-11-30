@@ -42,7 +42,7 @@ public final class FilePickerDialog {
 
     public static boolean isImage(String name) {
         String n = name.toLowerCase(Locale.ROOT);
-        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".bmp") || n.endsWith(".webp") || n.endsWith(".gif") || n.endsWith(".tga");
+        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".bmp") || n.endsWith(".webp") || n.endsWith(".gif") || n.endsWith(".tga") || n.endsWith(".dds") || n.endsWith(".psd");
     }
 
     /** Load a small thumbnail into the view asynchronously (cached). */
@@ -57,7 +57,8 @@ public final class FilePickerDialog {
         }
         IO.execute(() -> {
             try {
-                if (f.getName().toLowerCase(Locale.ROOT).endsWith(".tga")) return;
+                String lower = f.getName().toLowerCase(Locale.ROOT);
+                if (lower.endsWith(".tga") || lower.endsWith(".dds") || lower.endsWith(".psd")) return;
                 BitmapFactory.Options o = new BitmapFactory.Options();
                 o.inJustDecodeBounds = true;
                 BitmapFactory.decodeFile(f.getAbsolutePath(), o);

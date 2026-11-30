@@ -32,6 +32,8 @@ public class Utils {
 				if(merged != null) return merged;
 			}
 			com.badlogic.gdx.graphics.Texture texture = com.lumina.engine.runtime.d3.TgaReader.texture(fileHandle);
+			if (texture == null) texture = com.lumina.engine.runtime.d3.DdsReader.texture(fileHandle);
+			if (texture == null) texture = com.lumina.engine.runtime.d3.PsdReader.texture(fileHandle);
 			return new TextureRegionDrawable(new TextureRegion(texture != null ? texture : new Texture(fileHandle)));
 		}
 		

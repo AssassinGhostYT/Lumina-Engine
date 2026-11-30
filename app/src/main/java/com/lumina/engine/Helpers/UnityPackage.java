@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
 /**
@@ -24,18 +26,24 @@ public final class UnityPackage {
         return file != null && file.isFile() && file.getName().toLowerCase().endsWith(".unitypackage");
     }
 
+    /** Extraction result plus the GUID -> project path map used by Unity materials. */
+    public static final class Result {
+        public int extracted;
+        public final Map<String, String> guidPaths = new LinkedHashMap<String, String>();
+    }
+
     /**
-     * Writes the package contents under {@code outDir}, using each asset's "pathname". Returns the number of
-     * extracted files. The caller owns {@code outDir} and may delete it afterwards.
+     * Writes the package contents under {@code outDir}, using each asset's "pathname". The caller owns
+     * {@code outDir} and may delete it afterwards.
      */
-    public static int extract(File pkg, File outDir) throws IOException {
+    public static Result extractWithGuids(File pkg, File outDir) throws IOException {
         File raw = new File(outDir.getParentFile(), outDir.getName() + ".raw");
         deleteTree(raw);
         deleteTree(outDir);
         if (!raw.mkdirs() || !outDir.mkdirs()) throw new IOException("cannot create import folders");
 
+        Result result = new Result();
         int entries = untar(pkg, raw);
-        int extracted = 0;
         File[] groups = raw.listFiles();
         if (groups != null) for (File group : groups) {
             if (!group.isDirectory()) continue;
@@ -51,11 +59,17 @@ public final class UnityPackage {
             File parent = to.getParentFile();
             if (parent != null && !parent.exists() && !parent.mkdirs()) continue;
             copy(asset, to);
-            extracted++;
+            result.guidPaths.put(group.getName(), path);
+            result.extracted++;
         }
         deleteTree(raw);
         if (entries == 0) throw new IOException("not a .unitypackage");
-        return extracted;
+        return result;
+    }
+
+    /** Writes the package contents under {@code outDir} and returns the number of extracted files. */
+    public static int extract(File pkg, File outDir) throws IOException {
+        return extractWithGuids(pkg, outDir).extracted;
     }
 
     /** Parses a tar (optionally gzip-compressed) into {@code raw}; returns the number of file entries. */

@@ -159,8 +159,12 @@ public class Utils {
 		Texture texture = editorTexture;
 		if(texture == null){
 			try {
-				if(fileHandle.exists() && "tga".equalsIgnoreCase(fileHandle.extension())){
-					com.badlogic.gdx.graphics.Pixmap pm = com.lumina.engine.runtime.d3.TgaReader.pixmap(fileHandle.readBytes());
+				if(fileHandle.exists()){
+					String ext = fileHandle.extension().toLowerCase();
+					com.badlogic.gdx.graphics.Pixmap pm = null;
+					if("tga".equals(ext)) pm = com.lumina.engine.runtime.d3.TgaReader.pixmap(fileHandle.readBytes());
+					else if("dds".equals(ext)) pm = com.lumina.engine.runtime.d3.DdsReader.pixmap(fileHandle.readBytes());
+					else if("psd".equals(ext)) pm = com.lumina.engine.runtime.d3.PsdReader.pixmap(fileHandle.readBytes());
 					if(pm != null){
 						texture = new Texture(pm);
 						pm.dispose();

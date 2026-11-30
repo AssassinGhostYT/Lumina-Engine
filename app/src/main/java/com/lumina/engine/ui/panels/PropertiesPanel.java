@@ -715,7 +715,7 @@ public class PropertiesPanel implements PanelHost.Panel {
                     if (img.isFile()) FilePickerDialog.thumb(iv, img, Ui.dp(c, 40));
                 });
                 r.setOnClickListener(v -> Bridge.query(() -> Bridge.editor().getProject().getImagesPath(), imgs ->
-                        FilePickerDialog.show(c, Tr.t(f), imgs, new String[]{"jpg", "png", "jpeg", "tga", "bmp"}, true, (file, rel) -> {
+                        FilePickerDialog.show(c, Tr.t(f), imgs, new String[]{"jpg", "png", "jpeg", "tga", "dds", "psd", "bmp"}, true, (file, rel) -> {
                             values.put(f, rel);
                             t.setText(rel);
                             FilePickerDialog.thumb(iv, file, Ui.dp(c, 40));

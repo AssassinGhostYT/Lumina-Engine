@@ -148,6 +148,7 @@ public class AddItemPanel implements PanelHost.Panel {
         tmp.mkdirs();
         shell.host().importFiles(tmp.getAbsolutePath(), () -> new Thread(() -> {
             final java.util.ArrayList<java.io.File> models = new java.util.ArrayList<>();
+            final java.util.ArrayList<com.lumina.engine.Helpers.UnityMaterial> materials = new java.util.ArrayList<>();
             final java.io.File modelsDir = new java.io.File(project, "models");
             modelsDir.mkdirs();
             int unrealAssets = 0;
@@ -159,8 +160,9 @@ public class AddItemPanel implements PanelHost.Panel {
                     if (!com.lumina.engine.Helpers.UnityPackage.isPackage(f)) continue;
                     java.io.File out = new java.io.File(tmp, "unity_" + safeName(f.getName()));
                     try {
-                        int n = com.lumina.engine.Helpers.UnityPackage.extract(f, out);
-                        if (n == 0 && unityError.isEmpty()) unityError = f.getName() + ": empty package";
+                        com.lumina.engine.Helpers.UnityPackage.Result result = com.lumina.engine.Helpers.UnityPackage.extractWithGuids(f, out);
+                        materials.addAll(com.lumina.engine.Helpers.UnityMaterial.readPackage(out, result.guidPaths, out.getName()));
+                        if (result.extracted == 0 && unityError.isEmpty()) unityError = f.getName() + ": empty package";
                     } catch (Throwable t) {
                         if (unityError.isEmpty()) unityError = f.getName() + ": " + t.getMessage();
                     }
@@ -176,7 +178,7 @@ public class AddItemPanel implements PanelHost.Panel {
                     boolean model = low.endsWith(".glb") || low.endsWith(".gltf") || low.endsWith(".fbx")
                             || low.endsWith(".obj") || low.endsWith(".blend");
                     boolean part = low.endsWith(".bin") || low.endsWith(".mtl") || low.endsWith(".png") || low.endsWith(".jpg")
-                            || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".tga") || low.endsWith(".bmp");
+                            || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".tga") || low.endsWith(".dds") || low.endsWith(".psd") || low.endsWith(".bmp");
                     if (!model && !part) continue;
                     String rel = relative(tmp, f);
                     java.io.File to = new java.io.File(modelsDir, rel);
@@ -202,12 +204,13 @@ public class AddItemPanel implements PanelHost.Panel {
                     Ui.toast(c, msg);
                     return;
                 }
-                convertModels(c, models, modelsDir);
+                convertModels(c, models, modelsDir, materials);
             });
         }, "lumina-import").start());
     }
 
-    private void convertModels(Context c, java.util.ArrayList<java.io.File> models, java.io.File modelsDir) {
+    private void convertModels(Context c, java.util.ArrayList<java.io.File> models, java.io.File modelsDir,
+                               java.util.ArrayList<com.lumina.engine.Helpers.UnityMaterial> materials) {
         // Assimp may take a few seconds: convert on a worker, then add the elements on the GL thread
         new Thread(() -> {
             final java.util.ArrayList<String> ready = new java.util.ArrayList<>();
@@ -220,7 +223,16 @@ public class AddItemPanel implements PanelHost.Panel {
                     if (firstError.isEmpty()) firstError = com.lumina.engine.runtime.d3.ModelImporter.lastError();
                     continue;
                 }
-                ready.add("/" + relative(modelsDir, glb.file()));
+                String rel = relative(modelsDir, glb.file());
+                int slash = rel.indexOf('/');
+                if (slash > 0) {
+                    String root = rel.substring(0, slash);
+                    java.util.List<com.lumina.engine.Helpers.UnityMaterial> rootMaterials =
+                            com.lumina.engine.Helpers.UnityMaterial.forRoot(materials, root);
+                    if (!rootMaterials.isEmpty())
+                        com.lumina.engine.Helpers.UnityMaterialApplier.apply(glb.file(), rootMaterials, new java.io.File(modelsDir, root));
+                }
+                ready.add("/" + rel);
             }
             final String error = firstError;
             Ui.ui(() -> {

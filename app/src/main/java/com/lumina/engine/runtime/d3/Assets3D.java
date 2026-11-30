@@ -116,7 +116,7 @@ public final class Assets3D {
 		if (t != null) return t;
 		FileHandle f = file(path, "images");
 		Pixmap merged = f == null ? mergedPixmap(path) : null;
-		Pixmap decoded = merged == null && isTga(f) ? TgaReader.pixmap(f.readBytes()) : null;
+		Pixmap decoded = merged == null ? decodedPixmap(f) : null;
 		if (f == null && merged == null && decoded == null) return null;
 		try {
 			Pixmap source = merged != null ? merged : decoded;
@@ -145,15 +145,32 @@ public final class Assets3D {
 		FileHandle f = file(path, "images");
 		if (f == null) return mergedPixmap(path);
 		try {
-			return isTga(f) ? TgaReader.pixmap(f.readBytes()) : new Pixmap(f);
+			Pixmap decoded = decodedPixmap(f);
+			return decoded != null ? decoded : new Pixmap(f);
 		} catch (Throwable e) {
 			return null;
 		}
 	}
 
-	/** libGDX does not decode TGA: TgaReader reads the files Unity and Unreal export. */
+	/** libGDX does not decode TGA / DDS / PSD: the readers handle the files Unity and Unreal export. */
 	public static boolean isTga(FileHandle f) {
 		return f != null && "tga".equalsIgnoreCase(f.extension());
+	}
+
+	public static boolean isDds(FileHandle f) {
+		return f != null && "dds".equalsIgnoreCase(f.extension());
+	}
+
+	public static boolean isPsd(FileHandle f) {
+		return f != null && "psd".equalsIgnoreCase(f.extension());
+	}
+
+	private static Pixmap decodedPixmap(FileHandle f) {
+		if (f == null) return null;
+		if (isTga(f)) return TgaReader.pixmap(f.readBytes());
+		if (isDds(f)) return DdsReader.pixmap(f.readBytes());
+		if (isPsd(f)) return PsdReader.pixmap(f.readBytes());
+		return null;
 	}
 
 	private static Object glOwner;
