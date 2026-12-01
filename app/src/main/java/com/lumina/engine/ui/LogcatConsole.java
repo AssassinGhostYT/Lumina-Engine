@@ -7,7 +7,9 @@ import android.text.SpannableStringBuilder;
 import android.text.TextWatcher;
 import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -71,6 +73,9 @@ public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Si
     private volatile int generation;
     private boolean gameSkipPartial;
     private boolean crashesLoaded;
+    private int panelHeight;
+    private float dragStartY;
+    private int dragStartHeight;
 
     private static final class Line {
         final String text;
@@ -91,6 +96,33 @@ public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Si
         setElevation(Ui.dp(c, 12));
         setVisibility(GONE);
         setClickable(true);
+
+        LinearLayout grip = new LinearLayout(c);
+        grip.setOrientation(HORIZONTAL);
+        grip.setGravity(Gravity.CENTER);
+        grip.setMinimumHeight(Ui.dp(c, 18));
+        View gripBar = new View(c);
+        gripBar.setBackground(Ui.rounded(0xFF3A4048, Ui.dp(c, 2)));
+        grip.addView(gripBar, new LinearLayout.LayoutParams(Ui.dp(c, 44), Ui.dp(c, 4)));
+        grip.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    dragStartY = event.getRawY();
+                    dragStartHeight = getHeight() > 0 ? getHeight() : (panelHeight > 0 ? panelHeight : Ui.dp(c, 260));
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    int max = getRootView() == null ? 0 : getRootView().getHeight() - Ui.dp(c, 70);
+                    int wanted = dragStartHeight + Math.round(dragStartY - event.getRawY());
+                    int min = Math.min(Ui.dp(c, 150), Math.max(Ui.dp(c, 80), max));
+                    if (max > 0) wanted = Math.min(wanted, max);
+                    panelHeight = Math.max(min, wanted);
+                    requestLayout();
+                    return true;
+                default:
+                    return true;
+            }
+        });
+        addView(grip, Ui.matchWrap());
 
         File base = c.getExternalFilesDir(null);
         if (base == null) base = c.getFilesDir();
@@ -212,6 +244,15 @@ public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Si
         paintSources();
         if (fresh) clear();
         show();
+    }
+
+    /** Keeps the panel above the editor's bottom tool bar instead of covering its buttons. */
+    public void setBottomInset(int px) {
+        ViewGroup.LayoutParams lp = getLayoutParams();
+        if (lp instanceof ViewGroup.MarginLayoutParams) {
+            ((ViewGroup.MarginLayoutParams) lp).bottomMargin = Math.max(0, px);
+            setLayoutParams(lp);
+        }
     }
 
     public void clear() {
@@ -626,12 +667,19 @@ public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Si
     @Override
     protected void onMeasure(int w, int h) {
         int max = MeasureSpec.getSize(h);
-        if (fullscreen && max > 0) {
+        if (max <= 0) {
+            super.onMeasure(w, h);
+            return;
+        }
+        if (fullscreen) {
             super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.EXACTLY));
             return;
         }
-        float frac = Ui.isLandscape(getContext()) ? 0.62f : 0.5f;
-        int cap = max > 0 ? (int) (max * frac) : Integer.MAX_VALUE;
-        super.onMeasure(w, MeasureSpec.makeMeasureSpec(Math.min(cap, Integer.MAX_VALUE >> 3), MeasureSpec.AT_MOST));
+        float frac = Ui.isLandscape(getContext()) ? 0.56f : 0.42f;
+        int wanted = panelHeight > 0 ? panelHeight : (int) (max * frac);
+        int min = Math.min(Ui.dp(getContext(), 150), max);
+        int cap = Math.max(min, max - Ui.dp(getContext(), 12));
+        wanted = Math.max(min, Math.min(wanted, cap));
+        super.onMeasure(w, MeasureSpec.makeMeasureSpec(wanted, MeasureSpec.EXACTLY));
     }
 }

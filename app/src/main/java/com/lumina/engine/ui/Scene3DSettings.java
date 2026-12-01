@@ -232,7 +232,7 @@ public final class Scene3DSettings {
 		Bridge.query(() -> {
 			Editor3D e = Bridge.editor().get3D();
 			if (e == null) return null;
-			return new boolean[]{e.snap, e.world.editorAnimate, e.edit2D, e.show3DBehind, e.showGrid, Editor3D.showColliders, e.localAxes};
+			return new boolean[]{e.snap, e.world.editorAnimate, e.edit2D, e.show3DBehind, e.showGrid, Editor3D.showColliders, e.localAxes, e.editor.is25DScene()};
 		}, st -> {
 			if (st == null) {
 				Ui.toast(a, Tr.t("s3v_only3d", "Only in 3D scenes"));
@@ -258,6 +258,7 @@ public final class Scene3DSettings {
 				Tr.t("s3v_focus", "Focus the selected element"), Tr.t("s3v_layer_short", "2D layer"), Tr.t("s3v_behind", "3D behind 2D"),
 				Tr.t("s3v_snap_short", "Snap"), Tr.t("s3v_anim_short", "Animations"), Tr.t("s3v_grid", "Grid"), Tr.t("s3v_colliders", "Colliders"),
 				Tr.t("s3v_local", "Local axes"), Tr.t("s3cfg_title", "3D scene settings")};
+		if (st.length > 7 && st[7]) names[5] = Tr.t("s3v_layer25_short", "2.5D layer");
 		final boolean[] state = st.clone();
 		LinearLayout col = Ui.column(a);
 		col.setPadding(Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 12), Ui.dp(a, 4));
@@ -305,7 +306,8 @@ public final class Scene3DSettings {
 						case 2: e.viewFront(); break;
 						case 3: e.viewSide(); break;
 						case 4: e.focusSelected(); break;
-						case 5: e.setEdit2D(!e.edit2D); return e.edit2D ? Tr.t("s3v_layer2d", "Editing the 2D layer") : Tr.t("s3v_layer3d", "Editing the 3D world");
+						case 5: e.setEdit2D(!e.edit2D); return e.edit2D ? Tr.t("s3v_layer2d", "Editing the 2D layer")
+								: e.editor.is25DScene() ? Tr.t("s3v_layer25d", "Editing the 2.5D world") : Tr.t("s3v_layer3d", "Editing the 3D world");
 						case 6: e.show3DBehind = !e.show3DBehind; break;
 						case 7: e.snap = !e.snap; return e.snap ? Tr.t("s3v_snap_on", "Snap on") : Tr.t("s3v_snap_off", "Snap off");
 						case 8: e.world.editorAnimate = !e.world.editorAnimate; return e.world.editorAnimate ? Tr.t("s3v_anim_on", "Animations playing") : Tr.t("s3v_anim_off", "Animations stopped");

@@ -263,6 +263,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         ilp.topMargin = Ui.dp(c, 8);
         middle.addView(indexingChip, ilp);
 
+        if (logcat != null) logcat.setBottomInset(Ui.dp(c, land ? 6 : 62));
         panels.refreshLayout();
         refreshTabs();
         updateToolSelection();
@@ -620,10 +621,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             com.lumina.engine.editor.three.Editor3D e = Bridge.editor().get3D();
             if (e == null) return null;
             e.setEdit2D(!e.edit2D);
-            return e.edit2D;
-        }, two -> {
-            if (two == null) return;
-            Ui.toast(activity, two ? Tr.t("s3v_layer2d", "Editing the 2D layer") : Tr.t("s3v_layer3d", "Editing the 3D world"));
+            return e.edit2D ? 2 : (e.editor.is25DScene() ? 3 : 1);
+        }, mode -> {
+            if (mode == null) return;
+            Ui.toast(activity, mode == 2 ? Tr.t("s3v_layer2d", "Editing the 2D layer")
+                    : mode == 3 ? Tr.t("s3v_layer25d", "Editing the 2.5D world")
+                    : Tr.t("s3v_layer3d", "Editing the 3D world"));
             refresh3DButtons();
         }));
         t.addView(layerBtn);
@@ -650,21 +653,27 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         if (!Bridge.ready()) return;
         Bridge.query(() -> {
             com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
-            return e == null ? 0 : (e.edit2D ? 2 : 1);
+            return e == null ? null : new int[]{e.edit2D ? 2 : 1, e.editor.is25DScene() ? 1 : 0};
         }, st -> {
             if (layerBtn == null || view3dBtn == null) return;
-            int vis = st == null || st == 0 ? GONE : VISIBLE;
+            int vis = st == null ? GONE : VISIBLE;
             layerBtn.setVisibility(vis);
             view3dBtn.setVisibility(vis);
-            if (st != null && st == 2) {
+            if (st == null) return;
+            boolean two = st[0] == 2;
+            boolean is25 = st[1] == 1;
+            if (two) {
                 layerBtn.setImageResource(R.drawable.ic_lumina_layer2d);
                 layerBtn.setImageTintList(ColorStateList.valueOf(0xFFFFB74D));
                 layerBtn.setSelected(true);
             } else {
-                layerBtn.setImageResource(R.drawable.ic_lumina_cube);
-                layerBtn.setImageTintList(ColorStateList.valueOf(0xFF4DD0E1));
+                layerBtn.setImageResource(is25 ? R.drawable.ic_lumina_layers : R.drawable.ic_lumina_cube);
+                layerBtn.setImageTintList(ColorStateList.valueOf(is25 ? 0xFF81C784 : 0xFF4DD0E1));
                 layerBtn.setSelected(false);
             }
+            layerBtn.setContentDescription(is25
+                    ? Tr.t("s3v_layer25", "Switch 2.5D world / 2D layer editing")
+                    : Tr.t("s3v_layer", "Switch 3D world / 2D layer editing"));
         });
     }
 
