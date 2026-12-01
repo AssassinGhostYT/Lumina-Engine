@@ -63,34 +63,40 @@ public final class ProjectDialogs {
         return land;
     }
 
-    /** 2D / 3D chooser of the first scene. Returns the selected state holder (true = 3D). */
-    private static boolean[] typePicker(Activity a, LinearLayout parent) {
-        final boolean[] three = {false};
+    /** 2D / 2.5D / 3D chooser of the first scene. Returns the selected type. */
+    private static String[] typePicker(Activity a, LinearLayout parent) {
+        final String[] type = {"2D"};
+        final String[] values = {"2D", "2.5D", "3D"};
+        final int[] icons = {com.lumina.engine.R.drawable.ic_lumina_square,
+                com.lumina.engine.R.drawable.ic_lumina_layers,
+                com.lumina.engine.R.drawable.ic_lumina_cube};
+        final String[] labels = {T("s3_scene_2d", "2D scene"), T("s3_scene_25d", "2.5D sprites"), T("s3_scene_3d", "3D scene")};
         parent.addView(Ui.sectionLabel(a, T("s3_scene_type", "Scene type")));
         LinearLayout row = Ui.row(a);
-        LinearLayout[] cards = new LinearLayout[2];
-        for (int i = 0; i < 2; i++) {
-            final boolean is3 = i == 1;
+        LinearLayout[] cards = new LinearLayout[3];
+        for (int i = 0; i < 3; i++) {
+            final int index = i;
             LinearLayout c = Ui.column(a);
             c.setGravity(Gravity.CENTER);
             c.setPadding(Ui.dp(a, 8), Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 10));
-            c.addView(Ui.smallIcon(a, is3 ? com.lumina.engine.R.drawable.ic_lumina_cube : com.lumina.engine.R.drawable.ic_lumina_square, Ui.TEXT_2, 30));
-            TextView t = Ui.text(a, is3 ? T("s3_scene_3d", "3D scene") : T("s3_scene_2d", "2D scene"), 13.5f, Ui.TEXT);
+            c.addView(Ui.smallIcon(a, icons[i], Ui.TEXT_2, 30));
+            TextView t = Ui.text(a, labels[i], 13.5f, Ui.TEXT);
+            t.setGravity(Gravity.CENTER);
             t.setPadding(0, Ui.dp(a, 8), 0, 0);
             c.addView(t);
             c.setOnClickListener(v -> {
-                three[0] = is3;
-                for (int k = 0; k < 2; k++) cards[k].setSelected((k == 1) == three[0]);
+                type[0] = values[index];
+                for (int k = 0; k < cards.length; k++) cards[k].setSelected(values[k].equals(type[0]));
             });
             c.setBackground(Ui.toggleBg(a));
             cards[i] = c;
             LinearLayout.LayoutParams lp = Ui.weight(1);
-            lp.setMargins(Ui.dp(a, 4), 0, Ui.dp(a, 4), 0);
+            lp.setMargins(Ui.dp(a, 3), 0, Ui.dp(a, 3), 0);
             row.addView(c, lp);
         }
         cards[0].setSelected(true);
         parent.addView(row, Ui.matchWrap());
-        return three;
+        return type;
     }
 
     /** Stores the selected language and creates starter files visible in the Files panel. */
@@ -114,20 +120,28 @@ public final class ProjectDialogs {
         }
     }
 
-    /** First scene of a new 3D project: 3D settings + a ground, a capsule player and a camera view. */
-    static void write3D(Activity a, File project) {
+    /** First scene of a new 3D / 2.5D project: settings plus a starter that shows the mode. */
+    static void write3D(Activity a, File project, String type) {
         try {
             File cfg = new File(project, "configs/scene1.json");
             JsonObject o = JsonParser.parseString(BlockModel.read(cfg)).getAsJsonObject();
-            o.addProperty("sceneType", "3D");
+            o.addProperty("sceneType", type);
             for (String[] f : com.lumina.engine.ui.Scene3DSettings.FIELDS) if (!o.has(f[0])) o.addProperty(f[0], f[2]);
             BlockModel.write(cfg, o.toString());
             String def = asset(a, "items/default.json");
             com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
-            arr.add(item(def, asset(a, "items/obj3d.json"), "ground", new String[]{"Mesh", "CUBE", "x", "0", "y", "-0.12", "Scale X", "20", "Scale Y", "0.12", "Scale Z", "20", "Color", "#70757D", "Body", "STATIC", "Collider", "BOX"}));
-            arr.add(item(def, asset(a, "items/obj3d.json"), "player", new String[]{"Mesh", "CAPSULE", "y", "1", "Color", "#A6D928", "Body", "DYNAMIC", "Collider", "CAPSULE", "Lock Rotation X", "true", "Lock Rotation Z", "true", "behaviors", "[{\"type\":\"ThirdPersonController3D\",\"params\":{\"joystick\":\"moveStick\",\"cameraMode\":\"ORBIT_TOUCH\"},\"enabled\":true}]"}));
-            arr.add(item(def, asset(a, "items/camera3d.json"), "camera", new String[]{"y", "4", "z", "9", "Rotation X", "-20", "Active", "true"}));
-            arr.add(item(def, asset(a, "items/joystick.json"), "moveStick", new String[]{"x", "96", "y", "36", "width", "160", "height", "160", "z", "120", "type", "UI"}));
+            if ("2.5D".equals(type)) {
+                arr.add(item(def, asset(a, "items/obj3d.json"), "ground", new String[]{"Mesh", "CUBE", "x", "0", "y", "-0.25", "z", "0", "Scale X", "20", "Scale Y", "0.5", "Scale Z", "4", "Color", "#70757D", "Body", "STATIC", "Collider", "BOX"}));
+                arr.add(item(def, asset(a, "items/obj3d.json"), "platform", new String[]{"Mesh", "CUBE", "x", "3", "y", "1", "z", "0", "Scale X", "3", "Scale Y", "0.5", "Scale Z", "2", "Color", "#5A6068", "Body", "STATIC", "Collider", "BOX"}));
+                arr.add(item(def, asset(a, "items/obj3d.json"), "backdrop", new String[]{"Mesh", "QUAD", "x", "0", "y", "5", "z", "-6", "Scale X", "30", "Scale Y", "16", "Color", "#1E3A2F", "Unlit", "true", "Double Sided", "true", "Cast Shadows", "false", "Receive Shadows", "false"}));
+                arr.add(item(def, asset(a, "items/obj3d.json"), "player", new String[]{"Mesh", "QUAD", "x", "-2", "y", "1", "z", "0", "Scale X", "1", "Scale Y", "2", "Color", "#42E6A0", "Unlit", "true", "Double Sided", "true", "Billboard", "true", "Cast Shadows", "false", "Receive Shadows", "false", "Body", "DYNAMIC", "Collider", "BOX", "Lock Rotation X", "true", "Lock Rotation Z", "true", "Lock Move Z", "true"}));
+                arr.add(item(def, asset(a, "items/camera3d.json"), "camera", new String[]{"x", "0", "y", "0", "z", "10", "Rotation X", "0", "Rotation Y", "0", "Orthographic", "true", "Ortho Size", "10", "Active", "true"}));
+            } else {
+                arr.add(item(def, asset(a, "items/obj3d.json"), "ground", new String[]{"Mesh", "CUBE", "x", "0", "y", "-0.12", "Scale X", "20", "Scale Y", "0.12", "Scale Z", "20", "Color", "#70757D", "Body", "STATIC", "Collider", "BOX"}));
+                arr.add(item(def, asset(a, "items/obj3d.json"), "player", new String[]{"Mesh", "CAPSULE", "y", "1", "Color", "#A6D928", "Body", "DYNAMIC", "Collider", "CAPSULE", "Lock Rotation X", "true", "Lock Rotation Z", "true", "behaviors", "[{\"type\":\"ThirdPersonController3D\",\"params\":{\"joystick\":\"moveStick\",\"cameraMode\":\"ORBIT_TOUCH\"},\"enabled\":true}]"}));
+                arr.add(item(def, asset(a, "items/camera3d.json"), "camera", new String[]{"y", "4", "z", "9", "Rotation X", "-20", "Active", "true"}));
+                arr.add(item(def, asset(a, "items/joystick.json"), "moveStick", new String[]{"x", "96", "y", "36", "width", "160", "height", "160", "z", "120", "type", "UI"}));
+            }
             File scene = new File(project, "scenes/scene1");
             scene.getParentFile().mkdirs();
             BlockModel.write(scene, arr.toString());
@@ -162,7 +176,7 @@ public final class ProjectDialogs {
         name.selectAll();
         col.addView(name, Ui.matchWrap());
         boolean[] land = orientationPicker(a, col, false);
-        boolean[] three = typePicker(a, col);
+        String[] projectType = typePicker(a, col);
         final String[] projectLanguage = {"java"};
         col.addView(Ui.sectionLabel(a, T("project_language", "Lenguaje del proyecto")));
         TextView languageChoice = Ui.text(a, "Java", 14, Ui.TEXT);
@@ -214,7 +228,7 @@ public final class ProjectDialogs {
             for (String p : new String[]{"sounds", "anims", "images", "files", "icon"}) new File(dir, p).mkdirs();
             writeOrientation(a, dir, land[0]);
             writeProjectLanguage(dir, projectLanguage[0]);
-            if (three[0]) write3D(a, dir);
+            if (!"2D".equals(projectType[0])) write3D(a, dir, projectType[0]);
             d.dismiss();
             if (!upload.enabled()) {
                 done.on(dir);
