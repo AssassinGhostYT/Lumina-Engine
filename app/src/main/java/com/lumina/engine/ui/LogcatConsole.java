@@ -14,6 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.lumina.engine.applog.AppLogSinkRegistry;
 import com.lumina.engine.runtime.CrashLog;
 
 import java.io.BufferedReader;
@@ -22,17 +23,20 @@ import java.io.FileInputStream;
 import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.Locale;
 
 /**
  * Bottom "Logcat" console: streams this app's own Android logs, the project's game log written by
  * debug()/logValue() and the latest crash reports. It has source and level filters, a search box, copy of
- * the visible lines and a fullscreen toggle. Android does not allow a normal app to read the logs of another
- * installed package, so an exported APK shows its errors through its own crash dialog, not here.
+ * the visible lines and a fullscreen toggle. Exported debug APKs forward their own logs over Binder
+ * (see {@code com.lumina.engine.runtime.applog.IdeLogBridge}) because Android does not allow one app to read
+ * another package's logcat.
  */
-public class LogcatConsole extends LinearLayout {
+public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Sink {
 
     private static final int MAX_LINES = 4000;
     private static final int TAIL_LINES = 250;
@@ -187,6 +191,7 @@ public class LogcatConsole extends LinearLayout {
 
     public void show() {
         setVisibility(VISIBLE);
+        AppLogSinkRegistry.setActive(this);
         if (!crashesLoaded) {
             crashesLoaded = true;
             loadCrashes();
@@ -197,7 +202,16 @@ public class LogcatConsole extends LinearLayout {
 
     public void hide() {
         setVisibility(GONE);
+        AppLogSinkRegistry.clear(this);
         stop();
+    }
+
+    /** Opens the console focused on the current project, optionally clearing the previous session. */
+    public void openProject(boolean fresh) {
+        sourceFilter = SOURCE_GAME;
+        paintSources();
+        if (fresh) clear();
+        show();
     }
 
     public void clear() {
@@ -403,6 +417,40 @@ public class LogcatConsole extends LinearLayout {
         if (gamePartial.length() > 40000) gamePartial.delete(0, gamePartial.length() - 40000);
     }
 
+    @Override
+    public void onAppLogFrames(String[] frames) {
+        if (frames == null || frames.length == 0) return;
+        final ArrayList<Line> parsed = new ArrayList<>();
+        SimpleDateFormat time = new SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT);
+        for (String frame : frames) {
+            if (frame == null || frame.length() < 2) continue;
+            if (frame.charAt(0) != 'L') continue;
+            String[] p = frame.split("\t", 7);
+            if (p.length < 6) continue;
+            char level = p[4].isEmpty() ? 'I' : p[4].charAt(0);
+            String tag = p[5];
+            String message = p.length > 6 ? p[6] : "";
+            String when;
+            try {
+                long ts = Long.parseLong(p[1]);
+                when = ts > 0 ? time.format(new Date(ts)) : "";
+            } catch (Throwable ignored) {
+                when = "";
+            }
+            String prefix = (when.isEmpty() ? "" : when + " ") + pad(levelLabel(level)) + " "
+                    + sourceLabel(SOURCE_GAME) + " " + tag + ": ";
+            String[] rows = message.split("\\r?\\n", -1);
+            for (int i = 0; i < rows.length; i++) {
+                if (rows.length > 1 && rows[i].isEmpty()) continue;
+                parsed.add(new Line((i == 0 ? prefix : "    ") + rows[i], level, SOURCE_GAME));
+            }
+        }
+        if (parsed.isEmpty()) return;
+        Ui.ui(() -> {
+            for (Line line : parsed) append(line);
+        });
+    }
+
     private void render() {
         text.clear();
         for (Line l : lines) if (matches(l)) appendSpan(text, l);
@@ -570,6 +618,7 @@ public class LogcatConsole extends LinearLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        AppLogSinkRegistry.clear(this);
         stop();
         super.onDetachedFromWindow();
     }

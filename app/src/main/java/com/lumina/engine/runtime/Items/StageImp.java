@@ -1135,6 +1135,9 @@ public class StageImp extends ApplicationAdapter {
 	}
 	
 	public void debug(String string, boolean append){
+	    try {
+	        com.lumina.engine.runtime.applog.IdeLogBridge.forward("LuminaGame", string);
+	    } catch(Throwable ignored){}
 	    Gdx.files.external("game-logs/log.txt").writeString(string,append);
 	}
 	

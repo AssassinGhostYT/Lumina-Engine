@@ -33,6 +33,14 @@
             android:exported="false"
             android:foregroundServiceType="microphone"
             android:stopWithTask="true" />
+        <!-- Receives project logs from exported debug APKs (see runtime/applog/IdeLogBridge). -->
+        <service
+            android:name="com.lumina.engine.applog.AppLogSinkService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.lumina.engine.applog.SINK" />
+            </intent-filter>
+        </service>
         <activity
             android:name="com.lumina.engine.MainActivity"
 			android:theme="@style/AppTheme.FullScreen"

@@ -18,6 +18,13 @@
         android:glEsVersion="0x00020000"
         android:required="true" />
 
+    <!-- The exported debug APK resolves the editor's log sink service by this action (Android 11 visibility). -->
+    <queries>
+        <intent>
+            <action android:name="com.lumina.engine.applog.SINK" />
+        </intent>
+    </queries>
+
     <application
         android:name="com.lumina.engine.runtime.NebulonApp"
         android:allowBackup="true"
@@ -43,5 +50,12 @@
             android:name="com.lumina.engine.runtime.DebugActivity"
             android:exported="true"
             android:screenOrientation="landscape" />
+
+        <!-- Starts IdeLogBridge early so the editor receives this game's logs even before the first scene. -->
+        <provider
+            android:name="com.lumina.engine.runtime.applog.IdeLogBridgeProvider"
+            android:authorities="com.lumina.engine.runtime.applog"
+            android:exported="false"
+            android:initOrder="100" />
     </application>
 </manifest>

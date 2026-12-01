@@ -1146,6 +1146,14 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         updateConsoleChip();
     }
 
+    /** Opens the bottom console focused on the running project (Run/Compile and exported-app installs). */
+    public void openProjectLogcat() {
+        if (logcat == null) return;
+        console.hide();
+        logcat.openProject(true);
+        updateConsoleChip();
+    }
+
     private void updateConsoleChip() {
         if (consoleBtn == null) return;
         boolean consoleOpen = console.getVisibility() == VISIBLE;
@@ -1247,6 +1255,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     console.clear();
                     playDialog.dismiss();
                     playDialog = null;
+                    openProjectLogcat();
                     break;
             }
         });

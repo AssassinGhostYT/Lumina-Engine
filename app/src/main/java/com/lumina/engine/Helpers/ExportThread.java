@@ -277,7 +277,10 @@ public class ExportThread extends Thread {
 											//showMessage(e.toString());
 							}
 			}
-				ApkInstaller.installApplication(context,export_path);
+				com.lumina.engine.ui.EditorShell shell = com.lumina.engine.ui.EditorShell.current;
+				if(shell != null) shell.openProjectLogcat();
+				String packageName = manifest_values != null && manifest_values.length > 2 ? manifest_values[2] : null;
+				ApkInstaller.installAndLaunch(context,export_path,packageName);
 			});
 			alertD.create().show();
 		});
