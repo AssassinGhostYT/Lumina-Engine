@@ -32,7 +32,10 @@ set(ASSIMP_INSTALL                OFF CACHE BOOL "" FORCE)
 set(ASSIMP_WARNINGS_AS_ERRORS     OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_ZLIB             ON  CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_DRACO            ON  CACHE BOOL "" FORCE)
-set(ASSIMP_BUILD_DRACO_STATIC     ON  CACHE BOOL "" FORCE)
+# Keep Draco shared: Assimp's static-Draco path applies BUILD_SHARED_LIBS after
+# add_subdirectory, so Draco stays shared but without exported symbols and its
+# command-line tools fail to link on Android. Shared Draco gets -fvisibility=default.
+set(ASSIMP_BUILD_DRACO_STATIC     OFF CACHE BOOL "" FORCE)
 set(ASSIMP_IGNORE_GIT_HASH         ON  CACHE BOOL "" FORCE)
 
 set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT ON CACHE BOOL "" FORCE)
