@@ -24,6 +24,10 @@ target_link_libraries(lumina_native ${log-lib} ${android-lib} ${dl-lib})
 # ---------------------------------------------------------------------------
 include(FetchContent)
 
+# Draco generates draco/draco_features.h in the top-level CMake binary dir,
+# while Assimp only adds contrib/draco/src to its include path.
+include_directories("${CMAKE_BINARY_DIR}")
+
 set(ASSIMP_BUILD_TESTS            OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_SAMPLES          OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_ASSIMP_TOOLS     OFF CACHE BOOL "" FORCE)
