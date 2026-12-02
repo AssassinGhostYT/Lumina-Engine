@@ -159,9 +159,16 @@ public final class ModelImporter {
             System.loadLibrary("lumina_assimp");
             loaded = true;
             return true;
-        } catch (Throwable t) {
-            loadError = "3D model conversion is not available in this build (" + t + ")";
-            return false;
+        } catch (Throwable first) {
+            try {
+                // Older debug builds packaged the library with CMake's debug postfix.
+                System.loadLibrary("lumina_assimpd");
+                loaded = true;
+                return true;
+            } catch (Throwable second) {
+                loadError = "3D model conversion is not available in this build (" + first + ")";
+                return false;
+            }
         }
     }
 

@@ -707,7 +707,7 @@ public class Object3D extends Actor implements PlayerItem {
 			ColorAttribute d = (ColorAttribute) m.get(ColorAttribute.Diffuse);
 			if (d != null) d.color.set(c.r, c.g, c.b, d.color.a);
 			else m.set(ColorAttribute.createDiffuse(c));
-			net.mgsx.gltf.scene3d.attributes.PBRColorAttribute b = (net.mgsx.gltf.scene3d.attributes.PBRColorAttribute) m.get(net.mgsx.gltf.scene3d.attributes.PBRColorAttribute.BaseColorFactor);
+			ColorAttribute b = (ColorAttribute) m.get(net.mgsx.gltf.scene3d.attributes.PBRColorAttribute.BaseColorFactor);
 			if (b != null) b.color.set(c.r, c.g, c.b, b.color.a);
 		}
 	}

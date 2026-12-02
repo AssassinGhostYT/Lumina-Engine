@@ -3,6 +3,7 @@ package com.lumina.engine.runtime.d3;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g3d.Attribute;
 import com.badlogic.gdx.graphics.g3d.Material;
 import com.badlogic.gdx.graphics.g3d.Model;
 import com.badlogic.gdx.graphics.g3d.ModelInstance;
@@ -33,10 +34,12 @@ public final class Materials3D {
 	/** glTF materials carry their color as PBR base color: copy it to the default shader's diffuse too. */
 	public static void fixImported(Model m) {
 		for (Material mat : m.materials) {
-			PBRColorAttribute base = (PBRColorAttribute) mat.get(PBRColorAttribute.BaseColorFactor);
-			if (base != null && !mat.has(ColorAttribute.Diffuse)) mat.set(ColorAttribute.createDiffuse(base.color));
-			PBRColorAttribute em = (PBRColorAttribute) mat.get(PBRColorAttribute.Emissive);
-			if (em != null && !mat.has(ColorAttribute.Emissive)) mat.set(ColorAttribute.createEmissive(em.color));
+			Attribute base = mat.get(PBRColorAttribute.BaseColorFactor);
+			if (base instanceof ColorAttribute && !mat.has(ColorAttribute.Diffuse))
+				mat.set(ColorAttribute.createDiffuse(((ColorAttribute) base).color));
+			Attribute em = mat.get(PBRColorAttribute.Emissive);
+			if (em instanceof ColorAttribute && !mat.has(ColorAttribute.Emissive))
+				mat.set(ColorAttribute.createEmissive(((ColorAttribute) em).color));
 			if (!mat.has(ColorAttribute.Specular)) mat.set(ColorAttribute.createSpecular(0.08f, 0.08f, 0.08f, 1f));
 		}
 	}

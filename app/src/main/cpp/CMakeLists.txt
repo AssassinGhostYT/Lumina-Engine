@@ -54,6 +54,8 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(assimp)
 
 add_library(lumina_assimp SHARED assimp_bridge.cpp)
+# Assimp sets CMAKE_DEBUG_POSTFIX=d, but ModelImporter loads "lumina_assimp" in every build type.
+set_target_properties(lumina_assimp PROPERTIES DEBUG_POSTFIX "")
 target_compile_features(lumina_assimp PRIVATE cxx_std_17)
 target_compile_options(lumina_assimp PRIVATE -Wall -Wextra)
 target_link_libraries(lumina_assimp assimp::assimp ${log-lib} ${dl-lib})
