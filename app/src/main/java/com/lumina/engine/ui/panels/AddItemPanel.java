@@ -145,9 +145,9 @@ public class AddItemPanel implements PanelHost.Panel {
     }
 
     /**
-     * Imports .glb / .gltf / .fbx / .obj / .blend files from the phone into the project's models folder (a .gltf
-     * with its .bin and pictures, an .obj with its .mtl) and adds a MODEL element for each model file chosen.
-     * FBX / OBJ / BLEND are converted to a sibling .glb first (Assimp), keeping their animations.
+     * Imports model files from the phone into the project's models folder (a .gltf with its .bin and pictures,
+     * an .obj with its .mtl) and adds a MODEL element for each model file chosen. Formats gdx-gltf cannot read
+     * are converted to a sibling .glb first (Assimp), keeping their animations.
      */
     private void importModels(Context c) {
         final String project = shell.projectPath();
@@ -184,8 +184,7 @@ public class AddItemPanel implements PanelHost.Panel {
                         unrealAssets++;
                         continue;
                     }
-                    boolean model = low.endsWith(".glb") || low.endsWith(".gltf") || low.endsWith(".fbx")
-                            || low.endsWith(".obj") || low.endsWith(".blend");
+                    boolean model = com.lumina.engine.runtime.d3.ModelFormats.isModel(low);
                     boolean part = low.endsWith(".bin") || low.endsWith(".mtl") || low.endsWith(".png") || low.endsWith(".jpg")
                             || low.endsWith(".jpeg") || low.endsWith(".webp") || low.endsWith(".tga") || low.endsWith(".dds") || low.endsWith(".psd") || low.endsWith(".bmp");
                     if (!model && !part) continue;
@@ -251,10 +250,30 @@ public class AddItemPanel implements PanelHost.Panel {
                 }
                 shell.panels.hide();
                 Bridge.gl(() -> {
-                    for (String m : ready) Bridge.controls().actionAdd3D("OBJ3D", "MODEL", m);
+                    int added = 0;
+                    String firstLoadError = "";
+                    for (String m : ready) {
+                        com.lumina.engine.runtime.d3.Assets3D.clearError(m);
+                        if (com.lumina.engine.runtime.d3.Assets3D.model(m) == null) {
+                            if (firstLoadError.isEmpty()) firstLoadError = com.lumina.engine.runtime.d3.Assets3D.error(m);
+                            continue;
+                        }
+                        Bridge.controls().actionAdd3D("OBJ3D", "MODEL", m);
+                        added++;
+                    }
+                    final int count = added;
+                    final String loadError = firstLoadError;
+                    Ui.ui(() -> {
+                        if (count == 0) {
+                            Ui.toast(c, Tr.t("s3_model_error", "The model could not be loaded")
+                                    + (loadError == null || loadError.isEmpty() ? "" : ": " + loadError));
+                            return;
+                        }
+                        Ui.toast(c, Tr.t("s3_import_done", "Imported") + ": " + count
+                                + (error.isEmpty() ? "" : " (" + error + ")")
+                                + (loadError == null || loadError.isEmpty() ? "" : " (" + loadError + ")"));
+                    });
                 });
-                Ui.toast(c, Tr.t("s3_import_done", "Imported") + ": " + ready.size()
-                        + (error.isEmpty() ? "" : " (" + error + ")"));
             });
         }, "lumina-model-import").start();
     }

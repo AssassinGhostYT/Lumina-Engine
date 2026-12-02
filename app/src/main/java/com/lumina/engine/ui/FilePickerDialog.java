@@ -46,8 +46,7 @@ public final class FilePickerDialog {
     }
 
     public static boolean isModel(String name) {
-        String n = name.toLowerCase(Locale.ROOT);
-        return n.endsWith(".glb") || n.endsWith(".gltf") || n.endsWith(".fbx") || n.endsWith(".obj") || n.endsWith(".blend");
+        return com.lumina.engine.runtime.d3.ModelFormats.isModel(name);
     }
 
     /** Load a small thumbnail into the view asynchronously (cached). */

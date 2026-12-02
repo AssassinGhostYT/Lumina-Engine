@@ -693,6 +693,10 @@ public class FilesPanel implements PanelHost.Panel {
         TextView info = Ui.text(c, Tr.t("s3_model", "3D model") + " · " + size(f.length()) + "\n" + relative(f), 12.5f, Ui.TEXT_2);
         info.setPadding(0, Ui.dp(c, 8), 0, 0);
         col.addView(info);
+        TextView status = Ui.text(c, "", 12f, 0xFFFF6B6B);
+        status.setPadding(0, Ui.dp(c, 8), 0, 0);
+        status.setVisibility(View.GONE);
+        col.addView(status);
         AlertDialog d = new AlertDialog.Builder(c)
                 .setTitle(f.getName())
                 .setView(col)
@@ -701,10 +705,19 @@ public class FilesPanel implements PanelHost.Panel {
                 .setNegativeButton(Tr.t("close", "Close"), null)
                 .create();
         d.show();
-        modelThumb(iv, f, Math.max(Ui.dp(c, 128), px));
+        modelThumb(iv, f, Math.max(Ui.dp(c, 128), px), true, error -> {
+            status.setVisibility(View.VISIBLE);
+            status.setText(Tr.t("s3_model_error", "The model could not be loaded") + ": " + error);
+            iv.setImageTintList(ColorStateList.valueOf(0xFFFF6B6B));
+            iv.setImageResource(R.drawable.ic_lumina_cube);
+        });
     }
 
     private void modelThumb(ImageView iv, File f, int px) {
+        modelThumb(iv, f, px, false, null);
+    }
+
+    private void modelThumb(ImageView iv, File f, int px, boolean retry, java.util.function.Consumer<String> onError) {
         String key = f.getAbsolutePath() + "@" + f.lastModified() + ":" + px;
         iv.setTag(key);
         Bitmap b = MODEL_THUMBS.get(key);
@@ -717,12 +730,15 @@ public class FilesPanel implements PanelHost.Panel {
         if (!MODEL_LOADING.add(key)) return;
         final String project = projectPath;
         final String path = modelPath(f);
-        Bridge.query(() -> ModelPreviewGl.render(project, path, px, 0xFF101214), argb -> {
+        Bridge.query(() -> ModelPreviewGl.renderResult(project, path, px, 0xFF101214, retry), result -> {
             MODEL_LOADING.remove(key);
-            if (argb == null) return;
+            if (result == null || result.pixels == null) {
+                if (onError != null) onError.accept(result == null ? "unknown error" : result.error);
+                return;
+            }
             try {
                 Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
-                bm.setPixels(argb, 0, px, 0, 0, px, px);
+                bm.setPixels(result.pixels, 0, px, 0, 0, px, px);
                 MODEL_THUMBS.put(key, bm);
                 if (key.equals(iv.getTag())) {
                     iv.setImageTintList(null);
@@ -769,10 +785,17 @@ public class FilesPanel implements PanelHost.Panel {
                     source = glb;
                 }
                 final String path = modelPath(source);
-                Ui.ui(() -> {
-                    Bridge.gl(() -> Bridge.controls().actionAdd3D("OBJ3D", "MODEL", path));
-                    Ui.toast(c, Tr.t("ui_added", "Added") + ": " + f.getName());
-                });
+                Ui.ui(() -> Bridge.gl(() -> {
+                    com.lumina.engine.runtime.d3.Assets3D.clearError(path);
+                    if (com.lumina.engine.runtime.d3.Assets3D.model(path) == null) {
+                        String err = com.lumina.engine.runtime.d3.Assets3D.error(path);
+                        Ui.ui(() -> Ui.toast(c, Tr.t("s3_model_error", "The model could not be loaded")
+                                + (err == null || err.isEmpty() ? "" : ": " + err)));
+                        return;
+                    }
+                    Bridge.controls().actionAdd3D("OBJ3D", "MODEL", path);
+                    Ui.ui(() -> Ui.toast(c, Tr.t("ui_added", "Added") + ": " + f.getName()));
+                }));
             }, "lumina-model-add").start();
         });
     }

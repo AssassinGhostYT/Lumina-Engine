@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.PerspectiveCamera;
 import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.g3d.Model;
 import com.badlogic.gdx.graphics.glutils.FrameBuffer;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.math.collision.BoundingBox;
@@ -24,6 +25,16 @@ public final class ModelPreviewGl {
     private static Object3D current;
 
     private ModelPreviewGl() {
+    }
+
+    public static final class Result {
+        public final int[] pixels;
+        public final String error;
+
+        Result(int[] pixels, String error) {
+            this.pixels = pixels;
+            this.error = error == null ? "" : error;
+        }
     }
 
     private static World3D world() {
@@ -47,6 +58,14 @@ public final class ModelPreviewGl {
     }
 
     public static int[] render(String projectPath, String modelPath, int size, int bg) {
+        return renderResult(projectPath, modelPath, size, bg, false).pixels;
+    }
+
+    /**
+     * Renders one model to an ARGB array. When the model cannot be loaded it returns no pixels plus the
+     * reason from Assets3D (unsupported compression, conversion failure, missing file...).
+     */
+    public static Result renderResult(String projectPath, String modelPath, int size, int bg, boolean retry) {
         if (size < 16) size = 16;
         int[] out = null;
         World3D world = world();
@@ -54,8 +73,13 @@ public final class ModelPreviewGl {
         IntBuffer saved = BufferUtils.newIntBuffer(16);
         try {
             Assets3D.projectPath = projectPath == null ? "" : projectPath;
+            if (retry) Assets3D.clearError(modelPath);
             world.skyBottom.set(((bg >> 16) & 255) / 255f, ((bg >> 8) & 255) / 255f, (bg & 255) / 255f, 1f);
             world.skyTop.set(world.skyBottom);
+
+            Model model = Assets3D.modelOf(modelPath);
+            if (model == null) return new Result(null, modelError(modelPath));
+            if (model.meshes.size == 0) return new Result(null, "the model has no geometry");
 
             if (current != null) {
                 world.remove(current);
@@ -71,7 +95,7 @@ public final class ModelPreviewGl {
             current = Object3D.forWorld(world, def);
 
             BoundingBox bb = current.localBounds();
-            if (!bb.isValid()) return null;
+            if (!bb.isValid()) return new Result(null, "the model has no size");
             Vector3 center = new Vector3();
             Vector3 dims = new Vector3();
             bb.getCenter(center);
@@ -118,9 +142,15 @@ public final class ModelPreviewGl {
             }
         } catch (Throwable t) {
             if (Gdx.app != null) Gdx.app.error("Lumina", "model preview: " + t);
+            return new Result(null, String.valueOf(t));
         } finally {
             if (fb != null) fb.dispose();
         }
-        return out;
+        return new Result(out, "");
+    }
+
+    private static String modelError(String path) {
+        String error = Assets3D.error(path);
+        return error == null || error.length() == 0 ? "the model could not be loaded" : error;
     }
 }

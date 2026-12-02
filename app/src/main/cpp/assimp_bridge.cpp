@@ -60,6 +60,8 @@ Java_com_lumina_engine_runtime_d3_ModelImporter_nativeConvert(JNIEnv *env, jclas
     // glTF only writes node TRS when animations exist unless this is set; set it so every converted
     // file keeps the same hierarchy layout and plays clips the same way.
     properties.SetPropertyBool("GLTF2_NODE_IN_TRS", true);
+    // The converted GLB is self-contained: external textures (FBX / OBJ / glTF with .bin) travel inside it.
+    properties.SetPropertyBool("GLTF2_EMBED_TEXTURES", true);
 
     const aiReturn result = exporter.Export(scene, "glb2", out, 0, &properties);
     if (result != AI_SUCCESS) {

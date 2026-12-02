@@ -14,12 +14,13 @@ target_compile_definitions(lumina_native PRIVATE
 target_link_libraries(lumina_native ${log-lib} ${android-lib} ${dl-lib})
 
 # ---------------------------------------------------------------------------
-# FBX / OBJ / BLEND import (converted to GLB for the runtime's gdx-gltf loader)
+# Model import (FBX, OBJ, BLEND, DAE, 3DS, STL, PLY, X, LWO, ... converted to
+# GLB for the runtime's gdx-gltf loader)
 #
-# Only the importers and the glTF2 exporter are built: full Assimp is much
-# slower to compile and adds formats the editor cannot use. The sources are
-# fetched at configure time (CI has network); the generated GLB keeps bones,
-# skins and animation clips.
+# All importers and the glTF2 exporter are built. Draco is enabled so a GLB
+# compressed with KHR_draco_mesh_compression can be decoded by the Assimp
+# fallback when gdx-gltf rejects it. The sources are fetched at configure time
+# (CI has network); the generated GLB keeps bones, skins and animation clips.
 # ---------------------------------------------------------------------------
 include(FetchContent)
 
@@ -30,13 +31,11 @@ set(ASSIMP_BUILD_DOCS             OFF CACHE BOOL "" FORCE)
 set(ASSIMP_INSTALL                OFF CACHE BOOL "" FORCE)
 set(ASSIMP_WARNINGS_AS_ERRORS     OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_ZLIB             ON  CACHE BOOL "" FORCE)
-set(ASSIMP_BUILD_DRACO            OFF CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_DRACO            ON  CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_DRACO_STATIC     ON  CACHE BOOL "" FORCE)
 set(ASSIMP_IGNORE_GIT_HASH         ON  CACHE BOOL "" FORCE)
 
-set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT OFF CACHE BOOL "" FORCE)
-set(ASSIMP_BUILD_OBJ_IMPORTER             ON  CACHE BOOL "" FORCE)
-set(ASSIMP_BUILD_FBX_IMPORTER             ON  CACHE BOOL "" FORCE)
-set(ASSIMP_BUILD_BLEND_IMPORTER           ON  CACHE BOOL "" FORCE)
+set(ASSIMP_BUILD_ALL_IMPORTERS_BY_DEFAULT ON CACHE BOOL "" FORCE)
 
 set(ASSIMP_BUILD_ALL_EXPORTERS_BY_DEFAULT OFF CACHE BOOL "" FORCE)
 set(ASSIMP_BUILD_GLTF_EXPORTER            ON  CACHE BOOL "" FORCE)

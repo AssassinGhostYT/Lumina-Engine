@@ -8,6 +8,8 @@ import com.badlogic.gdx.graphics.g3d.Model;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.ObjectMap;
 
+import java.io.File;
+
 import net.mgsx.gltf.loaders.glb.GLBLoader;
 import net.mgsx.gltf.loaders.gltf.GLTFLoader;
 import net.mgsx.gltf.scene3d.scene.SceneAsset;
@@ -17,8 +19,9 @@ import net.mgsx.gltf.scene3d.scene.SceneAsset;
  * Paths are project relative ("/car.glb" = models/car.glb, "/wood.png" = images/wood.png); absolute paths work too.
  * One cache for the whole game: two elements using the same model share the meshes and the textures.
  *
- * <p>FBX / OBJ / BLEND files are converted to a sibling .glb once (see {@link ModelImporter}); the rest of the
- * engine only ever sees a glTF asset, so animations, skins and materials take the same path as a normal .glb.</p>
+ * <p>FBX, OBJ, BLEND, DAE, 3DS, STL and the other Assimp formats are converted to a sibling .glb once (see
+ * {@link ModelImporter}); the rest of the engine only ever sees a glTF asset, so animations, skins and materials take
+ * the same path as a normal .glb. A GLB / GLTF that gdx-gltf rejects (Draco, meshopt) is retried through Assimp.</p>
  */
 public final class Assets3D {
 	private static final ObjectMap<String, SceneAsset> MODELS = new ObjectMap<String, SceneAsset>();
@@ -71,20 +74,49 @@ public final class Assets3D {
 				}
 				f = glb;
 			}
-			String ext = f.extension().toLowerCase();
-			if (ext.equals("glb")) a = new GLBLoader().load(f, true);
-			else if (ext.equals("gltf")) a = new GLTFLoader().load(f, true);
-			else {
-				ERRORS.put(k, "unsupported model format: " + ext + " (use .glb, .gltf, .fbx, .obj or .blend)");
-				return null;
+			if (ModelFormats.isGltf(f)) {
+				a = loadGltf(f);
+				Materials3D.fixImported(a.scene.model);
+				MODELS.put(k, a);
+				return a;
 			}
-			Materials3D.fixImported(a.scene.model);
-			MODELS.put(k, a);
-			return a;
+			ERRORS.put(k, "unsupported model format: " + f.extension() + " (use " + ModelFormats.list() + ")");
+			return null;
 		} catch (Throwable t) {
-			ERRORS.put(k, "model error " + path + ": " + t);
+			String error = String.valueOf(t);
+			if (ModelFormats.isGltf(f)) {
+				// Draco / meshopt / a required extension gdx-gltf does not implement: let Assimp decode it and
+				// write a plain GLB that gdx-gltf can read. The original file is never modified.
+				File fallback = ModelImporter.convertFallback(f.file());
+				if (fallback != null) {
+					try {
+						a = loadGltf(Gdx.files.absolute(fallback.getAbsolutePath()));
+						Materials3D.fixImported(a.scene.model);
+						MODELS.put(k, a);
+						return a;
+					} catch (Throwable t2) {
+						error += "; Assimp fallback: " + t2;
+					}
+				} else {
+					String conversion = ModelImporter.lastError();
+					if (conversion != null && conversion.length() > 0) error += "; Assimp fallback: " + conversion;
+				}
+			}
+			ERRORS.put(k, modelError(path, f, error));
 			return null;
 		}
+	}
+
+	private static SceneAsset loadGltf(FileHandle file) {
+		if ("glb".equalsIgnoreCase(file.extension())) return new GLBLoader().load(file, true);
+		return new GLTFLoader().load(file, true);
+	}
+
+	private static String modelError(String path, FileHandle file, String error) {
+		StringBuilder out = new StringBuilder("model error ").append(path).append(": ").append(error);
+		String unsupported = ModelFormats.unsupportedRequired(file);
+		if (unsupported.length() > 0) out.append(" [unsupported compression: ").append(unsupported).append(']');
+		return out.toString();
 	}
 
 	public static Model modelOf(String path) {
@@ -107,6 +139,11 @@ public final class Assets3D {
 
 	public static String error(String path) {
 		return ERRORS.get(cacheKey(path));
+	}
+
+	/** Forgets a previous load error so the next access retries (the user may have replaced the file). */
+	public static void clearError(String path) {
+		ERRORS.remove(cacheKey(path));
 	}
 
 	public static Texture texture(String path, boolean repeat) {

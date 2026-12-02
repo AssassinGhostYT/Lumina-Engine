@@ -5,15 +5,17 @@ import com.badlogic.gdx.files.FileHandle;
 import java.io.File;
 
 /**
- * Converts FBX / OBJ / BLEND models to GLB with Assimp (native library "lumina_assimp").
+ * Converts the model formats gdx-gltf cannot read to GLB with Assimp (native library "lumina_assimp").
  *
  * <p>The runtime (and the exported game) only needs the generated .glb: gdx-gltf already loads it with bones, skins and
  * animation clips. Conversion happens in the editor at import time, when a raw file is dropped in "models", and before
  * an APK is exported. The native library is optional: an exported game that finds an already converted sibling .glb
  * uses it without loading Assimp.</p>
+ *
+ * <p>GLB / GLTF are normally loaded directly, but Assimp is also used as a fallback for files gdx-gltf rejects
+ * (Draco, meshopt, unsupported required extensions). That fallback writes "name.assimp.glb" next to the original.</p>
  */
 public final class ModelImporter {
-    private static final String[] RAW = {".fbx", ".obj", ".blend"};
     private static final ThreadLocal<String> LAST_ERROR = new ThreadLocal<String>();
     private static boolean loaded;
     private static boolean loadTried;
@@ -24,10 +26,7 @@ public final class ModelImporter {
 
     /** True for a format Assimp has to convert first. */
     public static boolean isRaw(String name) {
-        if (name == null) return false;
-        String low = name.toLowerCase();
-        for (String ext : RAW) if (low.endsWith(ext)) return true;
-        return false;
+        return ModelFormats.isRaw(name);
     }
 
     public static boolean isRaw(File file) {
@@ -36,6 +35,11 @@ public final class ModelImporter {
 
     public static boolean isRaw(FileHandle file) {
         return file != null && isRaw(file.name());
+    }
+
+    /** True for every model format Assimp can convert, including GLB / GLTF used as a fallback. */
+    public static boolean isConvertible(String name) {
+        return ModelFormats.isConvertible(name);
     }
 
     /** Last conversion error of this thread ("" when the last call succeeded). */
@@ -65,38 +69,53 @@ public final class ModelImporter {
         if (source == null || !isRaw(source)) return source;
         LAST_ERROR.set("");
         try {
-            String name = source.getName();
-            int dot = name.lastIndexOf('.');
-            String base = dot > 0 ? name.substring(0, dot) : name;
-            File out = new File(source.getParentFile(), base + ".glb");
-
-            if (out.isFile() && out.length() > 0 && out.lastModified() >= source.lastModified()) return out;
-
-            if (!load()) {
-                LAST_ERROR.set(loadError);
-                return null;
-            }
-            if (out.isFile() && !out.delete()) {
-                LAST_ERROR.set("cannot replace " + out.getName());
-                return null;
-            }
-            String error = nativeConvert(source.getAbsolutePath(), out.getAbsolutePath());
-            if (error != null && error.length() > 0) {
-                LAST_ERROR.set(error);
-                return null;
-            }
-            if (!out.isFile() || out.length() == 0) {
-                LAST_ERROR.set("Assimp produced an empty file");
-                return null;
-            }
-            return out;
+            File out = new File(parent(source), baseName(source.getName()) + ".glb");
+            return convertTo(source, out);
         } catch (Throwable t) {
             LAST_ERROR.set(String.valueOf(t));
             return null;
         }
     }
 
-    /** True when the folder (recursive) holds at least one FBX / OBJ / BLEND file. */
+    /**
+     * Assimp fallback for a GLB / GLTF that gdx-gltf could not load (Draco, meshopt, a required extension, a broken
+     * container). The result is a plain, self-contained GLB that gdx-gltf can read.
+     */
+    public static File convertFallback(File source) {
+        if (source == null || !isConvertible(source.getName())) return null;
+        LAST_ERROR.set("");
+        try {
+            File out = new File(parent(source), baseName(source.getName()) + ".assimp.glb");
+            return convertTo(source, out);
+        } catch (Throwable t) {
+            LAST_ERROR.set(String.valueOf(t));
+            return null;
+        }
+    }
+
+    private static File convertTo(File source, File out) {
+        if (out.isFile() && out.length() > 0 && out.lastModified() >= source.lastModified()) return out;
+        if (!load()) {
+            LAST_ERROR.set(loadError);
+            return null;
+        }
+        if (out.isFile() && !out.delete()) {
+            LAST_ERROR.set("cannot replace " + out.getName());
+            return null;
+        }
+        String error = nativeConvert(source.getAbsolutePath(), out.getAbsolutePath());
+        if (error != null && error.length() > 0) {
+            LAST_ERROR.set(error);
+            return null;
+        }
+        if (!out.isFile() || out.length() == 0) {
+            LAST_ERROR.set("Assimp produced an empty file");
+            return null;
+        }
+        return out;
+    }
+
+    /** True when the folder (recursive) holds at least one raw model. */
     public static boolean hasRaw(File folder) {
         if (folder == null || !folder.isDirectory()) return false;
         File[] files = folder.listFiles();
@@ -109,7 +128,7 @@ public final class ModelImporter {
         return false;
     }
 
-    /** Converts every FBX / OBJ / BLEND under a folder (recursive). Returns the number of files converted. */
+    /** Converts every raw model under a folder (recursive). Returns the number of files converted. */
     public static int convertAll(File folder) {
         if (folder == null || !folder.isDirectory()) return 0;
         int count = 0;
@@ -122,6 +141,16 @@ public final class ModelImporter {
         return count;
     }
 
+    private static File parent(File file) {
+        File parent = file.getAbsoluteFile().getParentFile();
+        return parent == null ? new File(".") : parent;
+    }
+
+    private static String baseName(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
+    }
+
     private static synchronized boolean load() {
         if (loaded) return true;
         if (loadTried) return false;
@@ -131,7 +160,7 @@ public final class ModelImporter {
             loaded = true;
             return true;
         } catch (Throwable t) {
-            loadError = "FBX/OBJ/BLEND conversion is not available in this build (" + t + ")";
+            loadError = "3D model conversion is not available in this build (" + t + ")";
             return false;
         }
     }
