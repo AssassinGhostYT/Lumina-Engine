@@ -3,6 +3,7 @@ package com.lumina.engine.ui.panels;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.text.Editable;
@@ -17,6 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.util.LruCache;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
@@ -30,6 +32,7 @@ import com.lumina.engine.ui.Bridge;
 import com.lumina.engine.ui.Dialogs;
 import com.lumina.engine.ui.EditorShell;
 import com.lumina.engine.ui.FilePickerDialog;
+import com.lumina.engine.ui.ModelPreviewGl;
 import com.lumina.engine.ui.PanelHost;
 import com.lumina.engine.ui.Snack;
 import com.lumina.engine.ui.Tr;
@@ -70,6 +73,10 @@ public class FilesPanel implements PanelHost.Panel {
     private final Set<String> expanded = new HashSet<>();
     private final ArrayList<File> items = new ArrayList<>();
     private final Adapter adapter = new Adapter();
+    private static final LruCache<String, Bitmap> MODEL_THUMBS = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
+    };
+    private static final Set<String> MODEL_LOADING = new HashSet<>();
 
     public FilesPanel(EditorShell shell) {
         this(shell, false);
@@ -445,6 +452,7 @@ public class FilesPanel implements PanelHost.Panel {
         if (f.isDirectory()) return R.drawable.ic_lumina_folder;
         if (n.endsWith(".prefab")) return com.lumina.engine.ui.PrefabUi.ICON;
         if (FilePickerDialog.isImage(n)) return R.drawable.ic_lumina_image;
+        if (FilePickerDialog.isModel(n)) return R.drawable.ic_lumina_cube;
         if (n.endsWith(".java") || n.endsWith(".cpp") || n.endsWith(".cc") || n.endsWith(".cxx") || n.endsWith(".h") || n.endsWith(".hpp") || n.endsWith(".code") || n.endsWith(".json") || n.endsWith(".cs") || n.endsWith(".visual") || n.endsWith(".xml")) return R.drawable.ic_lumina_code;
         if (n.endsWith(".ui")) return R.drawable.ic_lumina_widgets;
         if (isSound(n)) return f.getAbsolutePath().equals(playingPath) ? R.drawable.ic_lumina_stop : R.drawable.ic_lumina_sound;
@@ -461,6 +469,7 @@ public class FilesPanel implements PanelHost.Panel {
         int i = fileIcon(f);
         if (i == com.lumina.engine.ui.PrefabUi.ICON) return com.lumina.engine.ui.PrefabUi.COLOR;
         if (i == R.drawable.ic_lumina_code) return 0xFF42A5F5;
+        if (i == R.drawable.ic_lumina_cube) return 0xFF42A5F5;
         if (i == R.drawable.ic_lumina_sound) return 0xFFFFA726;
         if (i == R.drawable.ic_lumina_stop && isSound(f.getName().toLowerCase(Locale.ROOT))) return 0xFF66BB6A;
         if (i == R.drawable.ic_lumina_font) return 0xFFEC407A;
@@ -638,6 +647,8 @@ public class FilesPanel implements PanelHost.Panel {
             shell.host().openJava(f.getAbsolutePath());
         } else if (FilePickerDialog.isImage(n)) {
             imagePreview(c, f);
+        } else if (FilePickerDialog.isModel(n)) {
+            modelPreview(c, f);
         } else if (com.lumina.engine.ui.PagedFileDialog.needsPaging(f)) {
             com.lumina.engine.ui.PagedFileDialog.show(c, f, this::reload);
         } else textEditor(c, f);
@@ -667,6 +678,103 @@ public class FilesPanel implements PanelHost.Panel {
                 .setNegativeButton(Tr.t("ui_more", "More"), (x, w) -> menu(c, grid, f))
                 .create();
         d.show();
+    }
+
+    private void modelPreview(Context c, File f) {
+        LinearLayout col = Ui.column(c);
+        col.setPadding(Ui.dp(c, 16), Ui.dp(c, 8), Ui.dp(c, 16), 0);
+        ImageView iv = new ImageView(c);
+        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        iv.setBackground(Ui.rounded(0xFF101214, Ui.dp(c, 8)));
+        iv.setImageResource(R.drawable.ic_lumina_cube);
+        iv.setImageTintList(ColorStateList.valueOf(0xFF42A5F5));
+        int px = Math.min(Ui.dp(c, 300), c.getResources().getDisplayMetrics().widthPixels - Ui.dp(c, 64));
+        col.addView(iv, new LinearLayout.LayoutParams(-1, px));
+        TextView info = Ui.text(c, Tr.t("s3_model", "3D model") + " · " + size(f.length()) + "\n" + relative(f), 12.5f, Ui.TEXT_2);
+        info.setPadding(0, Ui.dp(c, 8), 0, 0);
+        col.addView(info);
+        AlertDialog d = new AlertDialog.Builder(c)
+                .setTitle(f.getName())
+                .setView(col)
+                .setPositiveButton(Tr.t("s3_add_to_scene", "Add to scene"), (x, w) -> addModelToScene(c, f))
+                .setNeutralButton(Tr.t("ui_more", "More"), (x, w) -> menu(c, grid, f))
+                .setNegativeButton(Tr.t("close", "Close"), null)
+                .create();
+        d.show();
+        modelThumb(iv, f, Math.max(Ui.dp(c, 128), px));
+    }
+
+    private void modelThumb(ImageView iv, File f, int px) {
+        String key = f.getAbsolutePath() + "@" + f.lastModified() + ":" + px;
+        iv.setTag(key);
+        Bitmap b = MODEL_THUMBS.get(key);
+        if (b != null) {
+            iv.setImageTintList(null);
+            iv.setImageBitmap(b);
+            return;
+        }
+        if (!Bridge.ready()) return;
+        if (!MODEL_LOADING.add(key)) return;
+        final String project = projectPath;
+        final String path = modelPath(f);
+        Bridge.query(() -> ModelPreviewGl.render(project, path, px, 0xFF101214), argb -> {
+            MODEL_LOADING.remove(key);
+            if (argb == null) return;
+            try {
+                Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+                bm.setPixels(argb, 0, px, 0, 0, px, px);
+                MODEL_THUMBS.put(key, bm);
+                if (key.equals(iv.getTag())) {
+                    iv.setImageTintList(null);
+                    iv.setImageBitmap(bm);
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    private String modelPath(File f) {
+        if (rootDir == null) return f.getAbsolutePath();
+        File models = new File(rootDir, "models");
+        String base = models.getAbsolutePath();
+        String p = f.getAbsolutePath();
+        if (p.startsWith(base + File.separator)) return "/" + p.substring(base.length() + 1).replace(File.separatorChar, '/');
+        return relative(f);
+    }
+
+    private void addModelToScene(Context c, File f) {
+        if (!Bridge.ready()) {
+            Ui.toast(c, Tr.t("ui_editor_not_ready", "The editor is not ready yet"));
+            return;
+        }
+        Bridge.query(() -> {
+            com.lumina.engine.editor.LibgdxEditor ed = Bridge.editor();
+            return ed != null && (ed.is3DScene() || ed.is25DScene());
+        }, ok -> {
+            if (!ok) {
+                Ui.toast(c, Tr.t("s3_need_3d", "Open a 3D or 2.5D scene first"));
+                return;
+            }
+            shell.panels.hide();
+            Ui.toast(c, Tr.t("importing", "Importing") + ": " + f.getName());
+            new Thread(() -> {
+                File source = f;
+                if (com.lumina.engine.runtime.d3.ModelImporter.isRaw(source)) {
+                    File glb = com.lumina.engine.runtime.d3.ModelImporter.convert(source);
+                    if (glb == null) {
+                        String err = com.lumina.engine.runtime.d3.ModelImporter.lastError();
+                        Ui.ui(() -> Ui.toast(c, Tr.t("s3_import_none", "The model could not be imported") + (err.isEmpty() ? "" : ": " + err)));
+                        return;
+                    }
+                    source = glb;
+                }
+                final String path = modelPath(source);
+                Ui.ui(() -> {
+                    Bridge.gl(() -> Bridge.controls().actionAdd3D("OBJ3D", "MODEL", path));
+                    Ui.toast(c, Tr.t("ui_added", "Added") + ": " + f.getName());
+                });
+            }, "lumina-model-add").start();
+        });
     }
 
     /** Path as used by setImage / properties ("/x.png" relative to images). */
@@ -731,6 +839,7 @@ public class FilesPanel implements PanelHost.Panel {
         m.getMenu().add(0, 2, 1, Tr.t("rename", "Rename"));
         m.getMenu().add(0, 3, 2, Tr.t("ui_duplicate", "Duplicate"));
         m.getMenu().add(0, 4, 3, Tr.t("ui_copy_path", "Copy path"));
+        if (!f.isDirectory() && FilePickerDialog.isModel(f.getName())) m.getMenu().add(0, 9, 4, Tr.t("s3_add_to_scene", "Add to scene"));
         if (!f.isDirectory()) m.getMenu().add(0, 6, 4, Tr.t("ui_share", "Share"));
         m.getMenu().add(0, 5, 5, Tr.t("delete", "Delete"));
         final String prel = prefabRel(f);
@@ -738,6 +847,7 @@ public class FilesPanel implements PanelHost.Panel {
         m.setOnMenuItemClickListener(it -> {
             switch (it.getItemId()) {
                 case 8: openButtonMaker(c, f); break;
+                case 9: addModelToScene(c, f); break;
                 case 1: open(c, f); break;
                 case 2:
                     if (prel != null && !prel.isEmpty()) {
@@ -1004,6 +1114,7 @@ public class FilesPanel implements PanelHost.Panel {
             iv.setImageResource(fileIcon(f));
             iv.setImageTintList(ColorStateList.valueOf(fileColor(f)));
             if (!f.isDirectory() && FilePickerDialog.isImage(f.getName())) FilePickerDialog.thumb(iv, f, Ui.dp(c, 64));
+            else if (!f.isDirectory() && FilePickerDialog.isModel(f.getName())) modelThumb(iv, f, Ui.dp(c, 64));
             cell.setOnClickListener(v -> open(c, f));
             cell.setOnLongClickListener(v -> { menu(c, v, f); return true; });
         }

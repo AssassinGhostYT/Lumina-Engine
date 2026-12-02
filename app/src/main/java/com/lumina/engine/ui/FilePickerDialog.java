@@ -45,6 +45,11 @@ public final class FilePickerDialog {
         return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".bmp") || n.endsWith(".webp") || n.endsWith(".gif") || n.endsWith(".tga") || n.endsWith(".dds") || n.endsWith(".psd");
     }
 
+    public static boolean isModel(String name) {
+        String n = name.toLowerCase(Locale.ROOT);
+        return n.endsWith(".glb") || n.endsWith(".gltf") || n.endsWith(".fbx") || n.endsWith(".obj") || n.endsWith(".blend");
+    }
+
     /** Load a small thumbnail into the view asynchronously (cached). */
     public static void thumb(ImageView iv, File f, int px) {
         String key = f.getAbsolutePath() + "@" + f.lastModified() + ":" + px;
@@ -146,6 +151,9 @@ public final class FilePickerDialog {
                 else if (isImage(f.getName())) {
                     iv.setImageResource(R.drawable.ic_lumina_image);
                     thumb(iv, f, Ui.dp(c, 56));
+                } else if (isModel(f.getName())) {
+                    iv.setImageResource(R.drawable.ic_lumina_cube);
+                    iv.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF42A5F5));
                 } else iv.setImageResource(R.drawable.ic_lumina_file);
                 cell.setOnClickListener(v -> {
                     if (up) { dir[0] = dir[0].getParentFile(); reload(); }
