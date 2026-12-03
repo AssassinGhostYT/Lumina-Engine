@@ -27,9 +27,12 @@ public class BuildConsole extends LinearLayout {
 
     private final ArrayList<BuildError> errors = new ArrayList<>();
     private final LinearLayout list;
+    private final LinearLayout head;
     private final TextView title;
     private final ScrollView scroll;
     private Opener opener;
+    private Runnable onCloseRequested;
+    private boolean embedded;
     private Runnable onVisibilityChange;
     private String extraText;
 
@@ -41,7 +44,7 @@ public class BuildConsole extends LinearLayout {
         setVisibility(GONE);
         setClickable(true); // swallow touches so they don't reach the canvas below
 
-        LinearLayout head = new LinearLayout(c);
+        head = new LinearLayout(c);
         head.setOrientation(HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Ui.dp(c, 14), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
@@ -56,7 +59,7 @@ public class BuildConsole extends LinearLayout {
         head.addView(Ui.button(c, 0, Tr.t("console_clear", "Clear"), false, v -> clear()));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(Ui.dp(c, 6), 1);
         head.addView(new View(c), gap);
-        head.addView(Ui.button(c, 0, "✕", false, v -> hide()));
+        head.addView(Ui.button(c, 0, "✕", false, v -> requestClose()));
         addView(head, Ui.matchWrap());
 
         View line = new View(c);
@@ -77,6 +80,23 @@ public class BuildConsole extends LinearLayout {
 
     public void setOnVisibilityChange(Runnable r) {
         onVisibilityChange = r;
+    }
+
+    public void setOnCloseRequested(Runnable r) {
+        onCloseRequested = r;
+    }
+
+    /** Embedded in the bottom dock: its own header / card chrome is redundant. */
+    public void setEmbedded(boolean on) {
+        embedded = on;
+        head.setVisibility(on ? GONE : VISIBLE);
+        setBackground(on ? null : Ui.rounded(Ui.SURFACE, Ui.dp(getContext(), 14), Ui.BORDER, Ui.dp(getContext(), 1)));
+        setElevation(on ? 0 : Ui.dp(getContext(), 12));
+    }
+
+    private void requestClose() {
+        if (onCloseRequested != null) onCloseRequested.run();
+        else hide();
     }
 
     public int count() {

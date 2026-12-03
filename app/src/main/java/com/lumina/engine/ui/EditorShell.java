@@ -103,6 +103,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private BuildConsole console;
     private ImageView consoleBtn;
     private LogcatConsole logcat;
+    private BottomDock bottomDock;
     private ImageView logcatBtn;
     private LinearLayout loadingBox;
     private ProgressBar loadingBar;
@@ -152,12 +153,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         console = new BuildConsole(activity);
         console.setOpener(this::openError);
         console.setOnVisibilityChange(this::updateConsoleChip);
-        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        addView(console, cl);
 
         logcat = new LogcatConsole(activity);
-        FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        addView(logcat, ll);
+        bottomDock = new BottomDock(activity, console, logcat);
+        bottomDock.setOnVisibilityChanged(this::updateConsoleChip);
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        addView(bottomDock, bl);
         buildLoadingBar();
         current = this;
         ControlLayer.nativeUi = this;
@@ -211,6 +212,10 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         PanelHost.Panel keepPanel = currentPanel();
         if (console != null) console.rebuild();
         if (logcat != null) logcat.rebuild();
+        if (bottomDock != null) {
+            bottomDock.setPanelHeight(Ui.dp(c, Ui.isLandscape(c) ? 240 : 260));
+            bottomDock.refreshTabs();
+        }
         chrome.removeAllViews();
         shields.clear();
         toolButtons.clear();
@@ -256,7 +261,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         ilp.topMargin = Ui.dp(c, 8);
         middle.addView(indexingChip, ilp);
 
-        if (logcat != null) logcat.setBottomInset(Ui.dp(c, land ? 6 : 62));
+        if (bottomDock != null) bottomDock.setBottomInset(Ui.dp(c, land ? 6 : 62));
         layoutConsoles(land);
         panels.refreshLayout();
         refreshTabs();
@@ -417,7 +422,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 ? ((LinearLayout.LayoutParams) leftDock.getLayoutParams()).width : 0;
         int right = land && rightDock != null && rightDock.getLayoutParams() instanceof LinearLayout.LayoutParams
                 ? ((LinearLayout.LayoutParams) rightDock.getLayoutParams()).width : 0;
-        for (View v : new View[]{console, logcat}) {
+        for (View v : new View[]{bottomDock}) {
             if (v == null) continue;
             ViewGroup.LayoutParams raw = v.getLayoutParams();
             if (!(raw instanceof FrameLayout.LayoutParams)) continue;
@@ -749,8 +754,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         refresh3DButtons();
         // build errors: only there when the last build failed; opens / closes the console
         consoleBtn = Ui.iconButton(c, R.drawable.ic_lumina_bug, Tr.t("console_title", "Errors"), v -> {
-            if (console.getVisibility() == VISIBLE) console.hide();
-            else console.reveal();
+            if (bottomDock != null) bottomDock.toggleErrors();
         });
         consoleBtn.setImageTintList(ColorStateList.valueOf(0xFFFF8A80));
         t.addView(consoleBtn);
@@ -1323,35 +1327,29 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     }
 
     private void toggleLogcat() {
-        if (logcat == null) return;
-        if (logcat.getVisibility() == VISIBLE) {
-            logcat.hide();
-        } else {
-            console.hide();
-            logcat.show();
-        }
+        if (bottomDock == null) return;
+        bottomDock.toggleLogcat();
         updateConsoleChip();
     }
 
     /** Opens the bottom console focused on the running project (Run/Compile and exported-app installs). */
     public void openProjectLogcat() {
         if (logcat == null) return;
-        console.hide();
+        if (bottomDock != null) bottomDock.showLogcat();
         logcat.openProject(true);
         updateConsoleChip();
     }
 
     private void updateConsoleChip() {
         if (consoleBtn == null) return;
-        boolean consoleOpen = console.getVisibility() == VISIBLE;
-        if (consoleOpen && logcat != null && logcat.getVisibility() == VISIBLE) logcat.hide();
+        boolean consoleOpen = bottomDock != null && bottomDock.isShowingErrors();
         consoleBtn.setVisibility(console.count() > 0 ? VISIBLE : GONE);
         consoleBtn.setSelected(consoleOpen);
-        if (logcatBtn != null) logcatBtn.setSelected(logcat != null && logcat.getVisibility() == VISIBLE);
+        if (logcatBtn != null) logcatBtn.setSelected(bottomDock != null && bottomDock.isShowingLogcat());
     }
 
     private void openError(com.lumina.engine.CodeEditor.smart.BuildError e) {
-        console.hide();
+        if (bottomDock != null) bottomDock.hide();
         if (e.target == com.lumina.engine.CodeEditor.smart.BuildError.TARGET_BLOCK) {
             host.openBlocksAt(e.targetFile, e.blockIndex);
         } else if (e.target == com.lumina.engine.CodeEditor.smart.BuildError.TARGET_JAVA) {
@@ -1397,7 +1395,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     pendingErrors = null;
                     playDialog.dismiss();
                     playDialog = null;
-                    console.show(es, null);
+                    if (bottomDock != null) bottomDock.showErrors(es, null);
                     updateConsoleChip();
                     errorsHandled = false;
                 }

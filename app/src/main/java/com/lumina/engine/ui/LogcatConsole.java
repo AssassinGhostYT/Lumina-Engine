@@ -49,6 +49,7 @@ public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Si
     private static final String SOURCE_GAME = "GAME";
     private static final String SOURCE_EDITOR = "EDITOR";
 
+    private final LinearLayout grip;
     private final TextView title;
     private final TextView state;
     private final TextView body;
@@ -73,6 +74,8 @@ public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Si
     private volatile int generation;
     private boolean gameSkipPartial;
     private boolean crashesLoaded;
+    private boolean embedded;
+    private Runnable onCloseRequested;
     private int panelHeight;
     private float dragStartY;
     private int dragStartHeight;
@@ -97,7 +100,7 @@ public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Si
         setVisibility(GONE);
         setClickable(true);
 
-        LinearLayout grip = new LinearLayout(c);
+        grip = new LinearLayout(c);
         grip.setOrientation(HORIZONTAL);
         grip.setGravity(Gravity.CENTER);
         grip.setMinimumHeight(Ui.dp(c, 18));
@@ -154,7 +157,7 @@ public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Si
         head.addView(new View(c), new LinearLayout.LayoutParams(Ui.dp(c, 6), 1));
         head.addView(Ui.button(c, 0, Tr.t("console_clear", "Clear"), false, v -> clear()));
         head.addView(new View(c), new LinearLayout.LayoutParams(Ui.dp(c, 6), 1));
-        head.addView(Ui.button(c, 0, "✕", false, v -> hide()));
+        head.addView(Ui.button(c, 0, "✕", false, v -> requestClose()));
         addView(head, Ui.matchWrap());
 
         LinearLayout tools = Ui.row(c);
@@ -253,6 +256,25 @@ public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Si
             ((ViewGroup.MarginLayoutParams) lp).bottomMargin = Math.max(0, px);
             setLayoutParams(lp);
         }
+    }
+
+    public void setOnCloseRequested(Runnable r) {
+        onCloseRequested = r;
+    }
+
+    /** Embedded in the bottom dock: the host owns the size and the close action. */
+    public void setEmbedded(boolean on) {
+        embedded = on;
+        grip.setVisibility(on ? GONE : VISIBLE);
+        fullBtn.setVisibility(on ? GONE : VISIBLE);
+        setBackground(on ? null : Ui.rounded(Ui.SURFACE, Ui.dp(getContext(), 14), Ui.BORDER, Ui.dp(getContext(), 1)));
+        setElevation(on ? 0 : Ui.dp(getContext(), 12));
+        requestLayout();
+    }
+
+    private void requestClose() {
+        if (onCloseRequested != null) onCloseRequested.run();
+        else hide();
     }
 
     public void clear() {
@@ -666,6 +688,10 @@ public class LogcatConsole extends LinearLayout implements AppLogSinkRegistry.Si
 
     @Override
     protected void onMeasure(int w, int h) {
+        if (embedded) {
+            super.onMeasure(w, h);
+            return;
+        }
         int max = MeasureSpec.getSize(h);
         if (max <= 0) {
             super.onMeasure(w, h);
