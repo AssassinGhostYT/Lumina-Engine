@@ -213,7 +213,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         if (console != null) console.rebuild();
         if (logcat != null) logcat.rebuild();
         if (bottomDock != null) {
-            bottomDock.setPanelHeight(Ui.dp(c, Ui.isLandscape(c) ? 240 : 260));
+            bottomDock.setDefaultHeight(Ui.dp(c, Ui.isLandscape(c) ? 240 : 260));
             bottomDock.refreshTabs();
         }
         chrome.removeAllViews();

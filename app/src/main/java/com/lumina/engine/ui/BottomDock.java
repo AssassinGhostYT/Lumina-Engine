@@ -27,6 +27,8 @@ public class BottomDock extends LinearLayout {
     private final ImageView errorsIcon, logcatIcon;
     private Runnable onVisibilityChanged;
     private int panelHeight;
+    private float dragStartY;
+    private int dragStartHeight;
 
     public BottomDock(Context c, BuildConsole errors, LogcatConsole logcat) {
         super(c);
@@ -36,6 +38,37 @@ public class BottomDock extends LinearLayout {
         setBackgroundColor(Ui.SURFACE);
         setClickable(true);
         setVisibility(GONE);
+
+        LinearLayout gripRow = Ui.row(c);
+        gripRow.setGravity(Gravity.CENTER);
+        gripRow.setMinimumHeight(Ui.dp(c, 10));
+        View bar = new View(c);
+        bar.setBackground(Ui.rounded(Ui.TEXT_3, Ui.dp(c, 2)));
+        gripRow.addView(bar, new LinearLayout.LayoutParams(Ui.dp(c, 36), Ui.dp(c, 3)));
+        gripRow.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    dragStartY = e.getRawY();
+                    dragStartHeight = getHeight() > 0 ? getHeight() : panelHeight;
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    int max = getRootView() == null ? 0 : getRootView().getHeight() - Ui.dp(c, 90);
+                    int wanted = dragStartHeight + Math.round(dragStartY - e.getRawY());
+                    if (max > 0) wanted = Math.min(wanted, max);
+                    wanted = Math.max(Ui.dp(c, 140), wanted);
+                    applyHeight(wanted);
+                    if (onVisibilityChanged != null) onVisibilityChanged.run();
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    Ui.prefs(c).edit().putInt("editor_bottom_dock_dp",
+                            Math.round(getHeight() / c.getResources().getDisplayMetrics().density)).apply();
+                    return true;
+                default:
+                    return false;
+            }
+        });
+        addView(gripRow, Ui.matchWrap());
 
         LinearLayout head = Ui.row(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -100,6 +133,20 @@ public class BottomDock extends LinearLayout {
     }
 
     public void setPanelHeight(int height) {
+        panelHeight = height;
+        applyHeight(height);
+    }
+
+    /** Applies the saved height, or the orientation default when there is none. */
+    public void setDefaultHeight(int fallback) {
+        int saved = Ui.prefs(getContext()).getInt("editor_bottom_dock_dp", 0);
+        int height = saved > 0 ? Ui.dp(getContext(), saved) : fallback;
+        int max = getResources().getDisplayMetrics().heightPixels - Ui.dp(getContext(), 90);
+        panelHeight = Math.max(Ui.dp(getContext(), 140), Math.min(height, max));
+        applyHeight(panelHeight);
+    }
+
+    private void applyHeight(int height) {
         panelHeight = height;
         ViewGroup.LayoutParams raw = getLayoutParams();
         if (raw instanceof FrameLayout.LayoutParams) {
