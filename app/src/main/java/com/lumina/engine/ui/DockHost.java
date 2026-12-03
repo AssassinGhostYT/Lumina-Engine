@@ -26,10 +26,17 @@ public class DockHost extends LinearLayout {
     private final FrameLayout body;
     private final ArrayList<PanelHost.Panel> panels = new ArrayList<>();
     private final ArrayList<LinearLayout> tabs = new ArrayList<>();
+    private final boolean right;
+    private final ImageView collapseBtn;
+    private final HorizontalScrollView scroll;
     private PanelHost.Panel current;
+    private boolean collapsed;
+    private int expandedWidth;
+    private Runnable onSizeChanged;
 
     public DockHost(Context c, boolean right) {
         super(c);
+        this.right = right;
         setOrientation(VERTICAL);
         setBackgroundColor(Ui.SURFACE);
         setClickable(true);
@@ -39,11 +46,14 @@ public class DockHost extends LinearLayout {
         header.setPadding(Ui.dp(c, 4), Ui.dp(c, 1), Ui.dp(c, 4), Ui.dp(c, 1));
         header.setMinimumHeight(Ui.dp(c, 34));
 
-        HorizontalScrollView scroll = new HorizontalScrollView(c);
+        scroll = new HorizontalScrollView(c);
         scroll.setHorizontalScrollBarEnabled(false);
         tabRow = Ui.row(c);
         scroll.addView(tabRow);
         header.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        collapseBtn = Ui.iconButton(c, com.lumina.engine.R.drawable.ic_lumina_chevron_right, Tr.t("ui_collapse", "Collapse panel"), v -> toggleCollapsed());
+        collapseBtn.setScaleX(right ? 1f : -1f);
+        header.addView(collapseBtn, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 28)));
         addView(header, Ui.matchWrap());
 
         View line = new View(c);
@@ -90,11 +100,45 @@ public class DockHost extends LinearLayout {
     }
 
     public PanelHost.Panel current() {
-        return getVisibility() == VISIBLE ? current : null;
+        return getVisibility() == VISIBLE && !collapsed ? current : null;
     }
 
     public boolean isShowing(PanelHost.Panel p) {
-        return getVisibility() == VISIBLE && current == p;
+        return getVisibility() == VISIBLE && !collapsed && current == p;
+    }
+
+    public boolean isCollapsed() {
+        return collapsed;
+    }
+
+    public void setExpandedWidth(int width) {
+        expandedWidth = width;
+    }
+
+    public void setOnSizeChanged(Runnable r) {
+        onSizeChanged = r;
+    }
+
+    public void toggleCollapsed() {
+        setCollapsed(!collapsed);
+    }
+
+    public void setCollapsed(boolean on) {
+        if (collapsed == on) return;
+        collapsed = on;
+        scroll.setVisibility(on ? GONE : VISIBLE);
+        body.setVisibility(on ? GONE : VISIBLE);
+        Context c = getContext();
+        int width = on ? Ui.dp(c, 40) : expandedWidth;
+        ViewGroup.LayoutParams raw = getLayoutParams();
+        if (raw instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) raw;
+            lp.width = width > 0 ? width : lp.width;
+            setLayoutParams(lp);
+        }
+        collapseBtn.setScaleX((right ? 1f : -1f) * (on ? -1f : 1f));
+        collapseBtn.setContentDescription(Tr.t(on ? "ui_expand" : "ui_collapse", on ? "Expand panel" : "Collapse panel"));
+        if (onSizeChanged != null) onSizeChanged.run();
     }
 
     /** Shows a panel; if it is not one of the dock tabs, nothing changes. */

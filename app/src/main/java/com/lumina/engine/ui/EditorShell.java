@@ -221,8 +221,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         sceneTabsRow = null;
         boolean land = Ui.isLandscape(c);
         if (land) panels.hide();
-        dockLeftPx = 0;
-        dockRightPx = 0;
 
         LinearLayout root = Ui.column(c);
         chrome.addView(root, Ui.match());
@@ -268,8 +266,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         applyRemoteLock();
     }
 
-    private int dockLeftPx, dockRightPx;
-
     /** Landscape: persistent Godot-style docks around a transparent central viewport. */
     private void buildDockedWorkspace(Context c, FrameLayout middle, PanelHost.Panel keep) {
         int screen = getResources().getDisplayMetrics().widthPixels;
@@ -278,13 +274,17 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         boolean twoDocks = widthDp >= 600;
         int leftWidth = Math.min(Ui.dp(c, 220), Math.max(Ui.dp(c, 168), Math.round(screen * 0.24f)));
         int rightWidth = Math.min(Ui.dp(c, 300), Math.max(Ui.dp(c, 210), Math.round(screen * 0.30f)));
+        int savedLeft = Ui.prefs(c).getInt("editor_dock_left_dp", 0);
+        int savedRight = Ui.prefs(c).getInt("editor_dock_right_dp", 0);
+        if (savedLeft > 0) leftWidth = Ui.dp(c, savedLeft);
+        if (savedRight > 0) rightWidth = Ui.dp(c, savedRight);
+        int minLeft = Ui.dp(c, 140), minRight = Ui.dp(c, 160), minViewport = Ui.dp(c, 120);
         if (!twoDocks) {
-            leftWidth = Math.min(Ui.dp(c, 230), Math.max(Ui.dp(c, 190), Math.round(screen * 0.34f)));
+            leftWidth = savedLeft > 0 ? leftWidth : Math.min(Ui.dp(c, 230), Math.max(Ui.dp(c, 190), Math.round(screen * 0.34f)));
             rightWidth = 0;
         }
-        dockLeftPx = leftWidth;
-        dockRightPx = rightWidth;
-
+        leftWidth = Math.max(minLeft, Math.min(leftWidth, screen - rightWidth - minViewport));
+        if (twoDocks) rightWidth = Math.max(minRight, Math.min(rightWidth, screen - leftWidth - minViewport));
         LinearLayout row = Ui.row(c);
         middle.addView(row, Ui.match());
 
@@ -297,27 +297,29 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftDock.add(variables);
             leftDock.add(joints);
         }
+        leftDock.setExpandedWidth(leftWidth);
+        leftDock.setOnSizeChanged(() -> layoutConsoles(Ui.isLandscape(activity)));
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT);
         row.addView(leftDock, llp);
 
-        View leftLine = new View(c);
-        leftLine.setBackgroundColor(Ui.BORDER);
-        row.addView(leftLine, new LinearLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), ViewGroup.LayoutParams.MATCH_PARENT));
+        row.addView(dockResizer(c, leftDock, minLeft, screen - rightWidth - minViewport, true),
+                new LinearLayout.LayoutParams(Ui.dp(c, 10), ViewGroup.LayoutParams.MATCH_PARENT));
 
         FrameLayout viewport = new FrameLayout(c);
         row.addView(viewport, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         buildViewportOverlay(c, viewport);
 
         if (twoDocks) {
-            View rightLine = new View(c);
-            rightLine.setBackgroundColor(Ui.BORDER);
-            row.addView(rightLine, new LinearLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), ViewGroup.LayoutParams.MATCH_PARENT));
-
             rightDock = new DockHost(c, true);
             rightDock.add(properties);
             rightDock.add(events);
             rightDock.add(variables);
             rightDock.add(joints);
+            rightDock.setExpandedWidth(rightWidth);
+            rightDock.setOnSizeChanged(() -> layoutConsoles(Ui.isLandscape(activity)));
+
+            row.addView(dockResizer(c, rightDock, minRight, screen - leftWidth - minViewport, false),
+                    new LinearLayout.LayoutParams(Ui.dp(c, 10), ViewGroup.LayoutParams.MATCH_PARENT));
             row.addView(rightDock, new LinearLayout.LayoutParams(rightWidth, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
@@ -368,14 +370,60 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         return t;
     }
 
+    private View dockResizer(Context c, DockHost dock, int min, int max, boolean left) {
+        FrameLayout handle = new FrameLayout(c);
+        View line = new View(c);
+        line.setBackgroundColor(Ui.BORDER);
+        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), ViewGroup.LayoutParams.MATCH_PARENT);
+        lineLp.gravity = Gravity.CENTER_HORIZONTAL;
+        handle.addView(line, lineLp);
+        handle.setClickable(true);
+        final int[] start = new int[2];
+        handle.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    if (dock.isCollapsed()) return false;
+                    start[0] = Math.round(e.getRawX());
+                    start[1] = ((LinearLayout.LayoutParams) dock.getLayoutParams()).width;
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    int dx = Math.round(e.getRawX()) - start[0];
+                    int width = left ? start[1] + dx : start[1] - dx;
+                    width = Math.max(min, Math.min(max, width));
+                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) dock.getLayoutParams();
+                    lp.width = width;
+                    dock.setLayoutParams(lp);
+                    dock.setExpandedWidth(width);
+                    layoutConsoles(Ui.isLandscape(activity));
+                    return true;
+                }
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL: {
+                    int width = ((LinearLayout.LayoutParams) dock.getLayoutParams()).width;
+                    Ui.prefs(c).edit().putInt(left ? "editor_dock_left_dp" : "editor_dock_right_dp",
+                            Math.round(width / c.getResources().getDisplayMetrics().density)).apply();
+                    layoutConsoles(Ui.isLandscape(activity));
+                    return true;
+                }
+                default:
+                    return false;
+            }
+        });
+        return handle;
+    }
+
     private void layoutConsoles(boolean land) {
+        int left = land && leftDock != null && leftDock.getLayoutParams() instanceof LinearLayout.LayoutParams
+                ? ((LinearLayout.LayoutParams) leftDock.getLayoutParams()).width : 0;
+        int right = land && rightDock != null && rightDock.getLayoutParams() instanceof LinearLayout.LayoutParams
+                ? ((LinearLayout.LayoutParams) rightDock.getLayoutParams()).width : 0;
         for (View v : new View[]{console, logcat}) {
             if (v == null) continue;
             ViewGroup.LayoutParams raw = v.getLayoutParams();
             if (!(raw instanceof FrameLayout.LayoutParams)) continue;
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
-            lp.leftMargin = land ? dockLeftPx : 0;
-            lp.rightMargin = land ? dockRightPx : 0;
+            lp.leftMargin = left;
+            lp.rightMargin = right;
             v.setLayoutParams(lp);
         }
     }
