@@ -137,7 +137,7 @@ public class FilesPanel implements PanelHost.Panel {
             dir = rootDir;
             expanded.clear();
             expandTo(rootDir);
-            if (treeOnly || shell.panels.isShowing(this)) reload();
+            if (treeOnly || shell.isPanelShowing(this)) reload();
         });
     }
 

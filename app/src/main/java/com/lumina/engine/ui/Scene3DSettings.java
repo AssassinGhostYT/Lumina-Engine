@@ -79,6 +79,7 @@ public final class Scene3DSettings {
 				v.put("__snap", String.valueOf(e.snap));
 				v.put("__local", String.valueOf(e.localAxes));
 				v.put("__grid", String.valueOf(e.showGrid));
+				v.put("__floor", String.valueOf(e.showPlatform));
 				v.put("__2d", String.valueOf(e.edit2D));
 				v.put("__behind", String.valueOf(e.show3DBehind));
 				v.put("__colliders", String.valueOf(Editor3D.showColliders));
@@ -156,10 +157,12 @@ public final class Scene3DSettings {
 		final SwitchCompat snap = sw(a, Tr.t("s3cfg_snap", "Snap (0.25 m, 15°)"), "true".equals(v.get("__snap")));
 		final SwitchCompat local = sw(a, Tr.t("s3cfg_local", "Gizmo on the element's own axes"), "true".equals(v.get("__local")));
 		final SwitchCompat grid = sw(a, Tr.t("s3cfg_grid", "Show the grid"), !"false".equals(v.get("__grid")));
+		final SwitchCompat floor = sw(a, Tr.t("s3cfg_floor", "Show the editor floor"), !"false".equals(v.get("__floor")));
 		final SwitchCompat two = sw(a, Tr.t("s3cfg_2d", "Edit the 2D layer (HUD, buttons) instead of the 3D world"), "true".equals(v.get("__2d")));
 		col.addView(snap, Ui.matchWrap());
 		col.addView(local, Ui.matchWrap());
 		col.addView(grid, Ui.matchWrap());
+		col.addView(floor, Ui.matchWrap());
 		col.addView(two, Ui.matchWrap());
 		final SwitchCompat behind = sw(a, Tr.t("s3cfg_behind", "Show the 3D world behind the 2D layer"), "true".equals(v.get("__behind")));
 		final SwitchCompat colliders = sw(a, Tr.t("s3cfg_colliders", "Show the collider of the selected element"), !"false".equals(v.get("__colliders")));
@@ -185,7 +188,7 @@ public final class Scene3DSettings {
 					for (java.util.Map.Entry<String, View> e : editors.entrySet())
 						out.put(e.getKey(), ((EditText) e.getValue()).getText().toString().trim());
 					final String old = v.get("__old");
-					final boolean bSnap = snap.isChecked(), bLocal = local.isChecked(), bGrid = grid.isChecked(), b2d = two.isChecked(), bBehind = behind.isChecked(), bCol = colliders.isChecked();
+					final boolean bSnap = snap.isChecked(), bLocal = local.isChecked(), bGrid = grid.isChecked(), bFloor = floor.isChecked(), b2d = two.isChecked(), bBehind = behind.isChecked(), bCol = colliders.isChecked();
 					Bridge.gl(() -> {
 						LibgdxEditor ed = Bridge.editor();
 						PropertySet<String, Object> cfg = ed.getConfig();
@@ -199,6 +202,8 @@ public final class Scene3DSettings {
 							e3.snap = bSnap;
 							e3.localAxes = bLocal;
 							e3.showGrid = bGrid;
+							e3.showPlatform = bFloor;
+							Editor3D.setShowPlatform(bFloor);
 							e3.setEdit2D(b2d);
 							e3.show3DBehind = bBehind;
 						}

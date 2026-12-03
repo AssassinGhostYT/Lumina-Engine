@@ -61,7 +61,7 @@ public class SettingsPanel implements PanelHost.Panel {
             t.setOnClickListener(v -> {
                 p.edit().putString(Ui.PREF_ICON_SIZE, o[0]).apply();
                 shell.build();
-                shell.panels.show(this); // rebuild this view with the new selection
+                shell.showPanel(this); // rebuild this view with the new selection
             });
             LinearLayout.LayoutParams lp = Ui.weight(1);
             lp.setMargins(Ui.dp(c, 3), Ui.dp(c, 6), Ui.dp(c, 3), Ui.dp(c, 6));
@@ -206,7 +206,7 @@ public class SettingsPanel implements PanelHost.Panel {
         // ---- AI
         col.addView(Ui.sectionLabel(c, Tr.t("ui_ai", "AI assistant")));
         LinearLayout ai = Ui.button(c, R.drawable.ic_lumina_ai, Tr.t("ui_ai_settings", "AI providers & API keys"), false, v -> {
-            shell.panels.show(shell.ai);
+            shell.showPanel(shell.ai);
             shell.ai.showSettings();
         });
         col.addView(ai, new LinearLayout.LayoutParams(-2, Ui.dp(c, 38)));

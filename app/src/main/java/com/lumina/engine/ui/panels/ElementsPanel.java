@@ -67,7 +67,7 @@ public class ElementsPanel implements PanelHost.Panel {
 
     @Override
     public View[] headerActions(Context c) {
-        return new View[]{Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("ui_add_element", "Add element"), v -> shell.panels.show(shell.addItem))};
+        return new View[]{Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("ui_add_element", "Add element"), v -> shell.showPanel(shell.addItem))};
     }
 
     @Override
@@ -106,7 +106,7 @@ public class ElementsPanel implements PanelHost.Panel {
 
     /** Selection / undo / scene changed. */
     public void onEditorChanged() {
-        if (shell.panels.isShowing(this)) refresh();
+        if (shell.isPanelShowing(this)) refresh();
     }
 
     private String imagesPath;
@@ -357,8 +357,8 @@ public class ElementsPanel implements PanelHost.Panel {
     private void menu(View anchor, Bridge.ItemInfo info) {
         Context c = anchor.getContext();
         com.lumina.engine.ui.IconMenu m = new com.lumina.engine.ui.IconMenu(c);
-        m.add(R.drawable.ic_lumina_properties, Ui.ACCENT, Tr.t("properties", "Properties"), () -> { select(info.name); shell.panels.show(shell.properties); });
-        m.add(R.drawable.ic_lumina_code, 0xFFAB47BC, Tr.t("events", "Events"), () -> { select(info.name); shell.panels.show(shell.events); });
+        m.add(R.drawable.ic_lumina_properties, Ui.ACCENT, Tr.t("properties", "Properties"), () -> { select(info.name); shell.showPanel(shell.properties); });
+        m.add(R.drawable.ic_lumina_code, 0xFFAB47BC, Tr.t("events", "Events"), () -> { select(info.name); shell.showPanel(shell.events); });
         m.add(R.drawable.ic_lumina_edit, 0xFFFFB74D, Tr.t("rename", "Rename"), () ->
                 Dialogs.input(c, Tr.t("rename", "Rename"), Tr.t("name", "Name"), info.name, Dialogs::checkName, v ->
                         Bridge.query(() -> {

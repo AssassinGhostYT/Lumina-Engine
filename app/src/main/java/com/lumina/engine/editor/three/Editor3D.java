@@ -45,8 +45,8 @@ public class Editor3D {
 	/** Touches go to the 2D layer (HUD / UI elements) instead of the 3D world. */
 	public boolean edit2D = false;
 	public boolean showGrid = true;
-	/** Gray editor floor under the 3D grid; editor-only visual aid. */
-	public boolean showPlatform = false;
+	/** Dark editor floor under the 3D grid; editor-only visual aid. */
+	public boolean showPlatform = loadShowPlatform();
 	/** While editing the 2D layer: draw the 3D picture behind it (off = a normal 2D canvas with grid and frame). */
 	public boolean show3DBehind = false;
 	/** Draw the collider of the selected element (saved for the editor). */
@@ -71,6 +71,23 @@ public class Editor3D {
 		} catch (Throwable ignored) {
 		}
 		updateCamera();
+	}
+
+	private static boolean loadShowPlatform() {
+		try {
+			return Gdx.app.getPreferences("lumina_editor3d").getBoolean("showPlatform", true);
+		} catch (Throwable ignored) {
+			return true;
+		}
+	}
+
+	public static void setShowPlatform(boolean on) {
+		try {
+			com.badlogic.gdx.Preferences p = Gdx.app.getPreferences("lumina_editor3d");
+			p.putBoolean("showPlatform", on);
+			p.flush();
+		} catch (Throwable ignored) {
+		}
 	}
 
 	public static void setShowColliders(boolean on) {
@@ -479,9 +496,10 @@ public class Editor3D {
 		Gdx.gl.glDepthMask(false);
 		if (showPlatform) {
 			shapes.begin(ShapeRenderer.ShapeType.Filled);
-			shapes.setColor(0.28f, 0.31f, 0.36f, 0.92f);
+			shapes.setColor(0.16f, 0.17f, 0.2f, 0.96f);
 			float extent = n * step;
-			shapes.box(cx - extent, -0.08f, cz - extent, extent * 2f, 0.05f, extent * 2f);
+			float depth = Math.min(1.2f, Math.max(0.35f, step * 0.35f));
+			shapes.box(cx - extent, -0.006f - depth, cz - extent, extent * 2f, depth, extent * 2f);
 			shapes.end();
 		}
 		shapes.begin(ShapeRenderer.ShapeType.Line);

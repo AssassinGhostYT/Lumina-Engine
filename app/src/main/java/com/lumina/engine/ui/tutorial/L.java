@@ -23,12 +23,12 @@ final class L {
 
     static boolean panelIs(PanelHost.Panel p) {
         EditorShell s = shell();
-        return s != null && p != null && s.panels.current() == p;
+        return s != null && p != null && s.isPanelShowing(p);
     }
 
     static boolean noPanel() {
         EditorShell s = shell();
-        return s != null && s.panels.current() == null;
+        return s != null && s.currentPanel() == null;
     }
 
     static Bridge.ElemState elem(String name) {
@@ -91,7 +91,7 @@ final class L {
 
     static void addBody(int pos) {
         EditorShell s = shell();
-        if (s != null) s.panels.hide();
+        if (s != null) s.hidePanels();
         Bridge.gl(() -> Bridge.controls().actionAddBody(pos));
     }
 
@@ -142,12 +142,12 @@ final class L {
 
     static void show(PanelHost.Panel p) {
         EditorShell s = shell();
-        if (s != null && p != null) s.panels.show(p);
+        if (s != null && p != null) s.showPanel(p);
     }
 
     static void hidePanel() {
         EditorShell s = shell();
-        if (s != null) s.panels.hide();
+        if (s != null) s.hidePanels();
     }
 
     /** Open an element event in the block editor. */

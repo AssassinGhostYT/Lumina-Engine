@@ -69,7 +69,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public final JointsPanel joints;
     public final VariablesPanel variables;
     public final FilesPanel files;
-    public final FilesPanel filesDock;
     public final AiPanel ai;
     public final com.lumina.engine.ui.panels.GitPanel git;
     public final SettingsPanel settings;
@@ -86,14 +85,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private final ArrayList<ImageView> toolButtons = new ArrayList<>();
     private final ArrayList<ImageView> railButtons = new ArrayList<>();
     private final ArrayList<PanelHost.Panel> railPanels = new ArrayList<>();
-    private LinearLayout tabsRow, axisGroup;
+    private LinearLayout tabsRow, axisGroup, sceneTabsRow;
     private TextView titleView, indexingChip;
     private String tool = "grid", axis = "none";
     private boolean playing = false, projectOpen = false;
-    /** Optional Unity/Godot-style split workspace: canvas + project tree + inspector. */
-    private boolean splitMode = false;
-    private FrameLayout splitHost;
-    private ImageView splitBtn;
+    /** Landscape Godot-style docks (left: scene/files, right: inspector/events/...). */
+    private DockHost leftDock, rightDock;
     /** A full-screen LibGDX tool (the font editor) is open: the whole shell is hidden meanwhile, closer = what the Back key calls. */
     private boolean toolOpen = false;
     private Runnable toolCloser;
@@ -139,7 +136,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         joints = new JointsPanel(this);
         variables = new VariablesPanel(this);
         files = new FilesPanel(this);
-        filesDock = new FilesPanel(this, true);
         ai = new AiPanel(this);
         git = new com.lumina.engine.ui.panels.GitPanel(this);
         settings = new SettingsPanel(this);
@@ -149,7 +145,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         team = new TeamPanel(this);
         com.lumina.engine.team.TeamSceneSync.install();
         panels.setNavigator(java.util.Arrays.asList(elements, properties, events, joints, variables, files, aiHub, git, team, settings),
-                p -> { if (com.lumina.engine.remote.RemoteSession.isLocked() && p != files && p != aiHub) togglePanel(p); else panels.show(p); });
+                p -> { if (com.lumina.engine.remote.RemoteSession.isLocked() && p != files && p != aiHub) togglePanel(p); else showPanel(p); });
         com.lumina.engine.remote.RemoteSession.addListener(sessionListener);
         com.lumina.engine.remote.RemoteClient.get().addListener((st, d) -> applyRemoteLock());
 
@@ -212,6 +208,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     /** Rebuild all bars (rotation, icon-size or language change). */
     public void build() {
         Context c = activity;
+        PanelHost.Panel keepPanel = currentPanel();
         if (console != null) console.rebuild();
         if (logcat != null) logcat.rebuild();
         chrome.removeAllViews();
@@ -219,7 +216,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         toolButtons.clear();
         railButtons.clear();
         railPanels.clear();
+        leftDock = null;
+        rightDock = null;
+        sceneTabsRow = null;
         boolean land = Ui.isLandscape(c);
+        if (land) panels.hide();
+        dockLeftPx = 0;
+        dockRightPx = 0;
 
         LinearLayout root = Ui.column(c);
         chrome.addView(root, Ui.match());
@@ -230,27 +233,19 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             tools.setBackgroundColor(0xEC1C1F24);
             addSceneTools(c, tools);
             root.addView(shield(wrapScroll(c, tools, false), true), Ui.matchWrap());
-        }   // (landscape: the tabs are inside the top bar, buildTopBar made tabsRow; prefab mode: it is null)
+        }
 
-        // middle: canvas is visible through here; rails float on the sides
+        // middle: the LibGDX canvas remains visible through the transparent centre
         FrameLayout middle = new FrameLayout(c);
-        splitHost = middle;
         root.addView(middle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        if (splitMode) buildSplitWorkspace(c, middle, land);
-
-        LinearLayout rail = buildRail(c);
-        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rlp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-        rlp.setMarginEnd(Ui.dp(c, 6));
-        middle.addView(wrapScroll(c, rail, true), rlp);
-
         if (land) {
-            LinearLayout tools = buildTools(c, true);
-            FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tlp.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-            tlp.setMarginStart(Ui.dp(c, 6));
-            middle.addView(shield(wrapScroll(c, tools, true), false), tlp);
+            buildDockedWorkspace(c, middle, keepPanel);
         } else {
+            LinearLayout rail = buildRail(c);
+            FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rlp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+            rlp.setMarginEnd(Ui.dp(c, 6));
+            middle.addView(wrapScroll(c, rail, true), rlp);
             root.addView(shield(wrapScroll(c, buildTools(c, false), false), true), Ui.matchWrap());
         }
 
@@ -264,6 +259,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         middle.addView(indexingChip, ilp);
 
         if (logcat != null) logcat.setBottomInset(Ui.dp(c, land ? 6 : 62));
+        layoutConsoles(land);
         panels.refreshLayout();
         refreshTabs();
         updateToolSelection();
@@ -272,62 +268,122 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         applyRemoteLock();
     }
 
-    /** CodeStudio-style workspace: project explorer docked on the left in landscape, bottom sheet in portrait. */
-    private void buildSplitWorkspace(Context c, FrameLayout middle, boolean land) {
-        LinearLayout dock = Ui.column(c);
-        dock.setBackground(Ui.rounded(0xF0181A1E, Ui.dp(c, 10), Ui.BORDER, 1));
-        dock.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 6));
-        if (land) {
-            FrameLayout body = new FrameLayout(c);
-            dock.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-            body.addView(filesDock.view(c), Ui.match());
-            filesDock.onShown();
-        } else {
-            TextView heading = Ui.text(c, "PROJECT EXPLORER", 11, Ui.ACCENT);
-            heading.setTypeface(Typeface.DEFAULT_BOLD);
-            heading.setLetterSpacing(0.06f);
-            heading.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 6));
-            dock.addView(heading, Ui.matchWrap());
-            LinearLayout tabs = Ui.row(c);
-            TextView treeTab = Ui.text(c, "Archivos", 12, Ui.TEXT);
-            TextView inspectTab = Ui.text(c, "Inspector", 12, Ui.TEXT);
-            for (TextView t : new TextView[]{treeTab, inspectTab}) {
-                t.setGravity(Gravity.CENTER);
-                t.setPadding(Ui.dp(c, 8), Ui.dp(c, 7), Ui.dp(c, 8), Ui.dp(c, 7));
-                t.setBackground(Ui.toggleBg(c));
-                tabs.addView(t, Ui.weight(1));
-            }
-            dock.addView(tabs, Ui.matchWrap());
-            FrameLayout body = new FrameLayout(c);
-            dock.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-            View tree = files.view(c);
-            View inspector = properties.view(c);
-            body.addView(tree, Ui.match());
-            inspector.setVisibility(GONE);
-            body.addView(inspector, Ui.match());
-            treeTab.setSelected(true);
-            treeTab.setOnClickListener(v -> { tree.setVisibility(VISIBLE); inspector.setVisibility(GONE); treeTab.setSelected(true); inspectTab.setSelected(false); });
-            inspectTab.setOnClickListener(v -> { tree.setVisibility(GONE); inspector.setVisibility(VISIBLE); treeTab.setSelected(false); inspectTab.setSelected(true); });
-            files.onShown();
+    private int dockLeftPx, dockRightPx;
+
+    /** Landscape: persistent Godot-style docks around a transparent central viewport. */
+    private void buildDockedWorkspace(Context c, FrameLayout middle, PanelHost.Panel keep) {
+        int screen = getResources().getDisplayMetrics().widthPixels;
+        int density = Math.max(1, (int) getResources().getDisplayMetrics().density);
+        int widthDp = screen / density;
+        boolean twoDocks = widthDp >= 600;
+        int leftWidth = Math.min(Ui.dp(c, 220), Math.max(Ui.dp(c, 168), Math.round(screen * 0.24f)));
+        int rightWidth = Math.min(Ui.dp(c, 300), Math.max(Ui.dp(c, 210), Math.round(screen * 0.30f)));
+        if (!twoDocks) {
+            leftWidth = Math.min(Ui.dp(c, 230), Math.max(Ui.dp(c, 190), Math.round(screen * 0.34f)));
+            rightWidth = 0;
         }
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int)(getResources().getDisplayMetrics().widthPixels * (land ? 0.30f : 0.94f)), ViewGroup.LayoutParams.MATCH_PARENT);
-        lp.gravity = land ? (Ui.isRtl(c) ? Gravity.END : Gravity.START) : Gravity.BOTTOM;
-        lp.setMargins(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
-        if (!land) lp.height = (int)(getResources().getDisplayMetrics().heightPixels * 0.48f);
-        middle.addView(dock, lp);
+        dockLeftPx = leftWidth;
+        dockRightPx = rightWidth;
+
+        LinearLayout row = Ui.row(c);
+        middle.addView(row, Ui.match());
+
+        leftDock = new DockHost(c, false);
+        leftDock.add(elements);
+        leftDock.add(files);
+        if (!twoDocks) {
+            leftDock.add(properties);
+            leftDock.add(events);
+            leftDock.add(variables);
+            leftDock.add(joints);
+        }
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT);
+        row.addView(leftDock, llp);
+
+        View leftLine = new View(c);
+        leftLine.setBackgroundColor(Ui.BORDER);
+        row.addView(leftLine, new LinearLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        FrameLayout viewport = new FrameLayout(c);
+        row.addView(viewport, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        buildViewportOverlay(c, viewport);
+
+        if (twoDocks) {
+            View rightLine = new View(c);
+            rightLine.setBackgroundColor(Ui.BORDER);
+            row.addView(rightLine, new LinearLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), ViewGroup.LayoutParams.MATCH_PARENT));
+
+            rightDock = new DockHost(c, true);
+            rightDock.add(properties);
+            rightDock.add(events);
+            rightDock.add(variables);
+            rightDock.add(joints);
+            row.addView(rightDock, new LinearLayout.LayoutParams(rightWidth, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        boolean restored = keep != null && (leftDock.show(keep) || (rightDock != null && rightDock.show(keep)));
+        if (!restored) {
+            leftDock.show(elements);
+            if (rightDock != null) rightDock.show(properties);
+        }
     }
 
-    private void toggleSplitWorkspace() {
-        splitMode = !splitMode;
-        if (!splitMode) { if (splitHost != null) splitHost.removeAllViews(); }
-        build();
-        Ui.toast(activity, splitMode ? "Vista dividida: árbol e inspector" : "Vista completa");
+    /** Scene tabs + editing toolbar floating over the top of the centre viewport. */
+    private void buildViewportOverlay(Context c, FrameLayout viewport) {
+        LinearLayout top = Ui.column(c);
+        top.setBackgroundColor(0xE624262A);
+        top.addView(buildSceneTabsBar(c), Ui.matchWrap());
+        top.addView(shield(wrapScroll(c, buildViewportToolbar(c), false), false), Ui.matchWrap());
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.TOP;
+        viewport.addView(top, lp);
+    }
+
+    private LinearLayout buildSceneTabsBar(Context c) {
+        LinearLayout bar = Ui.row(c);
+        bar.setBackgroundColor(0xE62A2D32);
+        bar.setPadding(Ui.dp(c, 5), Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3));
+        HorizontalScrollView scroll = new HorizontalScrollView(c);
+        scroll.setHorizontalScrollBarEnabled(false);
+        sceneTabsRow = Ui.row(c);
+        scroll.addView(sceneTabsRow);
+        bar.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView more = Ui.iconButton(c, R.drawable.ic_lumina_arrow_down, Tr.t("scenes", "Scenes"), v -> showScenesMenu(v));
+        LinearLayout.LayoutParams mlp = (LinearLayout.LayoutParams) more.getLayoutParams();
+        mlp.width = Ui.dp(c, 34);
+        mlp.height = Ui.dp(c, 30);
+        more.setPadding(Ui.dp(c, 7), Ui.dp(c, 7), Ui.dp(c, 7), Ui.dp(c, 7));
+        bar.addView(more);
+        return bar;
+    }
+
+    private LinearLayout buildViewportToolbar(Context c) {
+        LinearLayout t = Ui.row(c);
+        t.setBackgroundColor(0xF02A2D32);
+        t.setPadding(Ui.dp(c, 5), Ui.dp(c, 3), Ui.dp(c, 5), Ui.dp(c, 3));
+        t.setClickable(true);
+        if (!inPrefabMode()) addSceneTools(c, t);
+        t.addView(gap(c, false));
+        addEditorTools(c, t, false);
+        return t;
+    }
+
+    private void layoutConsoles(boolean land) {
+        for (View v : new View[]{console, logcat}) {
+            if (v == null) continue;
+            ViewGroup.LayoutParams raw = v.getLayoutParams();
+            if (!(raw instanceof FrameLayout.LayoutParams)) continue;
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
+            lp.leftMargin = land ? dockLeftPx : 0;
+            lp.rightMargin = land ? dockRightPx : 0;
+            v.setLayoutParams(lp);
+        }
     }
 
     /** Opens the AI panel on its "API" tab (used when an error is sent to the in-editor assistant). */
     public void showAiApi() {
         aiHub.select(ai);
-        panels.show(aiHub);
+        showPanel(aiHub);
     }
 
     /** Wraps a bar so it can be dimmed and made untouchable while an AI is working. */
@@ -359,8 +415,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 }
             }
             if (locked) {
-                PanelHost.Panel cur = panels.current();
-                if (cur != null && cur != files && cur != aiHub) panels.hide();
+                PanelHost.Panel cur = currentPanel();
+                if (cur != null && cur != files && cur != aiHub) hidePanels();
             }
             if (remote != null) remote.refresh();
         });
@@ -412,15 +468,10 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             top.addView(titleBox, Ui.weight(1));
             tabsRow = null;
         } else if (land) {
-            // scene tools inline (scrollable); the scene menu is one icon among them
+            // the scene tabs and editing tools live in the centre viewport bar
             tabsRow = null;
             scenesHolder = null;
-            LinearLayout inline = Ui.row(c);
-            addSceneTools(c, inline);
-            HorizontalScrollView hs = new HorizontalScrollView(c);
-            hs.setHorizontalScrollBarEnabled(false);
-            hs.addView(inline);
-            top.addView(hs, Ui.weight(1));
+            top.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
         } else {
             tabsRow = null;
             scenesHolder = null;
@@ -444,6 +495,10 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         Tut.tag(redoBtn, "top:redo");
         top.addView(undoBtn);
         top.addView(redoBtn);
+        if (land && !pm) {
+            ImageView more = Ui.iconButton(c, R.drawable.ic_lumina_more, Tr.t("ui_more", "More"), v -> showMoreMenu(v));
+            top.addView(more);
+        }
         if (pm) {
             top.addView(Ui.button(c, R.drawable.ic_lumina_close, Tr.t("cancel", "Cancel"), false, v -> cancelPrefab()),
                     Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 38)), c, 4, 0, 2, 0));
@@ -463,6 +518,14 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         Tut.tag(play, "top:play");
         top.addView(play);
         return top;
+    }
+
+    private void showMoreMenu(View anchor) {
+        new IconMenu(activity)
+                .add(aiHub.icon(), Ui.ACCENT, aiHub.title(), () -> showPanel(aiHub))
+                .add(git.icon(), Ui.TEXT_2, git.title(), () -> showPanel(git))
+                .add(team.icon(), Ui.TEXT_2, team.title(), () -> showPanel(team))
+                .show(anchor);
     }
 
     /** Scene tools as icon buttons: color, lights, orientation, logs, settings, help. */
@@ -488,17 +551,14 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                         Tr.t("editorRestartNote", "The scenes will be saved and reopened."), null,
                         () -> Bridge.gl(() -> Bridge.controls().actionToggleOrientation())));
         into.addView(rot);
-        ImageView code = Ui.iconButton(c, R.drawable.ic_lumina_code, Tr.t("ui_code", "Código y archivos"), v -> panels.show(files));
+        ImageView code = Ui.iconButton(c, R.drawable.ic_lumina_code, Tr.t("ui_code", "Código y archivos"), v -> showPanel(files));
         code.setImageTintList(ColorStateList.valueOf(0xFF64B5F6));
         into.addView(code);
-        splitBtn = Ui.iconButton(c, R.drawable.ic_lumina_fit, "Vista dividida: escena + árbol + inspector", v -> toggleSplitWorkspace());
-        splitBtn.setImageTintList(ColorStateList.valueOf(splitMode ? Ui.ACCENT : Ui.TEXT));
-        into.addView(splitBtn);
-        into.addView(Ui.iconButton(c, R.drawable.ic_lumina_logs, Tr.t("ui_logs", "Logs"), v -> { files.openLogs(); panels.show(files); }));
+        into.addView(Ui.iconButton(c, R.drawable.ic_lumina_logs, Tr.t("ui_logs", "Logs"), v -> { files.openLogs(); showPanel(files); }));
         ImageView profiler = Ui.iconButton(c, R.drawable.ic_lumina_bug, "Profiler", v -> Bridge.query(() -> EditorProfiler.snapshot(Bridge.editor()), text -> Dialogs.longText(activity, "Profiler Nebulon", text)));
         profiler.setImageTintList(ColorStateList.valueOf(0xFFFFB74D));
         into.addView(profiler);
-        ImageView set = Ui.iconButton(c, R.drawable.ic_lumina_settings, Tr.t("settings", "Settings"), v -> panels.show(settings));
+        ImageView set = Ui.iconButton(c, R.drawable.ic_lumina_settings, Tr.t("settings", "Settings"), v -> showPanel(settings));
         Tut.tag(set, "tool:settings");
         into.addView(set);
         ImageView coll = Ui.iconButton(c, R.drawable.ic_lumina_collections, Tr.t("ui_collections", "Collections (free assets)"), v ->
@@ -561,24 +621,28 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LinearLayout buildTools(Context c, boolean vertical) {
         LinearLayout t = vertical ? Ui.column(c) : Ui.row(c);
         if (vertical) {
-            t.setBackground(Ui.rounded(0xE6181A1E, Ui.dp(c, 12), Ui.BORDER, 1));
+            t.setBackground(Ui.rounded(0xE624262A, Ui.dp(c, 10), Ui.BORDER, 1));
             t.setPadding(Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4));
         } else {
-            t.setBackgroundColor(0xF0181A1E);
+            t.setBackgroundColor(0xF024262A);
             t.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 6));
             t.setGravity(Gravity.CENTER_VERTICAL);
         }
         t.setClickable(true);
+        addEditorTools(c, t, vertical);
+        return t;
+    }
 
+    private void addEditorTools(Context c, LinearLayout t, boolean vertical) {
         // logcat (opens the live console of this app, before Add as the first tool)
         logcatBtn = Ui.iconButton(c, R.drawable.ic_lumina_terminal, Tr.t("logcat_title", "Logcat"), v -> toggleLogcat());
-        logcatBtn.setImageTintList(ColorStateList.valueOf(0xFF42E6A0));
+        logcatBtn.setImageTintList(ColorStateList.valueOf(Ui.SUCCESS));
         Tut.tag(logcatBtn, "tool:logcat");
         t.addView(logcatBtn);
         t.addView(gap(c, vertical));
 
         // add (accent)
-        ImageView add = Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("ui_add_element", "Add element"), v -> panels.toggle(addItem));
+        ImageView add = Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("ui_add_element", "Add element"), v -> togglePanel(addItem));
         add.setBackground(Ui.ripple(Ui.ACCENT, Ui.dp(c, 10)));
         Tut.tag(add, "tool:add");
         t.addView(add);
@@ -643,7 +707,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         consoleBtn.setImageTintList(ColorStateList.valueOf(0xFFFF8A80));
         t.addView(consoleBtn);
         updateConsoleChip();
-        return t;
     }
 
     private ImageView layerBtn, view3dBtn;
@@ -715,13 +778,48 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     }
 
     private void updateRailSelection() {
-        PanelHost.Panel cur = panels.current();
+        PanelHost.Panel cur = currentPanel();
         for (int i = 0; i < railButtons.size(); i++) railButtons.get(i).setSelected(railPanels.get(i) == cur);
+    }
+
+    /** Panel visible in a dock, a sheet, or null. */
+    public PanelHost.Panel currentPanel() {
+        PanelHost.Panel sheet = panels.current();
+        if (sheet != null) return sheet;
+        if (leftDock != null && leftDock.current() != null) return leftDock.current();
+        if (rightDock != null && rightDock.current() != null) return rightDock.current();
+        return null;
+    }
+
+    /** True when the panel is visible in a landscape dock or in the portrait sheet. */
+    public boolean isPanelShowing(PanelHost.Panel p) {
+        return p != null && ((leftDock != null && leftDock.isShowing(p))
+                || (rightDock != null && rightDock.isShowing(p))
+                || panels.isShowing(p));
+    }
+
+    /** Shows a panel in its dock when it belongs to one; otherwise opens the adaptive sheet. */
+    public void showPanel(PanelHost.Panel p) {
+        if (p == null) return;
+        if (leftDock != null && leftDock.show(p)) { panels.hide(); return; }
+        if (rightDock != null && rightDock.show(p)) { panels.hide(); return; }
+        panels.show(p);
+    }
+
+    /** Closes the visible dock panel and any open sheet. */
+    public void hidePanels() {
+        if (leftDock != null) leftDock.hide();
+        if (rightDock != null) rightDock.hide();
+        panels.hide();
     }
 
     public void togglePanel(PanelHost.Panel p) {
         if (com.lumina.engine.remote.RemoteSession.isLocked() && p != files && p != aiHub) {
             Ui.toast(activity, Tr.t("rc_locked_toast", "The AI is working. Press “Take control” to edit."));
+            return;
+        }
+        if ((leftDock != null && leftDock.has(p)) || (rightDock != null && rightDock.has(p))) {
+            showPanel(p);
             return;
         }
         panels.toggle(p);
@@ -734,6 +832,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public void refreshTabs() {
         if (inPrefabMode()) {
             if (titleView != null) titleView.setText(Tr.t("prefab_editing", "Editing prefab") + ": " + PrefabUi.shortName(prefabPath));
+            if (sceneTabsRow != null) sceneTabsRow.removeAllViews();
             return;
         }
         if (!Bridge.ready()) return;
@@ -743,10 +842,41 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 for (LibgdxEditor e : Bridge.app().editors)
                     if (!com.lumina.engine.prefab.PrefabStore.isTempScene(e.getScene())) { cur = e.getScene(); break; }
             }
-            return cur;
-        }, current -> {
+            return new Object[]{cur, Bridge.controls().listScenes()};
+        }, result -> {
+            String current = (String) result[0];
+            @SuppressWarnings("unchecked")
+            java.util.ArrayList<String> scenes = (java.util.ArrayList<String>) result[1];
             if (titleView != null) titleView.setText(current);
+            paintSceneTabs(current, scenes);
         });
+    }
+
+    private void paintSceneTabs(String current, java.util.ArrayList<String> scenes) {
+        if (sceneTabsRow == null) return;
+        Context c = activity;
+        sceneTabsRow.removeAllViews();
+        java.util.ArrayList<String> names = scenes == null ? new java.util.ArrayList<>() : new java.util.ArrayList<>(scenes);
+        if (current != null && !names.contains(current)) names.add(0, current);
+        for (String name : names) {
+            boolean on = name.equals(current);
+            LinearLayout tab = Ui.row(c);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(Ui.dp(c, 10), Ui.dp(c, 5), Ui.dp(c, 10), Ui.dp(c, 5));
+            tab.setBackground(on ? Ui.rounded(Ui.ACCENT_SOFT, Ui.dp(c, 5), Ui.ACCENT, Ui.dp(c, 1)) : Ui.ripple(0, Ui.dp(c, 5)));
+            TextView label = Ui.text(c, name, 12, on ? Ui.ACCENT : Ui.TEXT_2);
+            label.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            label.setMaxLines(1);
+            tab.addView(label);
+            tab.setOnClickListener(v -> { if (!on) Bridge.gl(() -> Bridge.controls().actionOpenScene(name)); });
+            sceneTabsRow.addView(tab, Ui.margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), c, 0, 0, 3, 0));
+        }
+        ImageView add = Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("newScene", "New scene"), v -> sceneDialog(ControlLayer.SceneAction.CREATE, "Scene"));
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) add.getLayoutParams();
+        lp.width = Ui.dp(c, 30);
+        lp.height = Ui.dp(c, 28);
+        add.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
+        sceneTabsRow.addView(add);
     }
 
     private void showScenesMenu(View anchor) {
@@ -860,7 +990,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             return;
         }
         Dialogs.confirm(activity, Tr.t("exit", "Exit"), Tr.t("exitConfirm", "Close this project and go back?"), Tr.t("exit", "Exit"), () -> {
-            panels.hide();
+            hidePanels();
             Bridge.gl(() -> Bridge.app().closeProject());
         });
     }
@@ -899,7 +1029,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             return;
         }
         prefabBusy = true;
-        panels.hide();
+        hidePanels();
         Ui.toast(activity, Tr.t("prefab_opening", "Opening prefab…"));
         Bridge.gl(() -> {
             try {
@@ -913,7 +1043,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 Bridge.app().openSceneInNewEditor(temp);
                 Ui.ui(() -> {
                     prefabBusy = false;
-                    panels.hide();
+                    hidePanels();
                     build();
                     refreshAll();
                     focusPrefabRoot(80);
@@ -1107,7 +1237,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             Ui.toast(activity, Tr.t("prefab_finish_first", "Finish editing the open prefab first"));
             return;
         }
-        panels.hide();
+        hidePanels();
         Bridge.query(() -> RunValidator.validate(Bridge.editor()), findings -> {
             if (findings == null || findings.isEmpty()) { startPlayDialog(); return; }
             StringBuilder report = new StringBuilder();
@@ -1391,7 +1521,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         toolOpen = false;
         toolCloser = null;
         com.lumina.engine.team.TeamSession.get().here("", "", "");
-        panels.hide();
+        hidePanels();
         updateVisibility();
     }
 
@@ -1404,7 +1534,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         joints.refresh();
         variables.refresh();
         files.onEditorChanged();
-        filesDock.onEditorChanged();
     }
 
     private void updateVisibility() {
@@ -1449,6 +1578,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         if (panels.current() != null) {
             if (panels.current() instanceof FilesPanel && files.goUp()) return true;
             panels.hide();
+            return true;
+        }
+        if (currentPanel() != null) {
+            if (currentPanel() instanceof FilesPanel && files.goUp()) return true;
+            hidePanels();
             return true;
         }
         if (inPrefabMode()) {

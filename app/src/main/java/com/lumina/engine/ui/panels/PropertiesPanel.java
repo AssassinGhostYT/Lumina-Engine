@@ -224,13 +224,13 @@ public class PropertiesPanel implements PanelHost.Panel {
     }
 
     public void onSelectionChanged() {
-        if (!shell.panels.isShowing(this) || !Bridge.ready()) return;
+        if (!shell.isPanelShowing(this) || !Bridge.ready()) return;
         Bridge.query(this::snapshot, this::render);
     }
 
     /** While visible, refresh values (e.g. after dragging on the canvas). */
     private void pollValues() {
-        if (root == null || !shell.panels.isShowing(this)) return;
+        if (root == null || !shell.isPanelShowing(this)) return;
         if (Bridge.ready()) Bridge.query(this::snapshot, snap -> {
             if (snap == null || selectedName == null || fieldsSignature.isEmpty() || !selectedName.equals(snap[0])
                     || !fieldsSignature.endsWith("|" + shapeSignature((LinkedHashMap<String, String>) snap[1]))) render(snap);

@@ -81,7 +81,7 @@ public class EventsPanel implements PanelHost.Panel {
     @Override public void onShown() { refresh(); }
 
     public void onSelectionChanged() {
-        if (shell.panels.isShowing(this)) refresh();
+        if (shell.isPanelShowing(this)) refresh();
     }
 
     /** [scene, selectedName or null, bodyKey, scripts, eventsWithCode] (GL thread). */

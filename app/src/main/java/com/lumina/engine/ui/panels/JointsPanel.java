@@ -495,7 +495,7 @@ public class JointsPanel implements PanelHost.Panel {
             fr.a.setText(String.valueOf(x));
             fr.b.setText(String.valueOf(y));
             if (form != null) form.show();
-            shell.panels.show(this);
+            shell.showPanel(this);
         })));
     }
 }
