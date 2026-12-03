@@ -23,9 +23,11 @@ import java.util.ArrayList;
 public class DockHost extends LinearLayout {
 
     private final LinearLayout tabRow;
+    private final LinearLayout collapsedRail;
     private final FrameLayout body;
     private final ArrayList<PanelHost.Panel> panels = new ArrayList<>();
     private final ArrayList<LinearLayout> tabs = new ArrayList<>();
+    private final ArrayList<ImageView> railIcons = new ArrayList<>();
     private final boolean right;
     private final ImageView collapseBtn;
     private final HorizontalScrollView scroll;
@@ -65,6 +67,12 @@ public class DockHost extends LinearLayout {
         body.setClickable(true);
         addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        collapsedRail = Ui.column(c);
+        collapsedRail.setGravity(Gravity.CENTER_HORIZONTAL);
+        collapsedRail.setPadding(0, Ui.dp(c, 2), 0, Ui.dp(c, 2));
+        collapsedRail.setVisibility(GONE);
+        addView(collapsedRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
         View edge = new View(c);
         edge.setBackgroundColor(Ui.BORDER);
         addView(edge, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 0.7f))));
@@ -93,6 +101,16 @@ public class DockHost extends LinearLayout {
         lp.setMargins(Ui.dp(c, 1), 0, Ui.dp(c, 1), 0);
         tabRow.addView(tab, lp);
         tabs.add(tab);
+
+        ImageView rail = Ui.iconButton(c, p.icon() == 0 ? com.lumina.engine.R.drawable.ic_lumina_info : p.icon(), p.title(), v -> {
+            setCollapsed(false);
+            show(p);
+        });
+        rail.setPadding(Ui.dp(c, 6), Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8));
+        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 40));
+        railLp.setMargins(Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1));
+        collapsedRail.addView(rail, railLp);
+        railIcons.add(rail);
     }
 
     public boolean has(PanelHost.Panel p) {
@@ -128,6 +146,7 @@ public class DockHost extends LinearLayout {
         collapsed = on;
         scroll.setVisibility(on ? GONE : VISIBLE);
         body.setVisibility(on ? GONE : VISIBLE);
+        collapsedRail.setVisibility(on ? VISIBLE : GONE);
         Context c = getContext();
         int width = on ? Ui.dp(c, 40) : expandedWidth;
         ViewGroup.LayoutParams raw = getLayoutParams();
@@ -138,6 +157,7 @@ public class DockHost extends LinearLayout {
         }
         collapseBtn.setScaleX((right ? 1f : -1f) * (on ? -1f : 1f));
         collapseBtn.setContentDescription(Tr.t(on ? "ui_expand" : "ui_collapse", on ? "Expand panel" : "Collapse panel"));
+        Ui.prefs(c).edit().putBoolean(right ? "editor_dock_right_open" : "editor_dock_left_open", !on).apply();
         if (onSizeChanged != null) onSizeChanged.run();
     }
 
@@ -177,6 +197,9 @@ public class DockHost extends LinearLayout {
                     ((TextView) child).setTextColor(on ? Ui.ACCENT : Ui.TEXT_2);
                 }
             }
+        }
+        for (int i = 0; i < railIcons.size(); i++) {
+            railIcons.get(i).setImageTintList(android.content.res.ColorStateList.valueOf(panels.get(i) == p ? Ui.ACCENT : Ui.TEXT_2));
         }
     }
 }

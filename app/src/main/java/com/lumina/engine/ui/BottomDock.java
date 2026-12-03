@@ -25,8 +25,12 @@ public class BottomDock extends LinearLayout {
     private final FrameLayout body;
     private final TextView errorsTab, logcatTab;
     private final ImageView errorsIcon, logcatIcon;
+    private final View grip;
+    private final ImageView expandBtn;
     private Runnable onVisibilityChanged;
     private int panelHeight;
+    private boolean expanded;
+    private boolean lastWasLogcat;
     private float dragStartY;
     private int dragStartHeight;
 
@@ -37,9 +41,10 @@ public class BottomDock extends LinearLayout {
         setOrientation(VERTICAL);
         setBackgroundColor(Ui.SURFACE);
         setClickable(true);
-        setVisibility(GONE);
+        setVisibility(VISIBLE);
 
         LinearLayout gripRow = Ui.row(c);
+        grip = gripRow;
         gripRow.setGravity(Gravity.CENTER);
         gripRow.setMinimumHeight(Ui.dp(c, 10));
         View bar = new View(c);
@@ -95,7 +100,8 @@ public class BottomDock extends LinearLayout {
         head.addView(log, new LinearLayout.LayoutParams(-2, -2));
 
         head.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
-        head.addView(Ui.iconButton(c, R.drawable.ic_lumina_close, Tr.t("close", "Close"), v -> hide()));
+        expandBtn = Ui.iconButton(c, R.drawable.ic_lumina_expand_less, Tr.t("ui_collapse", "Collapse panel"), v -> toggleExpanded());
+        head.addView(expandBtn, new LinearLayout.LayoutParams(Ui.dp(c, 32), Ui.dp(c, 28)));
         addView(head, Ui.matchWrap());
 
         View line = new View(c);
@@ -114,7 +120,7 @@ public class BottomDock extends LinearLayout {
         logcat.setVisibility(GONE);
         body.addView(errors, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         body.addView(logcat, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        paintTabs();
+        collapse();
     }
 
     private LinearLayout tab(Context c, ImageView icon, TextView label) {
@@ -143,7 +149,7 @@ public class BottomDock extends LinearLayout {
         int height = saved > 0 ? Ui.dp(getContext(), saved) : fallback;
         int max = getResources().getDisplayMetrics().heightPixels - Ui.dp(getContext(), 90);
         panelHeight = Math.max(Ui.dp(getContext(), 140), Math.min(height, max));
-        applyHeight(panelHeight);
+        if (expanded) applyHeight(panelHeight);
     }
 
     private void applyHeight(int height) {
@@ -166,25 +172,27 @@ public class BottomDock extends LinearLayout {
     }
 
     public boolean isShowingErrors() {
-        return getVisibility() == VISIBLE && errors.getVisibility() == VISIBLE;
+        return expanded && errors.getVisibility() == VISIBLE;
     }
 
     public boolean isShowingLogcat() {
-        return getVisibility() == VISIBLE && logcat.getVisibility() == VISIBLE;
+        return expanded && logcat.getVisibility() == VISIBLE;
     }
 
     public void toggleErrors() {
-        if (isShowingErrors()) hide();
+        if (isShowingErrors()) collapse();
         else showErrors();
     }
 
     public void toggleLogcat() {
-        if (isShowingLogcat()) hide();
+        if (isShowingLogcat()) collapse();
         else showLogcat();
     }
 
     public void showErrors() {
         setVisibility(VISIBLE);
+        lastWasLogcat = false;
+        open();
         logcat.hide();
         errors.reveal();
         paintTabs();
@@ -194,6 +202,8 @@ public class BottomDock extends LinearLayout {
     public void showErrors(List<BuildError> es, String plainText) {
         errors.show(es, plainText);
         setVisibility(VISIBLE);
+        lastWasLogcat = false;
+        open();
         logcat.hide();
         errors.setVisibility(VISIBLE);
         paintTabs();
@@ -202,6 +212,8 @@ public class BottomDock extends LinearLayout {
 
     public void showLogcat() {
         setVisibility(VISIBLE);
+        lastWasLogcat = true;
+        open();
         errors.hide();
         logcat.show();
         paintTabs();
@@ -209,11 +221,43 @@ public class BottomDock extends LinearLayout {
     }
 
     public void hide() {
-        errors.hide();
-        logcat.hide();
-        setVisibility(GONE);
+        collapse();
+    }
+
+    public void collapse() {
+        expanded = false;
+        grip.setVisibility(GONE);
+        body.setVisibility(GONE);
+        ViewGroup.LayoutParams raw = getLayoutParams();
+        if (raw instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            setLayoutParams(lp);
+        }
+        if (expandBtn != null) {
+            expandBtn.setImageResource(R.drawable.ic_lumina_expand_less);
+            expandBtn.setContentDescription(Tr.t("ui_expand", "Expand panel"));
+        }
         paintTabs();
         notifyVisibility();
+    }
+
+    private void open() {
+        expanded = true;
+        grip.setVisibility(VISIBLE);
+        body.setVisibility(VISIBLE);
+        applyHeight(panelHeight > 0 ? panelHeight : Ui.dp(getContext(), 240));
+        if (expandBtn != null) {
+            expandBtn.setImageResource(R.drawable.ic_lumina_expand_more);
+            expandBtn.setContentDescription(Tr.t("ui_collapse", "Collapse panel"));
+        }
+        paintTabs();
+    }
+
+    private void toggleExpanded() {
+        if (expanded) collapse();
+        else if (lastWasLogcat) showLogcat();
+        else showErrors();
     }
 
     public void refreshTabs() {
