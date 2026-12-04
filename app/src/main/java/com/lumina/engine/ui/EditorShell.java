@@ -102,6 +102,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private ProgressBar playProgress;
     private BuildConsole console;
     private LogcatConsole logcat;
+    private ProfilerConsole profiler;
     private BottomDock bottomDock;
     private ImageView logcatBtn;
     private ImageView leftDockBtn, rightDockBtn;
@@ -157,7 +158,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         console.setOnVisibilityChange(this::updateConsoleChip);
 
         logcat = new LogcatConsole(activity);
-        bottomDock = new BottomDock(activity, console, logcat);
+        profiler = new ProfilerConsole(activity);
+        bottomDock = new BottomDock(activity, console, logcat, profiler);
         bottomDock.setOnVisibilityChanged(this::updateConsoleChip);
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         addView(bottomDock, bl);
@@ -214,6 +216,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         PanelHost.Panel keepPanel = currentPanel();
         if (console != null) console.rebuild();
         if (logcat != null) logcat.rebuild();
+        if (profiler != null) profiler.rebuild();
         if (bottomDock != null) {
             bottomDock.setDefaultHeight(Ui.dp(c, Ui.isLandscape(c) ? 240 : 260));
             bottomDock.refreshTabs();
@@ -247,6 +250,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         // middle: the LibGDX canvas remains visible through the transparent centre
         FrameLayout middle = new FrameLayout(c);
         root.addView(middle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        if (!land) attachAssetDrop(middle);
         if (land) {
             buildDockedWorkspace(c, middle, keepPanel);
         } else {
@@ -325,6 +329,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         FrameLayout viewport = new FrameLayout(c);
         row.addView(viewport, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         buildViewportOverlay(c, viewport);
+        attachAssetDrop(viewport);
 
         if (twoDocks) {
             rightDock = new DockHost(c, true);
@@ -340,6 +345,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             row.addView(rightDock, new LinearLayout.LayoutParams(rightWidth, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
+        leftDock.restoreOrder();
+        if (rightDock != null) rightDock.restoreOrder();
         boolean restored = keep != null && (leftDock.show(keep) || (rightDock != null && rightDock.show(keep)));
         if (!restored) {
             leftDock.show(elements);
@@ -348,6 +355,62 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         leftDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_left_open", false));
         if (rightDock != null) rightDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_right_open", false));
         updateWorkspaceButtons();
+    }
+
+    /** Assets dragged from the Files panel can be dropped on the viewport. */
+    private void attachAssetDrop(View target) {
+        target.setOnDragListener((v, e) -> {
+            int action = e.getAction();
+            if (action == android.view.DragEvent.ACTION_DRAG_STARTED)
+                return e.getClipDescription() != null && "lumina-asset".contentEquals(e.getClipDescription().getLabel());
+            if (action == android.view.DragEvent.ACTION_DRAG_ENTERED) { v.setAlpha(0.94f); return true; }
+            if (action == android.view.DragEvent.ACTION_DRAG_EXITED) { v.setAlpha(1f); return true; }
+            if (action == android.view.DragEvent.ACTION_DRAG_ENDED) { v.setAlpha(1f); return true; }
+            if (action == android.view.DragEvent.ACTION_DROP) {
+                v.setAlpha(1f);
+                Object local = e.getLocalState();
+                java.io.File f = local instanceof java.io.File ? (java.io.File) local : null;
+                if (f == null && e.getClipData() != null && e.getClipData().getItemCount() > 0)
+                    f = new java.io.File(e.getClipData().getItemAt(0).getText().toString());
+                if (f != null) dropAsset(f);
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private void dropAsset(java.io.File f) {
+        final java.io.File file = f;
+        final String name = f.getName().toLowerCase(java.util.Locale.ROOT);
+        Bridge.query(() -> Bridge.editor() == null ? null : Bridge.editor().getProject().getPath(), project -> {
+            if (project == null) return;
+            java.io.File prefabs = new java.io.File(project, "prefabs");
+            String pp = prefabs.getAbsolutePath();
+            String fp = file.getAbsolutePath();
+            if (fp.startsWith(pp + java.io.File.separator) && name.endsWith(".prefab")) {
+                String rel = fp.substring(pp.length() + 1);
+                rel = rel.substring(0, rel.length() - ".prefab".length()).replace(java.io.File.separatorChar, '/');
+                com.lumina.engine.ui.PrefabUi.addToScene(this, rel);
+                return;
+            }
+            if (com.lumina.engine.ui.FilePickerDialog.isModel(name)) {
+                files.addModelToScene(activity, file);
+                return;
+            }
+            if (com.lumina.engine.ui.FilePickerDialog.isImage(name)) {
+                java.io.File images = new java.io.File(project, "images");
+                String base = images.getAbsolutePath();
+                final String rel = fp.startsWith(base) ? fp.substring(base.length()).replace(java.io.File.separatorChar, '/') : "/" + file.getName();
+                Bridge.gl(() -> {
+                    if (Bridge.editor() != null && Bridge.editor().getSelectedActor() instanceof com.lumina.engine.editor.items.Editor3DItem) {
+                        com.lumina.engine.editor.ui.sub.PropertyEditing.applyImage(Bridge.app(), "Texture", rel);
+                        Ui.ui(() -> Ui.toast(activity, Tr.t("ui_texture_applied", "Texture applied")));
+                    } else {
+                        Ui.ui(() -> Ui.toast(activity, Tr.t("ui_drop_select_3d", "Select a 3D element first")));
+                    }
+                });
+            }
+        });
     }
 
     /** Scene tabs + editing toolbar floating over the top of the centre viewport. */
@@ -649,9 +712,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         code.setImageTintList(ColorStateList.valueOf(0xFF64B5F6));
         into.addView(code);
         into.addView(Ui.iconButton(c, R.drawable.ic_lumina_logs, Tr.t("ui_logs", "Logs"), v -> { files.openLogs(); showPanel(files); }));
-        ImageView profiler = Ui.iconButton(c, R.drawable.ic_lumina_bug, "Profiler", v -> Bridge.query(() -> EditorProfiler.snapshot(Bridge.editor()), text -> Dialogs.longText(activity, "Profiler Nebulon", text)));
-        profiler.setImageTintList(ColorStateList.valueOf(0xFFFFB74D));
-        into.addView(profiler);
+        ImageView profilerBtn = Ui.iconButton(c, R.drawable.ic_lumina_bug, Tr.t("profiler_title", "Profiler"), v -> toggleProfiler());
+        profilerBtn.setImageTintList(ColorStateList.valueOf(0xFFFFB74D));
+        into.addView(profilerBtn);
         ImageView set = Ui.iconButton(c, R.drawable.ic_lumina_settings, Tr.t("settings", "Settings"), v -> showPanel(settings));
         Tut.tag(set, "tool:settings");
         into.addView(set);
@@ -834,25 +897,68 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         view3dBtn = Ui.iconButton(c, R.drawable.ic_lumina_view3d, Tr.t("s3v_title", "3D view"), v -> Scene3DSettings.viewMenu(activity, v));
         view3dBtn.setImageTintList(ColorStateList.valueOf(0xFF42A5F5));
         t.addView(view3dBtn);
+        snapBtn = Ui.iconButton(c, R.drawable.ic_lumina_grid, Tr.t("s3v_snap_short", "Snap"), v -> Bridge.query(() -> {
+            com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
+            if (e == null) return null;
+            e.snap = !e.snap;
+            return e.snap;
+        }, on -> {
+            if (on == null) return;
+            Ui.toast(activity, Tr.t(on ? "s3v_snap_on" : "s3v_snap_off", on ? "Snap on" : "Snap off"));
+            refresh3DButtons();
+        }));
+        snapBtn.setImageTintList(ColorStateList.valueOf(0xFFFFB74D));
+        t.addView(snapBtn);
+        localBtn = Ui.iconButton(c, R.drawable.ic_lumina_rotate, Tr.t("s3v_local", "Local axes"), v -> Bridge.query(() -> {
+            com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
+            if (e == null) return null;
+            e.localAxes = !e.localAxes;
+            return e.localAxes;
+        }, on -> { if (on != null) refresh3DButtons(); }));
+        localBtn.setImageTintList(ColorStateList.valueOf(0xFF81C784));
+        t.addView(localBtn);
+        boxBtn = Ui.iconButton(c, R.drawable.ic_lumina_select_all, Tr.t("s3v_box_select", "Box select"), v -> Bridge.query(() -> {
+            com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
+            if (e == null) return null;
+            e.boxSelect = !e.boxSelect;
+            return e.boxSelect;
+        }, on -> {
+            if (on == null) return;
+            Ui.toast(activity, Tr.t(on ? "s3v_box_on" : "s3v_box_off", on ? "Box select on" : "Box select off"));
+            refresh3DButtons();
+        }));
+        boxBtn.setImageTintList(ColorStateList.valueOf(0xFF64B5F6));
+        t.addView(boxBtn);
+        focusBtn = Ui.iconButton(c, R.drawable.ic_lumina_fit, Tr.t("s3v_focus", "Focus the selected element"), v -> Bridge.gl(() -> {
+            if (Bridge.editor() != null && Bridge.editor().get3D() != null) Bridge.editor().get3D().focusSelected();
+        }));
+        t.addView(focusBtn);
         Scene3DSettings.onLayerChanged = this::refresh3DButtons;
         refresh3DButtons();
         // build errors: only there when the last build failed; opens / closes the console
     }
 
-    private ImageView layerBtn, view3dBtn;
+    private ImageView layerBtn, view3dBtn, snapBtn, localBtn, boxBtn, focusBtn;
 
     /** Shows the 3D buttons only in 3D scenes; the layer button's icon says what is being edited. */
     public void refresh3DButtons() {
         if (!Bridge.ready()) return;
         Bridge.query(() -> {
             com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
-            return e == null ? null : new int[]{e.edit2D ? 2 : 1, e.editor.is25DScene() ? 1 : 0};
+            return e == null ? null : new int[]{e.edit2D ? 2 : 1, e.editor.is25DScene() ? 1 : 0, e.snap ? 1 : 0, e.localAxes ? 1 : 0, e.boxSelect ? 1 : 0};
         }, st -> {
             if (layerBtn == null || view3dBtn == null) return;
             int vis = st == null ? GONE : VISIBLE;
             layerBtn.setVisibility(vis);
             view3dBtn.setVisibility(vis);
+            if (snapBtn != null) snapBtn.setVisibility(vis);
+            if (localBtn != null) localBtn.setVisibility(vis);
+            if (boxBtn != null) boxBtn.setVisibility(vis);
+            if (focusBtn != null) focusBtn.setVisibility(vis);
             if (st == null) return;
+            if (snapBtn != null) snapBtn.setSelected(st[2] == 1);
+            if (localBtn != null) localBtn.setSelected(st[3] == 1);
+            if (boxBtn != null) boxBtn.setSelected(st[4] == 1);
             boolean two = st[0] == 2;
             boolean is25 = st[1] == 1;
             if (two) {
@@ -1404,6 +1510,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         updateConsoleChip();
     }
 
+    public void toggleProfiler() {
+        if (bottomDock == null) return;
+        bottomDock.toggleProfiler();
+        updateConsoleChip();
+    }
+
     /** Opens the bottom console focused on the running project (Run/Compile and exported-app installs). */
     public void openProjectLogcat() {
         if (logcat == null) return;
@@ -1413,7 +1525,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     }
 
     private void updateConsoleChip() {
-        if (logcatBtn != null) logcatBtn.setSelected(bottomDock != null && bottomDock.isShowingLogcat());
+        if (logcatBtn != null) logcatBtn.setSelected(bottomDock != null && (bottomDock.isShowingLogcat() || bottomDock.isShowingProfiler()));
     }
 
     private void openError(com.lumina.engine.CodeEditor.smart.BuildError e) {

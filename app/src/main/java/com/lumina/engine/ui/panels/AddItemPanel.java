@@ -26,6 +26,21 @@ public class AddItemPanel implements PanelHost.Panel {
         this.shell = shell;
     }
 
+    /** When set by the hierarchy’s “Add child” action, the new element is moved inside it. */
+    public String pendingParent;
+
+    private void addNew(Context c, Runnable add) {
+        final String parent = pendingParent;
+        pendingParent = null;
+        Bridge.gl(() -> {
+            add.run();
+            if (parent != null && !parent.isEmpty() && Bridge.app() != null && Bridge.app().getEditor() != null) {
+                com.badlogic.gdx.scenes.scene2d.Actor selected = Bridge.app().getEditor().getSelectedActor();
+                if (selected != null) com.lumina.engine.editor.ui.ItemActions.moveInto(Bridge.app(), selected.getName(), parent);
+            }
+        });
+    }
+
     @Override public String title() { return Tr.t("ui_add_element", "Add element"); }
     @Override public int icon() { return R.drawable.ic_lumina_add; }
 
@@ -310,7 +325,7 @@ public class AddItemPanel implements PanelHost.Panel {
             LinearLayout card = card(c, it, ar);
             card.setOnClickListener(v -> {
                 shell.panels.hide();
-                Bridge.gl(() -> {
+                addNew(c, () -> {
                     if ("CAMERAVIEW".equals(it[5])) Bridge.controls().actionAddCameraView();
                     else Bridge.controls().actionAdd3D(it[5], it[6].isEmpty() ? null : it[6]);
                 });
@@ -370,7 +385,7 @@ public class AddItemPanel implements PanelHost.Panel {
             com.lumina.engine.ui.tutorial.Tut.tag(card, lights ? "add:light" + pos : "add:" + it[2].toLowerCase());
             card.setOnClickListener(v -> {
                 shell.panels.hide();
-                Bridge.gl(() -> {
+                addNew(c, () -> {
                     if (lights) Bridge.controls().actionAddLight(pos);
                     else Bridge.controls().actionAddBody(pos);
                 });

@@ -771,7 +771,13 @@ public class FilesPanel implements PanelHost.Panel {
         return relative(f);
     }
 
-    private void addModelToScene(Context c, File f) {
+    /** Drag a model / prefab / image out of the browser (used by the viewport drop target). */
+    private void startAssetDrag(View v, File f) {
+        android.content.ClipData data = android.content.ClipData.newPlainText("lumina-asset", f.getAbsolutePath());
+        v.startDragAndDrop(data, new View.DragShadowBuilder(v), f, 0);
+    }
+
+    public void addModelToScene(Context c, File f) {
         if (!Bridge.ready()) {
             Ui.toast(c, Tr.t("ui_editor_not_ready", "The editor is not ready yet"));
             return;
@@ -1128,6 +1134,10 @@ public class FilesPanel implements PanelHost.Panel {
             if (type == 0) texts.addView(sub);
             texts.setPadding(type == 1 ? 0 : Ui.dp(c, 10), type == 1 ? Ui.dp(c, 4) : 0, 0, 0);
             cell.addView(texts, type == 1 ? new LinearLayout.LayoutParams(-1, -2) : Ui.weight(1));
+            ImageView grip = Ui.smallIcon(c, R.drawable.ic_lumina_drag, Ui.TEXT_3, 16);
+            grip.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 2));
+            grip.setContentDescription(Tr.t("ui_drag_asset", "Drag to the viewport"));
+            cell.addView(grip, new LinearLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 22)));
             cell.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
             return new RecyclerView.ViewHolder(cell) {};
         }
@@ -1151,6 +1161,11 @@ public class FilesPanel implements PanelHost.Panel {
             iv.setImageTintList(ColorStateList.valueOf(fileColor(f)));
             if (!f.isDirectory() && FilePickerDialog.isImage(f.getName())) FilePickerDialog.thumb(iv, f, Ui.dp(c, 64));
             else if (!f.isDirectory() && FilePickerDialog.isModel(f.getName())) modelThumb(iv, f, Ui.dp(c, 64));
+            ImageView grip = (ImageView) cell.getChildAt(2);
+            boolean canDrag = !f.isDirectory() && (FilePickerDialog.isModel(f.getName()) || FilePickerDialog.isImage(f.getName()) || prefabRel(f) != null);
+            grip.setVisibility(canDrag ? View.VISIBLE : View.GONE);
+            grip.setOnLongClickListener(canDrag ? v -> { startAssetDrag(grip, f); return true; } : null);
+            grip.setOnClickListener(canDrag ? v -> menu(c, grip, f) : null);
             cell.setOnClickListener(v -> open(c, f));
             cell.setOnLongClickListener(v -> { menu(c, v, f); return true; });
         }

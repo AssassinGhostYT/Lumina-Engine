@@ -63,6 +63,8 @@ public class LibgdxEditor extends Stage {
 	CameraController cameraController;
 	PointPicker pointPicker;
 	Actor selectedActor;
+	/** Extra elements selected together with {@link #selectedActor} (hierarchy multi-selection). */
+	private final ArrayList<String> multiSelection = new ArrayList<>();
 	ProjectAssetLoader projectAssetLoader;
 	Stage UiStage;
 	RayHandler rayHandler;
@@ -112,6 +114,7 @@ public class LibgdxEditor extends Stage {
 	/** Tap on empty 3D space: nothing selected. */
 	public void deselect3D(){
 		selectedActor = null;
+		multiSelection.clear();
 		if(controlLayer!=null) controlLayer.bodySelected();
 		if(editorListener!=null) editorListener.onBodySelected();
 		try { if(TestApp.nativeHooks != null) TestApp.nativeHooks.onEditorChanged(); } catch(Throwable ignored){}
@@ -923,6 +926,7 @@ public class LibgdxEditor extends Stage {
 	}
 	
 	public void selectActor(Actor actor){
+		if (actor != null && !multiSelection.contains(actor.getName())) multiSelection.clear();
 		selectedActor = actor;
 		if(actor == null){
 			for(Actor a:getActors()){
@@ -1204,6 +1208,27 @@ public class LibgdxEditor extends Stage {
 	
 	public Actor getSelectedActor(){
 		return selectedActor;
+	}
+
+	/** Names selected in the hierarchy (may contain the current selected element). */
+	public void setMultiSelection(java.util.List<String> names){
+		multiSelection.clear();
+		if(names != null) for(String n : names) if(n != null && !n.isEmpty() && !multiSelection.contains(n)) multiSelection.add(n);
+	}
+
+	public ArrayList<String> getMultiSelection(){
+		return multiSelection;
+	}
+
+	/** The selected element plus every multi-selected element (for batch edits). */
+	public ArrayList<Actor> getEditTargets(){
+		ArrayList<Actor> out = new ArrayList<>();
+		for(String n : multiSelection){
+			Actor a = findActor(n);
+			if(a instanceof EditorItem && !out.contains(a)) out.add(a);
+		}
+		if(selectedActor instanceof EditorItem && !out.contains(selectedActor)) out.add(selectedActor);
+		return out;
 	}
 	
 	public boolean selectByName(String name){

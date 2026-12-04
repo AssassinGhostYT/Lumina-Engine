@@ -46,6 +46,8 @@ public class Editor3D {
 	public boolean localAxes = false;
 	/** Touches go to the 2D layer (HUD / UI elements) instead of the 3D world. */
 	public boolean edit2D = false;
+	/** Drag on the viewport draws a rectangle and selects every element inside it. */
+	public boolean boxSelect = false;
 	public boolean showGrid = true;
 	/** Dark editor floor under the 3D grid; editor-only visual aid. */
 	public boolean showPlatform = loadShowPlatform();
@@ -255,6 +257,7 @@ public class Editor3D {
 		if (colliderEdit) drawColliderHandles(sel);
 		else drawGizmo();
 		if (showOrientation) drawOrientationGizmo();
+		drawSelectionBox();
 		Gdx.gl.glEnable(GL20.GL_BLEND);
 	}
 
@@ -566,6 +569,19 @@ public class Editor3D {
 		}
 	}
 
+	private void drawSelectionBox() {
+		if (!boxDragging) return;
+		int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+		float x1 = Math.min(boxDownX, boxX), x2 = Math.max(boxDownX, boxX);
+		float y1 = Math.min(boxDownY, boxY), y2 = Math.max(boxDownY, boxY);
+		screen.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
+		Gdx.gl.glEnable(GL20.GL_BLEND);
+		screen.begin(ShapeRenderer.ShapeType.Line);
+		screen.setColor(0.36f, 0.65f, 1f, 0.95f);
+		screen.rect(x1, h - y2, Math.max(1f, x2 - x1), Math.max(1f, y2 - y1));
+		screen.end();
+	}
+
 	private void drawGrid() {
 		float step = distance > 60 ? 10 : (distance > 25 ? 2 : 1);
 		int n = 40;
@@ -730,6 +746,8 @@ public class Editor3D {
 	private final Vector2 lastF0 = new Vector2(), lastF1 = new Vector2();
 	private float pinchStartDist = -1, pinchStartZoom = 1;
 	private long lastTap;
+	private boolean boxDragging;
+	private float boxDownX, boxDownY, boxX, boxY;
 	private String[] startTransform;
 	private final Vector3 dragStartWorld = new Vector3(), startPos = new Vector3(), startScale = new Vector3(), startRot = new Vector3();
 	private float accum;
@@ -798,6 +816,12 @@ public class Editor3D {
 		if (pointer > 1) return true;
 		lastX = downX = x;
 		lastY = downY = y;
+		if (boxSelect && !editor.isLocked3D()) {
+			boxDragging = true;
+			boxDownX = boxX = x;
+			boxDownY = boxY = y;
+			return true;
+		}
 		dragHandle = editor.isLocked3D() ? -1 : hitHandle(x, y);
 		if (dragHandle >= 0) {
 			startCollider = colliderState(selected3D().getPropertySet());
@@ -833,6 +857,12 @@ public class Editor3D {
 			return true;
 		}
 		if (pointer != 0) return true;
+		if (boxDragging) {
+			boxX = x;
+			boxY = y;
+			moved = true;
+			return true;
+		}
 		float dx = x - lastX, dy = y - lastY;
 		if (Math.abs(x - downX) > 8 || Math.abs(y - downY) > 8) moved = true;
 		lastX = x;
@@ -853,6 +883,33 @@ public class Editor3D {
 		return true;
 	}
 
+	private void finishBoxSelect() {
+		float x1 = Math.min(boxDownX, boxX), x2 = Math.max(boxDownX, boxX);
+		float y1 = Math.min(boxDownY, boxY), y2 = Math.max(boxDownY, boxY);
+		if (x2 - x1 < 8 && y2 - y1 < 8) {
+			Actor hit = pick(x1, y1);
+			if (hit != null) editor.selectActor(hit);
+			else editor.deselect3D();
+			return;
+		}
+		java.util.ArrayList<String> names = new java.util.ArrayList<>();
+		com.badlogic.gdx.math.Vector2 p = new com.badlogic.gdx.math.Vector2();
+		for (Actor a : editor.getActors()) {
+			if (!(a instanceof Editor3DItem)) continue;
+			Editor3DItem it = (Editor3DItem) a;
+			if (it.obj == null && it.light == null && it.camera == null) continue;
+			toScreen(tmp.set(it.px(), it.py(), it.pz()), p);
+			if (p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2) names.add(a.getName());
+		}
+		if (names.isEmpty()) {
+			editor.deselect3D();
+			return;
+		}
+		editor.setMultiSelection(names);
+		Actor first = editor.findActor(names.get(0));
+		if (first != null) editor.selectActor(first);
+	}
+
 	public boolean touchUp(int x, int y, int pointer) {
 		if (pointer == 1 || panning) {
 			// any finger up ends the two-finger gesture (the other finger does not orbit by accident)
@@ -860,6 +917,11 @@ public class Editor3D {
 			pinchDist = -1;
 			pinchStartDist = -1;
 			orbiting = false;
+			return true;
+		}
+		if (boxDragging) {
+			boxDragging = false;
+			finishBoxSelect();
 			return true;
 		}
 		if (dragHandle >= 0) {

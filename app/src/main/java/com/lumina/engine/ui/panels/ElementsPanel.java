@@ -1,9 +1,11 @@
 package com.lumina.engine.ui.panels;
 
+import android.content.ClipData;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -45,6 +47,12 @@ public class ElementsPanel implements PanelHost.Panel {
     private static final java.util.HashMap<String, java.util.HashSet<String>> EXPANDED = new java.util.HashMap<>();
     /** Last selected element seen: when the selection moves into a collapsed parent, its ancestors open. */
     private String lastSelected = "";
+    /** Multi-selection mode: tapping rows adds / removes them from the batch. */
+    private boolean multiMode;
+    private final java.util.LinkedHashSet<String> multi = new java.util.LinkedHashSet<>();
+    private String lastTapName = "";
+    private long lastTapTime;
+    private ImageView multiBtn;
     private static final long ANIM_MS = 200;
 
     private static java.util.HashSet<String> expandedOf(String scene) {
@@ -67,7 +75,64 @@ public class ElementsPanel implements PanelHost.Panel {
 
     @Override
     public View[] headerActions(Context c) {
-        return new View[]{Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("ui_add_element", "Add element"), v -> shell.showPanel(shell.addItem))};
+        multiBtn = Ui.iconButton(c, R.drawable.ic_lumina_select_all, Tr.t("ui_multi_select", "Multi-select"), v -> {
+            multiMode = !multiMode;
+            if (!multiMode) { multi.clear(); syncMulti(); }
+            paintMulti();
+            adapter.notifyDataSetChanged();
+        });
+        multiBtn.setOnLongClickListener(v -> {
+            if (!multiMode) return false;
+            multi.clear();
+            for (Bridge.ItemInfo i : all) multi.add(i.name);
+            syncMulti(); paintMulti(); adapter.notifyDataSetChanged();
+            Ui.toast(c, multi.size() + " " + Tr.t("ui_selected", "selected"));
+            return true;
+        });
+        ImageView add = Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("ui_add_element", "Add element"), v -> shell.showPanel(shell.addItem));
+        paintMulti();
+        return new View[]{multiBtn, add};
+    }
+
+    private void paintMulti() {
+        if (multiBtn == null) return;
+        multiBtn.setSelected(multiMode);
+        multiBtn.setImageTintList(android.content.res.ColorStateList.valueOf(multiMode ? Ui.ACCENT : Ui.TEXT));
+    }
+
+    private void syncMulti() {
+        final java.util.ArrayList<String> names = new java.util.ArrayList<>(multi);
+        Bridge.gl(() -> {
+            com.lumina.engine.editor.LibgdxEditor ed = Bridge.editor();
+            if (ed == null) return;
+            ed.setMultiSelection(names);
+            if (!names.isEmpty()) {
+                Actor a = Bridge.actor(names.iterator().next());
+                if (a != null) ed.selectActor(a);
+            }
+        });
+        if (shell.properties != null) shell.properties.onSelectionChanged();
+    }
+
+    private void toggleMulti(String name) {
+        if (!multi.remove(name)) multi.add(name);
+        if (multi.isEmpty()) {
+            Bridge.gl(() -> { if (Bridge.editor() != null) Bridge.editor().selectActor(null); });
+        }
+        syncMulti();
+        if (multi.contains(name)) Bridge.gl(() -> {
+            Actor a = Bridge.actor(name);
+            if (a != null) Bridge.editor().selectActor(a);
+        });
+        adapter.notifyDataSetChanged();
+    }
+
+    private void clearMulti() {
+        multi.clear();
+        multiMode = false;
+        syncMulti();
+        paintMulti();
+        adapter.notifyDataSetChanged();
     }
 
     @Override
@@ -348,6 +413,9 @@ public class ElementsPanel implements PanelHost.Panel {
     }
 
     private void select(String name) {
+        if (multiMode) { toggleMulti(name); return; }
+        multi.clear();
+        syncMulti();
         Bridge.gl(() -> {
             Actor a = Bridge.actor(name);
             if (a != null) Bridge.editor().selectActor(a);
@@ -357,7 +425,16 @@ public class ElementsPanel implements PanelHost.Panel {
     private void menu(View anchor, Bridge.ItemInfo info) {
         Context c = anchor.getContext();
         com.lumina.engine.ui.IconMenu m = new com.lumina.engine.ui.IconMenu(c);
+        if (multiMode && multi.size() > 1 && multi.contains(info.name)) {
+            batchMenu(m, c);
+            m.show(anchor);
+            return;
+        }
         m.add(R.drawable.ic_lumina_properties, Ui.ACCENT, Tr.t("properties", "Properties"), () -> { select(info.name); shell.showPanel(shell.properties); });
+        m.add(R.drawable.ic_lumina_add, 0xFF66BB6A, Tr.t("ui_add_child", "Add child"), () -> {
+            shell.addItem.pendingParent = info.name;
+            shell.showPanel(shell.addItem);
+        });
         m.add(R.drawable.ic_lumina_code, 0xFFAB47BC, Tr.t("events", "Events"), () -> { select(info.name); shell.showPanel(shell.events); });
         m.add(R.drawable.ic_lumina_edit, 0xFFFFB74D, Tr.t("rename", "Rename"), () ->
                 Dialogs.input(c, Tr.t("rename", "Rename"), Tr.t("name", "Name"), info.name, Dialogs::checkName, v ->
@@ -410,6 +487,54 @@ public class ElementsPanel implements PanelHost.Panel {
         m.show(anchor);
     }
 
+    /** Actions that run on the whole multi-selection. */
+    private void batchMenu(com.lumina.engine.ui.IconMenu m, Context c) {
+        final int n = multi.size();
+        m.add(R.drawable.ic_lumina_copy, Tr.t("ui_duplicate", "Duplicate") + " (" + n + ")", () -> {
+            final java.util.ArrayList<String> names = new java.util.ArrayList<>(multi);
+            Bridge.gl(() -> {
+                for (String name : names) {
+                    Actor a = Bridge.actor(name);
+                    if (a != null) try { ItemActions.duplicate(Bridge.app(), a); } catch (Exception ignored) {}
+                }
+            });
+            refreshLater();
+        });
+        m.add(R.drawable.ic_lumina_container, 0xFFFFC107, Tr.t("ui_group_selected", "Group selected") + " (" + n + ")", () -> {
+            final java.util.ArrayList<String> names = new java.util.ArrayList<>(multi);
+            Bridge.gl(() -> {
+                Actor first = Bridge.actor(names.get(0));
+                if (first == null) return;
+                Actor g = ItemActions.wrapInGroup(Bridge.app(), first);
+                if (g != null) for (int i = 1; i < names.size(); i++) ItemActions.moveInto(Bridge.app(), names.get(i), g.getName());
+            });
+            clearMulti();
+            refreshLater();
+        });
+        m.add(R.drawable.ic_lumina_visible_off, 0xFFFFB74D, Tr.t("ui_hide_selected", "Hide selected"), () -> {
+            final java.util.ArrayList<String> names = new java.util.ArrayList<>(multi);
+            Bridge.gl(() -> { for (String name : names) { Actor a = Bridge.actor(name); if (a != null) ItemActions.toggleVisible(Bridge.app(), a, name); } });
+            refreshLater();
+        });
+        m.add(R.drawable.ic_lumina_lock, 0xFF90A4AE, Tr.t("ui_lock_selected", "Lock selected"), () -> {
+            final java.util.ArrayList<String> names = new java.util.ArrayList<>(multi);
+            Bridge.gl(() -> { for (String name : names) { Actor a = Bridge.actor(name); if (a != null) ItemActions.toggleLock(Bridge.app(), a, name); } });
+            refreshLater();
+        });
+        m.divider();
+        m.add(R.drawable.ic_lumina_delete, 0xFFFF8A80, Tr.t("delete", "Delete") + " (" + n + ")", () -> {
+            final java.util.ArrayList<String> names = new java.util.ArrayList<>(multi);
+            Bridge.gl(() -> {
+                for (String name : names) {
+                    Actor a = Bridge.actor(name);
+                    if (a != null) ItemActions.delete(Bridge.app(), a);
+                }
+            });
+            clearMulti();
+            refreshLater();
+        });
+    }
+
     /** Picker: put the element inside another one (or back to the top level). */
     private void moveInto(Context c, Bridge.ItemInfo info) {
         Bridge.query(() -> {
@@ -442,13 +567,14 @@ public class ElementsPanel implements PanelHost.Panel {
     // ------------------------------------------------------------------ adapter
 
     private class Holder extends RecyclerView.ViewHolder {
-        final LinearLayout row;
+        final LinearLayout row, texts;
         final ImageView icon, eye, lock, more, chevron;
         final TextView name, type;
         final TreeLines indent;
-        Holder(LinearLayout row, TreeLines indent, ImageView chevron, ImageView icon, TextView name, TextView type, ImageView eye, ImageView lock, ImageView more) {
+        EditText inline;
+        Holder(LinearLayout row, LinearLayout texts, TreeLines indent, ImageView chevron, ImageView icon, TextView name, TextView type, ImageView eye, ImageView lock, ImageView more) {
             super(row);
-            this.row = row; this.indent = indent; this.chevron = chevron; this.icon = icon; this.name = name; this.type = type;
+            this.row = row; this.texts = texts; this.indent = indent; this.chevron = chevron; this.icon = icon; this.name = name; this.type = type;
             this.eye = eye; this.lock = lock; this.more = more;
         }
     }
@@ -489,7 +615,7 @@ public class ElementsPanel implements PanelHost.Panel {
             row.addView(eye);
             row.addView(lock);
             row.addView(more);
-            return new Holder(row, indent, chevron, icon, name, type, eye, lock, more);
+            return new Holder(row, texts, indent, chevron, icon, name, type, eye, lock, more);
         }
 
         private ImageView small(Context c, int res) {
@@ -538,7 +664,8 @@ public class ElementsPanel implements PanelHost.Panel {
             if (i.prefab != null && !i.prefab.isEmpty()) typeLabel += "  ·  " + Tr.t("prefab", "Prefab") + ": " + com.lumina.engine.ui.PrefabUi.shortName(i.prefab);
             else if (inst && "root".equals(i.pid)) typeLabel += "  ·  " + Tr.t("prefab_root", "prefab root");
             h.type.setText(typeLabel);
-            h.row.setBackground(i.selected ? Ui.rounded(Ui.ACCENT_SOFT, Ui.dp(c, 8), Ui.ACCENT, Ui.dp(c, 1)) : Ui.ripple(0, Ui.dp(c, 8)));
+            boolean picked = i.selected || multi.contains(i.name);
+            h.row.setBackground(picked ? Ui.rounded(Ui.ACCENT_SOFT, Ui.dp(c, 8), Ui.ACCENT, Ui.dp(c, 1)) : Ui.ripple(0, Ui.dp(c, 8)));
             // inside a hidden / locked group the element is hidden / locked too (its own flag is untouched): shown dimmed
             boolean lockedNow = i.locked || i.ancLocked;
             h.eye.setImageResource(hiddenNow ? R.drawable.ic_lumina_visible_off : R.drawable.ic_lumina_visible);
@@ -546,7 +673,24 @@ public class ElementsPanel implements PanelHost.Panel {
             h.lock.setImageResource(lockedNow ? R.drawable.ic_lumina_lock : R.drawable.ic_lumina_lock_open);
             h.lock.setImageTintList(android.content.res.ColorStateList.valueOf(lockedNow ? Ui.WARNING : Ui.TEXT_3));
             h.lock.setAlpha(!i.locked && i.ancLocked ? 0.45f : 1f);
-            h.row.setOnClickListener(v -> select(i.name));
+            if (h.inline != null) {
+                h.row.removeView(h.inline);
+                h.inline = null;
+                h.texts.setVisibility(View.VISIBLE);
+            }
+            h.row.setOnClickListener(v -> {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now - lastTapTime < 350 && i.name.equals(lastTapName)) {
+                    lastTapName = "";
+                    beginInlineRename(h, i);
+                    return;
+                }
+                lastTapTime = now;
+                lastTapName = i.name;
+                select(i.name);
+            });
+            h.icon.setOnLongClickListener(v -> { startElementDrag(h.icon, i); return true; });
+            h.row.setOnDragListener((v, e) -> onRowDrag(e, i, h));
             com.lumina.engine.ui.tutorial.Tut.tag(h.row, "elem:" + i.name);
             h.row.setOnLongClickListener(v -> { menu(h.more, i); return true; });
             h.more.setOnClickListener(v -> menu(h.more, i));
@@ -570,5 +714,69 @@ public class ElementsPanel implements PanelHost.Panel {
         public int getItemCount() {
             return shown.size();
         }
+    }
+
+    private void startElementDrag(View v, Bridge.ItemInfo i) {
+        ClipData data = ClipData.newPlainText("lumina-element", i.name);
+        v.startDragAndDrop(data, new View.DragShadowBuilder(v), null, 0);
+    }
+
+    private boolean onRowDrag(DragEvent e, Bridge.ItemInfo target, Holder h) {
+        int action = e.getAction();
+        if (action == DragEvent.ACTION_DRAG_STARTED)
+            return e.getClipDescription() != null && "lumina-element".contentEquals(e.getClipDescription().getLabel());
+        if (action == DragEvent.ACTION_DRAG_ENTERED) { h.row.setAlpha(0.55f); return true; }
+        if (action == DragEvent.ACTION_DRAG_EXITED) { h.row.setAlpha(1f); return true; }
+        if (action == DragEvent.ACTION_DRAG_ENDED) { h.row.setAlpha(1f); return true; }
+        if (action == DragEvent.ACTION_DROP) {
+            h.row.setAlpha(1f);
+            CharSequence text = e.getClipData() == null || e.getClipData().getItemCount() == 0 ? null : e.getClipData().getItemAt(0).getText();
+            if (text == null) return false;
+            final String dragged = text.toString();
+            if (dragged.equals(target.name)) return true;
+            Bridge.query(() -> ItemActions.moveInto(Bridge.app(), dragged, target.name), err -> {
+                if (err != null) Ui.toast(h.row.getContext(), err);
+                refreshLater();
+            });
+            return true;
+        }
+        return false;
+    }
+
+    private void beginInlineRename(Holder h, Bridge.ItemInfo i) {
+        if (h.inline != null) return;
+        Context c = h.row.getContext();
+        EditText e = Ui.input(c, i.name, "");
+        e.setSingleLine(true);
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        e.setTextSize(15);
+        int idx = h.row.indexOfChild(h.texts);
+        h.texts.setVisibility(View.GONE);
+        h.row.addView(e, idx, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        h.inline = e;
+        e.setSelection(e.getText().length());
+        e.requestFocus();
+        android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) c.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(e, 0);
+        e.setOnEditorActionListener((v, action, event) -> {
+            if (action == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) { commitInline(h, i, e); return true; }
+            return false;
+        });
+        e.setOnFocusChangeListener((v, has) -> { if (!has) commitInline(h, i, e); });
+    }
+
+    private void commitInline(Holder h, Bridge.ItemInfo i, EditText e) {
+        if (h.inline != e) return;
+        h.inline = null;
+        String value = e.getText().toString().trim();
+        h.row.removeView(e);
+        h.texts.setVisibility(View.VISIBLE);
+        android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) h.row.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(e.getWindowToken(), 0);
+        if (value.isEmpty() || value.equals(i.name)) return;
+        Bridge.query(() -> {
+            Actor a = Bridge.actor(i.name);
+            return a == null ? "?" : ItemActions.rename(Bridge.app(), a, value);
+        }, err -> { if (err != null) Ui.toast(h.row.getContext(), err); refreshLater(); });
     }
 }

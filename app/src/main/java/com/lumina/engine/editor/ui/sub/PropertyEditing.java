@@ -109,6 +109,7 @@ public final class PropertyEditing {
     /** type "color": hex like "#FFFFFFFF" (LibGDX Color.toString style is also accepted). */
     public static void applyColor(TestApp app, String field, String value) {
         LibgdxEditor editor = app.getEditor();
+        if (editor.getEditTargets().size() > 1) { applyValueMulti(editor, field, value, true); return; }
         PropertySet<String, Object> p = ps(editor);
         String old = p.getString(field);
         p.put(field, value);
@@ -122,6 +123,11 @@ public final class PropertyEditing {
     public static void applyFloat(TestApp app, String field, float f) {
         try {
             LibgdxEditor editor = app.getEditor();
+            java.util.ArrayList<Actor> targets = editor.getEditTargets();
+            if (targets.size() > 1) {
+                applyFloatMulti(editor, field, f, targets);
+                return;
+            }
             PropertySet<String, Object> propertySet = ps(editor);
             String old = propertySet.getString(field);
             // x / y / rotation of an element move (rotate) everything inside it too, as one undo step
@@ -183,6 +189,121 @@ public final class PropertyEditing {
         }
     }
 
+    /** One value for every multi-selected element, as a single undo step. */
+    private static void applyFloatMulti(LibgdxEditor editor, String field, float f, java.util.ArrayList<Actor> targets) {
+        java.util.ArrayList<EditorAction> subs = new java.util.ArrayList<>();
+        String[][] mirrors = {{"radius", "Collider Radius"}, {"width", "Collider Width"}, {"height", "Collider Height"}};
+        for (Actor a : targets) {
+            PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
+            String old = ps.getString(field);
+            ps.put(field, f);
+            Array<String> oldValues = new Array<>(), newValues = new Array<>();
+            newValues.add(field);
+            newValues.add(String.valueOf(f));
+            oldValues.add(field);
+            oldValues.add(old);
+            for (String[] m : mirrors) {
+                if (field.equals(m[0]) && ps.containsKey(m[1])) {
+                    oldValues.add(m[1]);
+                    oldValues.add(ps.getString(m[1]));
+                    ps.put(m[1], f);
+                    newValues.add(m[1]);
+                    newValues.add(String.valueOf(f));
+                }
+            }
+            String[] oldArray = new String[oldValues.size], newArray = new String[newValues.size];
+            for (int i = 0; i < oldValues.size; i++) {
+                oldArray[i] = oldValues.get(i);
+                newArray[i] = newValues.get(i);
+            }
+            ((EditorItem) a).update();
+            EditorAction action = EditorAction.propertiesChangedQuiet(editor, a.getName(), field, newArray, oldArray);
+            if (action != null) subs.add(action);
+        }
+        if (!subs.isEmpty()) editor.pushUndoEvent(EditorAction.batch(editor, field, subs));
+        editor.updateProperties();
+        editor.getSaveState();
+    }
+
+    /** Same value for every multi-selected element; {@code setProperties} also rebuilds the item look. */
+    private static void applyValueMulti(LibgdxEditor editor, String field, String value, boolean setProperties) {
+        java.util.ArrayList<EditorAction> subs = new java.util.ArrayList<>();
+        for (Actor a : editor.getEditTargets()) {
+            PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
+            String old = ps.getString(field);
+            ps.put(field, value);
+            if (setProperties) ((EditorItem) a).setProperties(ps);
+            else ((EditorItem) a).update();
+            EditorAction action = EditorAction.propertiesChangedQuiet(editor, a.getName(), field, new String[]{field, value}, new String[]{field, old});
+            if (action != null) subs.add(action);
+        }
+        if (!subs.isEmpty()) editor.pushUndoEvent(EditorAction.batch(editor, field, subs));
+        editor.updateProperties();
+        editor.getSaveState();
+    }
+
+    /** Paste a group of properties into the selected element(s) as one undo step. */
+    public static void applyProperties(TestApp app, java.util.Map<String, String> props) {
+        try {
+            LibgdxEditor editor = app.getEditor();
+            java.util.ArrayList<Actor> targets = editor.getEditTargets();
+            java.util.ArrayList<EditorAction> subs = new java.util.ArrayList<>();
+            for (Actor a : targets) {
+                PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
+                Array<String> oldValues = new Array<>(), newValues = new Array<>();
+                for (java.util.Map.Entry<String, String> e : props.entrySet()) {
+                    String k = e.getKey();
+                    if (k == null || k.isEmpty() || k.equals("name") || k.equals("Script") || k.equals("pid") || k.equals("pbase") || k.equals("parent")) continue;
+                    oldValues.add(k);
+                    oldValues.add(ps.getString(k));
+                    ps.put(k, e.getValue());
+                    newValues.add(k);
+                    newValues.add(e.getValue());
+                }
+                if (newValues.size == 0) continue;
+                String[] oldArray = new String[oldValues.size], newArray = new String[newValues.size];
+                for (int i = 0; i < oldValues.size; i++) { oldArray[i] = oldValues.get(i); newArray[i] = newValues.get(i); }
+                ((EditorItem) a).setProperties(ps);
+                ((EditorItem) a).update();
+                EditorAction action = EditorAction.propertiesChangedQuiet(editor, a.getName(), "paste properties", newArray, oldArray);
+                if (action != null) subs.add(action);
+            }
+            if (!subs.isEmpty()) editor.pushUndoEvent(EditorAction.batch(editor, "paste properties", subs));
+            editor.updateProperties();
+            editor.getSaveState();
+        } catch (Exception ignored) {}
+    }
+
+    /** Back to the neutral transform of the selected element(s), as one undo step. */
+    public static void resetTransform(TestApp app) {
+        try {
+            LibgdxEditor editor = app.getEditor();
+            java.util.ArrayList<EditorAction> subs = new java.util.ArrayList<>();
+            for (Actor a : editor.getEditTargets()) {
+                PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
+                Array<String> olds = new Array<>(), vals = new Array<>();
+                for (String k : new String[]{"x", "y", "rotation", "Scale X", "Scale Y", "Scale Z"}) {
+                    if (!ps.containsKey(k)) continue;
+                    olds.add(k);
+                    olds.add(ps.getString(k));
+                    float v = k.startsWith("Scale") ? 1f : 0f;
+                    vals.add(k);
+                    vals.add(String.valueOf(v));
+                    ps.put(k, String.valueOf(v));
+                }
+                if (vals.size == 0) continue;
+                String[] oldArray = new String[olds.size], newArray = new String[vals.size];
+                for (int i = 0; i < olds.size; i++) { oldArray[i] = olds.get(i); newArray[i] = vals.get(i); }
+                ((EditorItem) a).update();
+                EditorAction action = EditorAction.propertiesChangedQuiet(editor, a.getName(), "reset transform", newArray, oldArray);
+                if (action != null) subs.add(action);
+            }
+            if (!subs.isEmpty()) editor.pushUndoEvent(EditorAction.batch(editor, "reset transform", subs));
+            editor.updateProperties();
+            editor.getSaveState();
+        } catch (Exception ignored) {}
+    }
+
     /** Scale X / Y / Z of the selected 3D model to the same value, as one undo step. */
     public static void applyScaleUniform(TestApp app, float f) {
         try {
@@ -222,6 +343,7 @@ public final class PropertyEditing {
     /** type "boolean": "true" / "false". */
     public static void applyBoolean(TestApp app, String field, String value) {
         LibgdxEditor editor = app.getEditor();
+        if (editor.getEditTargets().size() > 1) { applyValueMulti(editor, field, value, field.equals("Visible")); return; }
         PropertySet<String, Object> propertySet = ps(editor);
         String old = propertySet.getString(field);
         propertySet.put(field, value);
@@ -235,6 +357,7 @@ public final class PropertyEditing {
     /** type "spinner". (Like the original, setItemProperties() is always flagged.) */
     public static void applySpinner(TestApp app, String field, String value) {
         LibgdxEditor editor = app.getEditor();
+        if (editor.getEditTargets().size() > 1) { applyValueMulti(editor, field, value, field.equals("Light Type") || field.equals("Shape")); return; }
         PropertySet<String, Object> p = ps(editor);
         String old = p.getString(field);
         p.put(field, value);

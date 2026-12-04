@@ -22,9 +22,10 @@ import java.util.List;
 public class BottomDock extends LinearLayout {
     private final BuildConsole errors;
     private final LogcatConsole logcat;
+    private final ProfilerConsole profiler;
     private final FrameLayout body;
-    private final TextView errorsTab, logcatTab;
-    private final ImageView errorsIcon, logcatIcon;
+    private final TextView errorsTab, logcatTab, profilerTab;
+    private final ImageView errorsIcon, logcatIcon, profilerIcon;
     private final View grip;
     private final ImageView expandBtn;
     private Runnable onVisibilityChanged;
@@ -34,10 +35,11 @@ public class BottomDock extends LinearLayout {
     private float dragStartY;
     private int dragStartHeight;
 
-    public BottomDock(Context c, BuildConsole errors, LogcatConsole logcat) {
+    public BottomDock(Context c, BuildConsole errors, LogcatConsole logcat, ProfilerConsole profiler) {
         super(c);
         this.errors = errors;
         this.logcat = logcat;
+        this.profiler = profiler;
         setOrientation(VERTICAL);
         setBackgroundColor(Ui.SURFACE);
         setClickable(true);
@@ -99,6 +101,15 @@ public class BottomDock extends LinearLayout {
         log.setOnClickListener(v -> toggleLogcat());
         head.addView(log, new LinearLayout.LayoutParams(-2, -2));
 
+        profilerTab = Ui.text(c, Tr.t("profiler_title", "Profiler"), 12.5f, Ui.TEXT_2);
+        profilerTab.setTypeface(Typeface.DEFAULT_BOLD);
+        profilerTab.setGravity(Gravity.CENTER);
+        profilerTab.setPadding(Ui.dp(c, 8), Ui.dp(c, 5), Ui.dp(c, 10), Ui.dp(c, 5));
+        profilerIcon = Ui.smallIcon(c, R.drawable.ic_lumina_bug, Ui.TEXT_2, 16);
+        LinearLayout prof = tab(c, profilerIcon, profilerTab);
+        prof.setOnClickListener(v -> toggleProfiler());
+        head.addView(prof, Ui.margins(new LinearLayout.LayoutParams(-2, -2), c, 0, 0, 4, 0));
+
         head.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
         expandBtn = Ui.iconButton(c, R.drawable.ic_lumina_expand_less, Tr.t("ui_collapse", "Collapse panel"), v -> toggleExpanded());
         head.addView(expandBtn, new LinearLayout.LayoutParams(Ui.dp(c, 32), Ui.dp(c, 28)));
@@ -118,8 +129,10 @@ public class BottomDock extends LinearLayout {
         logcat.setOnCloseRequested(this::hide);
         errors.setVisibility(GONE);
         logcat.setVisibility(GONE);
+        profiler.setVisibility(GONE);
         body.addView(errors, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         body.addView(logcat, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        body.addView(profiler, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         collapse();
     }
 
@@ -179,6 +192,10 @@ public class BottomDock extends LinearLayout {
         return expanded && logcat.getVisibility() == VISIBLE;
     }
 
+    public boolean isShowingProfiler() {
+        return expanded && profiler.getVisibility() == VISIBLE;
+    }
+
     public void toggleErrors() {
         if (isShowingErrors()) collapse();
         else showErrors();
@@ -189,11 +206,17 @@ public class BottomDock extends LinearLayout {
         else showLogcat();
     }
 
+    public void toggleProfiler() {
+        if (isShowingProfiler()) collapse();
+        else showProfiler();
+    }
+
     public void showErrors() {
         setVisibility(VISIBLE);
         lastWasLogcat = false;
         open();
         logcat.hide();
+        profiler.hide();
         errors.reveal();
         paintTabs();
         notifyVisibility();
@@ -205,6 +228,7 @@ public class BottomDock extends LinearLayout {
         lastWasLogcat = false;
         open();
         logcat.hide();
+        profiler.hide();
         errors.setVisibility(VISIBLE);
         paintTabs();
         notifyVisibility();
@@ -215,7 +239,18 @@ public class BottomDock extends LinearLayout {
         lastWasLogcat = true;
         open();
         errors.hide();
+        profiler.hide();
         logcat.show();
+        paintTabs();
+        notifyVisibility();
+    }
+
+    public void showProfiler() {
+        setVisibility(VISIBLE);
+        open();
+        errors.hide();
+        logcat.hide();
+        profiler.show();
         paintTabs();
         notifyVisibility();
     }
@@ -265,14 +300,17 @@ public class BottomDock extends LinearLayout {
     }
 
     private void paintTabs() {
-        boolean e = isShowingErrors(), l = isShowingLogcat();
+        boolean e = isShowingErrors(), l = isShowingLogcat(), p = isShowingProfiler();
         errorsTab.setText(Tr.t("console_title", "Errors") + " (" + errors.count() + ")");
         errorsTab.setTextColor(e ? Ui.ACCENT : Ui.TEXT_2);
         logcatTab.setTextColor(l ? Ui.ACCENT : Ui.TEXT_2);
+        profilerTab.setTextColor(p ? Ui.ACCENT : Ui.TEXT_2);
         errorsIcon.setImageTintList(android.content.res.ColorStateList.valueOf(e ? Ui.ACCENT : Ui.TEXT_2));
         logcatIcon.setImageTintList(android.content.res.ColorStateList.valueOf(l ? Ui.ACCENT : Ui.TEXT_2));
+        profilerIcon.setImageTintList(android.content.res.ColorStateList.valueOf(p ? Ui.ACCENT : Ui.TEXT_2));
         ((View) errorsTab.getParent()).setSelected(e);
         ((View) logcatTab.getParent()).setSelected(l);
+        ((View) profilerTab.getParent()).setSelected(p);
     }
 
     private void notifyVisibility() {

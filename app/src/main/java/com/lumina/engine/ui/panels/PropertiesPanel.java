@@ -168,11 +168,37 @@ public class PropertiesPanel implements PanelHost.Panel {
         return wrapper;
     }
 
+    private static final LinkedHashMap<String, String> CLIPBOARD = new LinkedHashMap<>();
+
     @Override public View[] headerActions(Context c) {
         sectionsBtn = Ui.iconButton(c, R.drawable.ic_lumina_expand_less, Tr.t("ui_prop_collapse_all", "Collapse all sections"), v -> toggleAllSections());
         ImageView search = Ui.iconButton(c, R.drawable.ic_lumina_search, Tr.t("ui_prop_search_btn", "Search"), v -> setSearchOpen(searchBar == null || searchBar.getVisibility() != View.VISIBLE));
         ImageView toBehaviors = Ui.iconButton(c, R.drawable.ic_lumina_layers, Tr.t("ui_prop_to_behaviors", "Go to behaviors"), v -> scrollToBehaviors());
-        return new View[]{toBehaviors, sectionsBtn, search};
+        ImageView more = Ui.iconButton(c, R.drawable.ic_lumina_more, Tr.t("ui_more", "More"), v -> new com.lumina.engine.ui.IconMenu(c)
+                .add(R.drawable.ic_lumina_copy, Ui.ACCENT, Tr.t("ui_prop_copy", "Copy properties"), this::copyProperties)
+                .add(R.drawable.ic_lumina_paste, 0xFF66BB6A, Tr.t("ui_prop_paste", "Paste properties"), this::pasteProperties)
+                .add(R.drawable.ic_lumina_history, 0xFFFFB74D, Tr.t("ui_prop_reset", "Reset transform"), this::resetTransform)
+                .show(v));
+        return new View[]{toBehaviors, sectionsBtn, search, more};
+    }
+
+    private void copyProperties() {
+        if (values.isEmpty()) { Ui.toast(shell.activity(), Tr.t("ui_select_first", "Select an element first")); return; }
+        CLIPBOARD.clear();
+        CLIPBOARD.putAll(values);
+        Ui.toast(shell.activity(), Tr.t("ui_prop_copied", "Properties copied"));
+    }
+
+    private void pasteProperties() {
+        if (CLIPBOARD.isEmpty()) { Ui.toast(shell.activity(), Tr.t("ui_prop_clipboard_empty", "Copy properties first")); return; }
+        final LinkedHashMap<String, String> copy = new LinkedHashMap<>(CLIPBOARD);
+        Bridge.gl(() -> PropertyEditing.applyProperties(Bridge.app(), copy));
+        Ui.toast(shell.activity(), Tr.t("ui_prop_pasted", "Properties pasted"));
+    }
+
+    private void resetTransform() {
+        Bridge.gl(() -> PropertyEditing.resetTransform(Bridge.app()));
+        Ui.toast(shell.activity(), Tr.t("ui_prop_reset_done", "Transform reset"));
     }
 
     private boolean allSectionsCollapsed() {
@@ -311,7 +337,9 @@ public class PropertiesPanel implements PanelHost.Panel {
         behaviorFirstChild = -1;
         behaviorSection = null;
         String type = (String) snap[2];
-        header.setText(Tr.t("ui_type_" + (type == null ? "" : type.toLowerCase()), type) + " · " + name);
+        int multi = Bridge.ready() ? Bridge.editor().getMultiSelection().size() : 0;
+        header.setText(Tr.t("ui_type_" + (type == null ? "" : type.toLowerCase()), type) + " · " + name
+                + (multi > 1 ? " · " + multi + " " + Tr.t("ui_prop_selected", "selected") : ""));
 
         LinkedHashMap<String, String[]> secs = is3dType(type) && sections3d != null && !sections3d.isEmpty() ? sections3d : sections;
         for (Map.Entry<String, String[]> sec : secs.entrySet()) {

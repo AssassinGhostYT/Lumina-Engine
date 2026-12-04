@@ -103,6 +103,7 @@ public class DockHost extends LinearLayout {
             setCollapsed(false);
             show(p);
         });
+        tab.setOnLongClickListener(v -> { tabMenu(p, v); return true; });
         Tut.tag(tab, "rail:" + p.getClass().getSimpleName().replace("Panel", "").toLowerCase());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(Ui.dp(c, 1), 0, Ui.dp(c, 1), 0);
@@ -113,6 +114,7 @@ public class DockHost extends LinearLayout {
             setCollapsed(false);
             show(p);
         });
+        rail.setOnLongClickListener(v -> { tabMenu(p, v); return true; });
         rail.setPadding(Ui.dp(c, 6), Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8));
         LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 40));
         railLp.setMargins(Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1));
@@ -166,6 +168,112 @@ public class DockHost extends LinearLayout {
         collapseBtn.setContentDescription(Tr.t(on ? "ui_expand" : "ui_collapse", on ? "Expand panel" : "Collapse panel"));
         Ui.prefs(c).edit().putBoolean(right ? "editor_dock_right_open" : "editor_dock_left_open", !on).apply();
         if (onSizeChanged != null) onSizeChanged.run();
+    }
+
+    private String orderKey() {
+        return right ? "editor_dock_order_right" : "editor_dock_order_left";
+    }
+
+    private void saveOrder() {
+        StringBuilder b = new StringBuilder();
+        for (PanelHost.Panel p : panels) {
+            if (b.length() > 0) b.append(',');
+            b.append(p.getClass().getSimpleName());
+        }
+        Ui.prefs(getContext()).edit().putString(orderKey(), b.toString()).apply();
+    }
+
+    /** Restores the tab order saved for this device (per dock side). */
+    public void restoreOrder() {
+        String saved = Ui.prefs(getContext()).getString(orderKey(), "");
+        if (saved.isEmpty() || panels.size() < 2) return;
+        ArrayList<PanelHost.Panel> sorted = new ArrayList<>();
+        for (String name : saved.split(",")) {
+            for (PanelHost.Panel p : panels)
+                if (p.getClass().getSimpleName().equals(name) && !sorted.contains(p)) { sorted.add(p); break; }
+        }
+        for (PanelHost.Panel p : panels) if (!sorted.contains(p)) sorted.add(p);
+        if (sorted.size() != panels.size()) return;
+        ArrayList<LinearLayout> oldTabs = new ArrayList<>(tabs);
+        ArrayList<ImageView> oldRails = new ArrayList<>(railIcons);
+        ArrayList<PanelHost.Panel> oldPanels = new ArrayList<>(panels);
+        panels.clear();
+        panels.addAll(sorted);
+        tabs.clear();
+        railIcons.clear();
+        for (PanelHost.Panel p : sorted) {
+            int old = oldPanels.indexOf(p);
+            tabs.add(oldTabs.get(old));
+            railIcons.add(oldRails.get(old));
+        }
+        rebuildTabViews();
+        select(current);
+    }
+
+    private void rebuildTabViews() {
+        Context c = getContext();
+        tabRow.removeAllViews();
+        for (LinearLayout tab : tabs) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(Ui.dp(c, 1), 0, Ui.dp(c, 1), 0);
+            tabRow.addView(tab, lp);
+        }
+        collapsedRail.removeAllViews();
+        for (ImageView rail : railIcons) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 40));
+            lp.setMargins(Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1));
+            collapsedRail.addView(rail, lp);
+        }
+    }
+
+    private void movePanel(PanelHost.Panel p, int delta) {
+        int from = panels.indexOf(p);
+        int to = Math.max(0, Math.min(panels.size() - 1, from + delta));
+        if (from < 0 || to == from) return;
+        panels.add(to, panels.remove(from));
+        tabs.add(to, tabs.remove(from));
+        railIcons.add(to, railIcons.remove(from));
+        rebuildTabViews();
+        saveOrder();
+        select(current);
+    }
+
+    private void tabMenu(PanelHost.Panel p, View anchor) {
+        new IconMenu(getContext())
+                .add(com.lumina.engine.R.drawable.ic_lumina_arrow_back, Tr.t("ui_move_left", "Move left"), () -> movePanel(p, -1))
+                .add(com.lumina.engine.R.drawable.ic_lumina_arrow_forward, Tr.t("ui_move_right", "Move right"), () -> movePanel(p, 1))
+                .divider()
+                .add(com.lumina.engine.R.drawable.ic_lumina_open_in_new, 0xFF64B5F6, Tr.t("ui_detach_panel", "Open in a floating window"), () -> detach(p))
+                .show(anchor);
+    }
+
+    /** Moves the current panel to its own window; closing it puts it back in the dock. */
+    private void detach(PanelHost.Panel p) {
+        if (!panels.contains(p) || !show(p)) return;
+        final View v = body.getChildCount() > 0 ? body.getChildAt(0) : null;
+        if (v == null) return;
+        body.removeAllViews();
+        Context c = getContext();
+        final android.app.Dialog d = new android.app.Dialog(c, android.R.style.Theme_Material_NoActionBar);
+        FrameLayout frame = new FrameLayout(c);
+        frame.setBackgroundColor(Ui.SURFACE);
+        ViewGroup parent = (ViewGroup) v.getParent();
+        if (parent != null) parent.removeView(v);
+        frame.addView(v, Ui.match());
+        d.setContentView(frame);
+        d.setOnDismissListener(x -> {
+            ViewGroup fp = (ViewGroup) v.getParent();
+            if (fp != null) fp.removeView(v);
+            body.addView(v, Ui.match());
+            if (current == p) p.onShown();
+            select(current);
+        });
+        d.show();
+        android.view.Window w = d.getWindow();
+        if (w != null) {
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            w.setBackgroundDrawableResource(android.R.color.transparent);
+        }
     }
 
     /** Shows a panel; if it is not one of the dock tabs, nothing changes. */
