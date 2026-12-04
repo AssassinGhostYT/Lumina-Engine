@@ -83,6 +83,7 @@ public final class Scene3DSettings {
 				v.put("__2d", String.valueOf(e.edit2D));
 				v.put("__behind", String.valueOf(e.show3DBehind));
 				v.put("__colliders", String.valueOf(Editor3D.showColliders));
+				v.put("__orientation", String.valueOf(Editor3D.showOrientation));
 			}
 			return v;
 		}, v -> build(a, v));
@@ -166,8 +167,10 @@ public final class Scene3DSettings {
 		col.addView(two, Ui.matchWrap());
 		final SwitchCompat behind = sw(a, Tr.t("s3cfg_behind", "Show the 3D world behind the 2D layer"), "true".equals(v.get("__behind")));
 		final SwitchCompat colliders = sw(a, Tr.t("s3cfg_colliders", "Show the collider of the selected element"), !"false".equals(v.get("__colliders")));
+		final SwitchCompat orientation = sw(a, Tr.t("s3cfg_orientation", "Show the orientation axes"), !"false".equals(v.get("__orientation")));
 		col.addView(behind, Ui.matchWrap());
 		col.addView(colliders, Ui.matchWrap());
+		col.addView(orientation, Ui.matchWrap());
 		final String[] eq = {Editor3D.editorQuality};
 		TextView q = Ui.text(a, Tr.t("s3cfg_editor_quality", "Editor quality") + ": " + Tr.t(eq[0], eq[0]), 14, Ui.TEXT);
 		q.setPadding(Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10));
@@ -188,7 +191,7 @@ public final class Scene3DSettings {
 					for (java.util.Map.Entry<String, View> e : editors.entrySet())
 						out.put(e.getKey(), ((EditText) e.getValue()).getText().toString().trim());
 					final String old = v.get("__old");
-					final boolean bSnap = snap.isChecked(), bLocal = local.isChecked(), bGrid = grid.isChecked(), bFloor = floor.isChecked(), b2d = two.isChecked(), bBehind = behind.isChecked(), bCol = colliders.isChecked();
+					final boolean bSnap = snap.isChecked(), bLocal = local.isChecked(), bGrid = grid.isChecked(), bFloor = floor.isChecked(), b2d = two.isChecked(), bBehind = behind.isChecked(), bCol = colliders.isChecked(), bOr = orientation.isChecked();
 					Bridge.gl(() -> {
 						LibgdxEditor ed = Bridge.editor();
 						PropertySet<String, Object> cfg = ed.getConfig();
@@ -209,6 +212,7 @@ public final class Scene3DSettings {
 						}
 						Editor3D.editorQuality = eq[0];
 						Editor3D.setShowColliders(bCol);
+						Editor3D.setShowOrientation(bOr);
 						try {
 							EditorAction.sceneConfigChanged(ed, old, cfg.toString());
 						} catch (Throwable ignored) {

@@ -95,7 +95,14 @@ public class DockHost extends LinearLayout {
         label.setMaxLines(1);
         label.setPadding(Ui.dp(c, 5), 0, 0, 0);
         tab.addView(label);
-        tab.setOnClickListener(v -> show(p));
+        tab.setOnClickListener(v -> {
+            if (!collapsed && current == p) {
+                setCollapsed(true);
+                return;
+            }
+            setCollapsed(false);
+            show(p);
+        });
         Tut.tag(tab, "rail:" + p.getClass().getSimpleName().replace("Panel", "").toLowerCase());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(Ui.dp(c, 1), 0, Ui.dp(c, 1), 0);

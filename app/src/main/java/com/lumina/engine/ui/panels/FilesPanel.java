@@ -69,6 +69,7 @@ public class FilesPanel implements PanelHost.Panel {
     private File rootDir, dir;
     private boolean gridMode = true, logsMode = false;
     private final boolean treeOnly;
+    private int lastLayoutWidth = -1;
     private String projectPath;
     private final Set<String> expanded = new HashSet<>();
     private final ArrayList<File> items = new ArrayList<>();
@@ -264,6 +265,10 @@ public class FilesPanel implements PanelHost.Panel {
             body.addView(treeScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int width = r - l;
+            if (width > 0 && width != lastLayoutWidth) applyLayout(c);
+        });
         applyLayout(c);
         return root;
     }
@@ -279,17 +284,25 @@ public class FilesPanel implements PanelHost.Panel {
             return;
         }
         if (grid == null) return;
-        boolean land = Ui.isLandscape(c);
-        int w = c.getResources().getDisplayMetrics().widthPixels;
-        int available = land ? (int) (w * 0.42f) : w;
-        int treeW = land ? Ui.dp(c, 170) : Math.max(Ui.dp(c, 150), (int) (available * 0.44f));
-        ViewGroup.LayoutParams tlp = treeScroll.getLayoutParams();
-        if (tlp != null) {
-            tlp.width = treeW;
-            treeScroll.setLayoutParams(tlp);
+        int available = root.getWidth() - root.getPaddingLeft() - root.getPaddingRight();
+        if (available <= 0) {
+            if (lastLayoutWidth < 0) root.post(() -> applyLayout(c));
+            return;
         }
-        int panelW = Math.max(Ui.dp(c, 140), available - treeW);
-        int span = gridMode ? Math.max(2, panelW / Ui.dp(c, 92)) : 1;
+        lastLayoutWidth = available;
+        boolean showTree = available >= Ui.dp(c, 340);
+        treeScroll.setVisibility(showTree ? View.VISIBLE : View.GONE);
+        int panelW = available;
+        if (showTree) {
+            int treeW = Math.min(Ui.dp(c, 180), Math.max(Ui.dp(c, 140), Math.round(available * 0.40f)));
+            ViewGroup.LayoutParams tlp = treeScroll.getLayoutParams();
+            if (tlp != null) {
+                tlp.width = treeW;
+                treeScroll.setLayoutParams(tlp);
+            }
+            panelW = Math.max(Ui.dp(c, 120), available - treeW);
+        }
+        int span = gridMode ? Math.max(1, panelW / Ui.dp(c, 92)) : 1;
         grid.setLayoutManager(new GridLayoutManager(c, span));
         adapter.notifyDataSetChanged();
     }

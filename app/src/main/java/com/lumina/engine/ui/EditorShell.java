@@ -101,7 +101,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private TextView playStatus;
     private ProgressBar playProgress;
     private BuildConsole console;
-    private ImageView consoleBtn;
     private LogcatConsole logcat;
     private BottomDock bottomDock;
     private ImageView logcatBtn;
@@ -838,12 +837,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         Scene3DSettings.onLayerChanged = this::refresh3DButtons;
         refresh3DButtons();
         // build errors: only there when the last build failed; opens / closes the console
-        consoleBtn = Ui.iconButton(c, R.drawable.ic_lumina_bug, Tr.t("console_title", "Errors"), v -> {
-            if (bottomDock != null) bottomDock.toggleErrors();
-        });
-        consoleBtn.setImageTintList(ColorStateList.valueOf(0xFFFF8A80));
-        t.addView(consoleBtn);
-        updateConsoleChip();
     }
 
     private ImageView layerBtn, view3dBtn;
@@ -1008,12 +1001,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             tab.setOnClickListener(v -> { if (!on) Bridge.gl(() -> Bridge.controls().actionOpenScene(name)); });
             sceneTabsRow.addView(tab, Ui.margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), c, 0, 0, 3, 0));
         }
-        ImageView add = Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("newScene", "New scene"), v -> sceneDialog(ControlLayer.SceneAction.CREATE, "Scene"));
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) add.getLayoutParams();
-        lp.width = Ui.dp(c, 30);
-        lp.height = Ui.dp(c, 28);
-        add.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
-        sceneTabsRow.addView(add);
     }
 
     private void showScenesMenu(View anchor) {
@@ -1426,10 +1413,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     }
 
     private void updateConsoleChip() {
-        if (consoleBtn == null) return;
-        boolean consoleOpen = bottomDock != null && bottomDock.isShowingErrors();
-        consoleBtn.setVisibility(console.count() > 0 ? VISIBLE : GONE);
-        consoleBtn.setSelected(consoleOpen);
         if (logcatBtn != null) logcatBtn.setSelected(bottomDock != null && bottomDock.isShowingLogcat());
     }
 

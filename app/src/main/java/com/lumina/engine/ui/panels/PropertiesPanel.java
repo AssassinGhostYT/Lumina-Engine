@@ -64,7 +64,7 @@ public class PropertiesPanel implements PanelHost.Panel {
     private LinearLayout searchBar;
     private EditText searchField;
     private String query = "";
-    private static final class Sec { View card, body; String title; ArrayList<View> rows = new ArrayList<>(); ArrayList<String> texts = new ArrayList<>(); }
+    private static final class Sec { View card, body; ImageView arrow; String title; ArrayList<View> rows = new ArrayList<>(); ArrayList<String> texts = new ArrayList<>(); }
     private final ArrayList<Sec> searchSecs = new ArrayList<>();
     private int behaviorFirstChild = -1;
     private String selectedName = null;
@@ -72,6 +72,7 @@ public class PropertiesPanel implements PanelHost.Panel {
     private final HashMap<String, View> editors = new HashMap<>();
     private final HashSet<String> collapsed = new HashSet<>();
     private String fieldsSignature = "";
+    private ImageView sectionsBtn;
     private com.lumina.engine.ui.behaviors.BehaviorSection behaviorSection;
     private final Runnable poll = this::pollValues;
     // prefab instance bar (see updateInstanceBar)
@@ -168,9 +169,33 @@ public class PropertiesPanel implements PanelHost.Panel {
     }
 
     @Override public View[] headerActions(Context c) {
+        sectionsBtn = Ui.iconButton(c, R.drawable.ic_lumina_expand_less, Tr.t("ui_prop_collapse_all", "Collapse all sections"), v -> toggleAllSections());
         ImageView search = Ui.iconButton(c, R.drawable.ic_lumina_search, Tr.t("ui_prop_search_btn", "Search"), v -> setSearchOpen(searchBar == null || searchBar.getVisibility() != View.VISIBLE));
         ImageView toBehaviors = Ui.iconButton(c, R.drawable.ic_lumina_layers, Tr.t("ui_prop_to_behaviors", "Go to behaviors"), v -> scrollToBehaviors());
-        return new View[]{toBehaviors, search};
+        return new View[]{toBehaviors, sectionsBtn, search};
+    }
+
+    private boolean allSectionsCollapsed() {
+        if (searchSecs.isEmpty()) return false;
+        for (Sec sc : searchSecs) if (!collapsed.contains(sc.title)) return false;
+        return true;
+    }
+
+    private void toggleAllSections() {
+        boolean collapse = !allSectionsCollapsed();
+        for (Sec sc : searchSecs) {
+            sc.body.setVisibility(collapse ? View.GONE : View.VISIBLE);
+            Ui.setDirIcon(sc.arrow, collapse ? R.drawable.ic_lumina_chevron_right : R.drawable.ic_lumina_expand_more);
+            if (collapse) collapsed.add(sc.title); else collapsed.remove(sc.title);
+        }
+        paintSectionsBtn();
+    }
+
+    private void paintSectionsBtn() {
+        if (sectionsBtn == null) return;
+        boolean all = allSectionsCollapsed();
+        sectionsBtn.setImageResource(all ? R.drawable.ic_lumina_expand_more : R.drawable.ic_lumina_expand_less);
+        sectionsBtn.setContentDescription(Tr.t(all ? "ui_prop_expand_all" : "ui_prop_collapse_all", all ? "Expand all sections" : "Collapse all sections"));
     }
 
     /** The layers icon in the header: scrolls down to the behaviors cards. */
@@ -309,6 +334,7 @@ public class PropertiesPanel implements PanelHost.Panel {
             behaviorSection = new com.lumina.engine.ui.behaviors.BehaviorSection(shell, content, name, v.get("behaviors"), v.get("scriptVars"));
         }
         applySearch();
+        paintSectionsBtn();
     }
 
     private void addSection(Context c, String title, ArrayList<String> fields) {
@@ -334,6 +360,7 @@ public class PropertiesPanel implements PanelHost.Panel {
         final Sec sec = new Sec();
         sec.card = card;
         sec.body = body;
+        sec.arrow = arrow;
         sec.title = Tr.t(title);
         searchSecs.add(sec);
         head.setOnClickListener(x -> {
@@ -341,6 +368,7 @@ public class PropertiesPanel implements PanelHost.Panel {
             body.setVisibility(col ? View.GONE : View.VISIBLE);
             Ui.setDirIcon(arrow, col ? R.drawable.ic_lumina_chevron_right : R.drawable.ic_lumina_expand_more);
             if (col) collapsed.add(title); else collapsed.remove(title);
+            paintSectionsBtn();
         });
 
         // pair x/y style floats on one row
@@ -363,6 +391,21 @@ public class PropertiesPanel implements PanelHost.Panel {
                 sec.rows.add(row);
                 sec.texts.add(searchText(f));
             }
+        }
+        if ("Transform 3D".equals(title) && "OBJ3D".equals(values.get("TYPE"))) {
+            LinearLayout b = Ui.button(c, R.drawable.ic_lumina_scale, Tr.t("uniform_scale", "Uniform scale"), true, null);
+            b.setOnClickListener(x -> com.lumina.engine.ui.NumberPad.show(c, Tr.t("uniform_scale", "Uniform scale"),
+                    values.get("Scale X") == null ? "1" : values.get("Scale X"), nv -> {
+                        float f;
+                        try { f = Float.parseFloat(nv.trim()); } catch (Exception ex) { return; }
+                        values.put("Scale X", String.valueOf(f));
+                        values.put("Scale Y", String.valueOf(f));
+                        values.put("Scale Z", String.valueOf(f));
+                        commit(() -> com.lumina.engine.editor.ui.sub.PropertyEditing.applyScaleUniform(Bridge.app(), f));
+                    }, null));
+            body.addView(b, Ui.margins(Ui.matchWrap(), c, 0, 10, 0, 4));
+            sec.rows.add(b);
+            sec.texts.add((Tr.t("uniform_scale", "Uniform scale") + " " + Tr.t("ui_tool_scale", "resize")).toLowerCase());
         }
         if ("Physics 3D".equals(title) && "OBJ3D".equals(values.get("TYPE")) && values.get("Body") != null && !"NONE".equalsIgnoreCase(values.get("Body"))
                 && !"EMPTY".equalsIgnoreCase(String.valueOf(values.get("Mesh")))) {

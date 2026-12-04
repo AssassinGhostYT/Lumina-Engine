@@ -183,6 +183,29 @@ public final class PropertyEditing {
         }
     }
 
+    /** Scale X / Y / Z of the selected 3D model to the same value, as one undo step. */
+    public static void applyScaleUniform(TestApp app, float f) {
+        try {
+            LibgdxEditor editor = app.getEditor();
+            PropertySet<String, Object> propertySet = ps(editor);
+            String[] keys = {"Scale X", "Scale Y", "Scale Z"};
+            String[] before = new String[keys.length * 2];
+            String[] after = new String[keys.length * 2];
+            for (int i = 0; i < keys.length; i++) {
+                before[i * 2] = keys[i];
+                before[i * 2 + 1] = propertySet.getString(keys[i]);
+                propertySet.put(keys[i], String.valueOf(f));
+                after[i * 2] = keys[i];
+                after[i * 2 + 1] = String.valueOf(f);
+            }
+            ((EditorItem) editor.getSelectedActor()).update();
+            EditorAction action = EditorAction.propertiesChanged(editor, editor.getSelectedActor().getName(), "scale", after, before);
+            if (action != null) action.updateEditorProperties().updateItemProperties();
+            editor.getSaveState();
+        } catch (Exception ignored) {
+        }
+    }
+
     /** type "image": path relative to the images folder (starts with "/"). */
     public static void applyImage(TestApp app, String field, String path) {
         LibgdxEditor editor = app.getEditor();

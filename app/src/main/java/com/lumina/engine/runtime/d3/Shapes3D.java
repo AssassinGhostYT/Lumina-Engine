@@ -76,7 +76,8 @@ public final class Shapes3D {
 		} else if (CONE.equals(shape)) {
 			b.cone(1f, 1f, 1f, seg);
 		} else if (PLANE.equals(shape)) {
-			b.box(1f, 0.0001f, 1f);
+			// a thin slab: 5 cm keeps the two faces apart (a 0.1 mm box z-fights and looks like a black plane)
+			b.box(1f, 0.05f, 1f);
 		} else if (QUAD.equals(shape)) {
 			b.rect(-0.5f, -0.5f, 0, 0.5f, -0.5f, 0, 0.5f, 0.5f, 0, -0.5f, 0.5f, 0, 0, 0, 1);
 		} else if (DISC.equals(shape)) {

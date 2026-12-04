@@ -4,6 +4,8 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.PerspectiveCamera;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Intersector;
 import com.badlogic.gdx.math.MathUtils;
@@ -47,6 +49,8 @@ public class Editor3D {
 	public boolean showGrid = true;
 	/** Dark editor floor under the 3D grid; editor-only visual aid. */
 	public boolean showPlatform = loadShowPlatform();
+	/** RGB X / Y / Z orientation gizmo in the top-right corner of the 3D view. */
+	public static boolean showOrientation = loadShowOrientation();
 	/** While editing the 2D layer: draw the 3D picture behind it (off = a normal 2D canvas with grid and frame). */
 	public boolean show3DBehind = false;
 	/** Draw the collider of the selected element (saved for the editor). */
@@ -71,6 +75,24 @@ public class Editor3D {
 		} catch (Throwable ignored) {
 		}
 		updateCamera();
+	}
+
+	private static boolean loadShowOrientation() {
+		try {
+			return Gdx.app.getPreferences("lumina_editor3d").getBoolean("showOrientation", true);
+		} catch (Throwable ignored) {
+			return true;
+		}
+	}
+
+	public static void setShowOrientation(boolean on) {
+		showOrientation = on;
+		try {
+			com.badlogic.gdx.Preferences p = Gdx.app.getPreferences("lumina_editor3d");
+			p.putBoolean("showOrientation", on);
+			p.flush();
+		} catch (Throwable ignored) {
+		}
 	}
 
 	private static boolean loadShowPlatform() {
@@ -232,6 +254,7 @@ public class Editor3D {
 		if ((showColliders || colliderEdit) && hasCollider(sel)) drawCollider(sel);
 		if (colliderEdit) drawColliderHandles(sel);
 		else drawGizmo();
+		if (showOrientation) drawOrientationGizmo();
 		Gdx.gl.glEnable(GL20.GL_BLEND);
 	}
 
@@ -484,6 +507,63 @@ public class Editor3D {
 		}
 		startCollider = null;
 		dragHandle = -1;
+	}
+
+	private SpriteBatch axisBatch;
+	private BitmapFont axisFont;
+
+	/** Small RGB X / Y / Z ball in the top-right corner, aligned with the orbit camera. */
+	private void drawOrientationGizmo() {
+		int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+		float d = Math.max(1f, Gdx.graphics.getDensity());
+		float r = Math.max(24f, Math.min(w, h) * 0.045f);
+		float margin = Math.max(16f, 14f * d);
+		float cx = w - r - margin;
+		float cy = h - r - Math.max(80f, 64f * d);
+		Vector3 right = new Vector3(cam.direction).crs(cam.up).nor();
+		Vector3 up = new Vector3(right).crs(cam.direction).nor();
+		Vector3[] world = {Vector3.X, Vector3.Y, Vector3.Z};
+		String[] names = {"X", "Y", "Z"};
+		float len = r * 0.78f;
+		screen.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
+		Gdx.gl.glEnable(GL20.GL_BLEND);
+		Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+		screen.begin(ShapeRenderer.ShapeType.Line);
+		screen.setColor(1f, 1f, 1f, 0.14f);
+		screen.circle(cx, cy, r, 36);
+		for (int i = 0; i < 3; i++) {
+			screen.setColor(AXIS_COLORS[i]);
+			screen.line(cx, cy, cx + world[i].dot(right) * len, cy + world[i].dot(up) * len);
+		}
+		screen.end();
+		screen.begin(ShapeRenderer.ShapeType.Filled);
+		screen.setColor(0.12f, 0.13f, 0.16f, 0.92f);
+		screen.circle(cx, cy, r * 0.13f, 16);
+		float dot = Math.max(3f, r * 0.085f);
+		for (int i = 0; i < 3; i++) {
+			screen.setColor(AXIS_COLORS[i]);
+			screen.circle(cx + world[i].dot(right) * len, cy + world[i].dot(up) * len, dot, 16);
+		}
+		screen.end();
+		if (axisBatch == null) {
+			try {
+				axisBatch = new SpriteBatch();
+				axisFont = new BitmapFont(Gdx.files.internal("files/default.fnt"));
+				axisFont.getData().setScale(Math.max(0.7f, Math.min(1.15f, r / 34f)));
+			} catch (Throwable ignored) {
+			}
+		}
+		if (axisBatch != null && axisFont != null) {
+			axisBatch.setProjectionMatrix(screen.getProjectionMatrix());
+			axisBatch.begin();
+			for (int i = 0; i < 3; i++) {
+				float lx = cx + world[i].dot(right) * len * 1.22f;
+				float ly = cy + world[i].dot(up) * len * 1.22f;
+				axisFont.setColor(AXIS_COLORS[i]);
+				axisFont.draw(axisBatch, names[i], lx - dot * 0.7f, ly + dot * 1.1f);
+			}
+			axisBatch.end();
+		}
 	}
 
 	private void drawGrid() {
@@ -966,6 +1046,8 @@ public class Editor3D {
 		world.dispose();
 		shapes.dispose();
 		screen.dispose();
+		if (axisBatch != null) axisBatch.dispose();
+		if (axisFont != null) axisFont.dispose();
 	}
 
 	/** Editor element of a 3D element by name (blocks / lists). */
