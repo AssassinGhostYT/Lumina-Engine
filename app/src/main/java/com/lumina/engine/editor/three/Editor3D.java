@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.PerspectiveCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Intersector;
@@ -53,6 +54,8 @@ public class Editor3D {
 	public boolean showPlatform = loadShowPlatform();
 	/** RGB X / Y / Z orientation gizmo in the top-right corner of the 3D view. */
 	public static boolean showOrientation = loadShowOrientation();
+	/** Horizontal space covered by the right dock, so the orientation gizmo stays visible. */
+	public float gizmoRightInset;
 	/** While editing the 2D layer: draw the 3D picture behind it (off = a normal 2D canvas with grid and frame). */
 	public boolean show3DBehind = false;
 	/** Draw the collider of the selected element (saved for the editor). */
@@ -514,59 +517,130 @@ public class Editor3D {
 
 	private SpriteBatch axisBatch;
 	private BitmapFont axisFont;
+	private final GlyphLayout axisLayout = new GlyphLayout();
+	/** Axis under the finger on the orientation gizmo; -1 none, -2 the ball. */
+	private int gizmoTouchAxis = -1;
 
-	/** Small RGB X / Y / Z ball in the top-right corner, aligned with the orbit camera. */
+	private float gizmoRadius() {
+		int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+		return Math.max(24f, Math.min(w, h) * 0.045f);
+	}
+
+	private float gizmoMargin() {
+		return Math.max(16f, 14f * Math.max(1f, Gdx.graphics.getDensity()));
+	}
+
+	private float gizmoCx(float r) {
+		int w = Gdx.graphics.getWidth();
+		float margin = gizmoMargin();
+		return Math.max(r + margin, w - r - margin - Math.max(0f, gizmoRightInset));
+	}
+
+	private float gizmoCy(float r) {
+		int h = Gdx.graphics.getHeight();
+		return h - r - Math.max(80f, 64f * Math.max(1f, Gdx.graphics.getDensity()));
+	}
+
+	/** Godot-style ball: coloured circles are clickable and snap the camera to that axis. */
 	private void drawOrientationGizmo() {
 		int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
-		float d = Math.max(1f, Gdx.graphics.getDensity());
-		float r = Math.max(24f, Math.min(w, h) * 0.045f);
-		float margin = Math.max(16f, 14f * d);
-		float cx = w - r - margin;
-		float cy = h - r - Math.max(80f, 64f * d);
+		float r = gizmoRadius();
+		float cx = gizmoCx(r), cy = gizmoCy(r);
 		Vector3 right = new Vector3(cam.direction).crs(cam.up).nor();
 		Vector3 up = new Vector3(right).crs(cam.direction).nor();
 		Vector3[] world = {Vector3.X, Vector3.Y, Vector3.Z};
 		String[] names = {"X", "Y", "Z"};
 		float len = r * 0.78f;
+		float posR = Math.max(6f, r * 0.20f), negR = Math.max(4f, r * 0.14f);
 		screen.getProjectionMatrix().setToOrtho2D(0, 0, w, h);
 		Gdx.gl.glEnable(GL20.GL_BLEND);
 		Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
 		screen.begin(ShapeRenderer.ShapeType.Line);
-		screen.setColor(1f, 1f, 1f, 0.14f);
-		screen.circle(cx, cy, r, 36);
+		screen.setColor(1f, 1f, 1f, 0.12f);
+		screen.circle(cx, cy, r, 40);
 		for (int i = 0; i < 3; i++) {
 			screen.setColor(AXIS_COLORS[i]);
 			screen.line(cx, cy, cx + world[i].dot(right) * len, cy + world[i].dot(up) * len);
 		}
 		screen.end();
 		screen.begin(ShapeRenderer.ShapeType.Filled);
-		screen.setColor(0.12f, 0.13f, 0.16f, 0.92f);
-		screen.circle(cx, cy, r * 0.13f, 16);
-		float dot = Math.max(3f, r * 0.085f);
+		for (int i = 0; i < 3; i++) {
+			screen.setColor(AXIS_COLORS[i].r, AXIS_COLORS[i].g, AXIS_COLORS[i].b, 0.28f);
+			screen.circle(cx - world[i].dot(right) * len, cy - world[i].dot(up) * len, negR, 16);
+		}
 		for (int i = 0; i < 3; i++) {
 			screen.setColor(AXIS_COLORS[i]);
-			screen.circle(cx + world[i].dot(right) * len, cy + world[i].dot(up) * len, dot, 16);
+			screen.circle(cx + world[i].dot(right) * len, cy + world[i].dot(up) * len, posR, 20);
 		}
+		screen.setColor(0.12f, 0.13f, 0.16f, 0.92f);
+		screen.circle(cx, cy, Math.max(3f, r * 0.08f), 16);
 		screen.end();
 		if (axisBatch == null) {
 			try {
 				axisBatch = new SpriteBatch();
 				axisFont = new BitmapFont(Gdx.files.internal("files/default.fnt"));
-				axisFont.getData().setScale(Math.max(0.7f, Math.min(1.15f, r / 34f)));
+				axisFont.getData().setScale(Math.max(0.7f, Math.min(1.3f, r / 30f)));
 			} catch (Throwable ignored) {
 			}
 		}
 		if (axisBatch != null && axisFont != null) {
 			axisBatch.setProjectionMatrix(screen.getProjectionMatrix());
 			axisBatch.begin();
+			axisFont.setColor(0.07f, 0.08f, 0.10f, 0.92f);
 			for (int i = 0; i < 3; i++) {
-				float lx = cx + world[i].dot(right) * len * 1.22f;
-				float ly = cy + world[i].dot(up) * len * 1.22f;
-				axisFont.setColor(AXIS_COLORS[i]);
-				axisFont.draw(axisBatch, names[i], lx - dot * 0.7f, ly + dot * 1.1f);
+				float lx = cx + world[i].dot(right) * len;
+				float ly = cy + world[i].dot(up) * len;
+				axisLayout.setText(axisFont, names[i]);
+				axisFont.draw(axisBatch, names[i], lx - axisLayout.width * 0.5f, ly + axisLayout.height * 0.5f);
 			}
 			axisBatch.end();
 		}
+	}
+
+	private int hitOrientationGizmo(float x, float y) {
+		int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+		float d = Math.max(1f, Gdx.graphics.getDensity());
+		float r = gizmoRadius();
+		float cx = gizmoCx(r), cy = gizmoCy(r);
+		float gx = x, gy = h - y;
+		float dist = Vector2.dst(gx, gy, cx, cy);
+		if (dist > r * 1.25f) return -1;
+		Vector3 right = new Vector3(cam.direction).crs(cam.up).nor();
+		Vector3 up = new Vector3(right).crs(cam.direction).nor();
+		Vector3[] world = {Vector3.X, Vector3.Y, Vector3.Z};
+		float len = r * 0.78f;
+		float hit = Math.max(12f * d, r * 0.26f);
+		int best = -1;
+		float bestD = hit;
+		for (int i = 0; i < 3; i++) {
+			for (int sign = 1; sign >= -1; sign -= 2) {
+				float ex = cx + sign * world[i].dot(right) * len;
+				float ey = cy + sign * world[i].dot(up) * len;
+				float dd = Vector2.dst(gx, gy, ex, ey);
+				if (dd < bestD) {
+					bestD = dd;
+					best = i * 2 + (sign < 0 ? 1 : 0);
+				}
+			}
+		}
+		return best >= 0 ? best : -2;
+	}
+
+	/** Snap the orbit camera to look along an axis: 0 +X, 1 -X, 2 +Y, ... */
+	private void setOrientationView(int id) {
+		int axis = id / 2;
+		boolean positive = id % 2 == 0;
+		if (axis == 0) {
+			yaw = positive ? 90 : -90;
+			pitch = 0;
+		} else if (axis == 1) {
+			yaw = 0;
+			pitch = positive ? -89 : 89;
+		} else {
+			yaw = positive ? 0 : 180;
+			pitch = 0;
+		}
+		updateCamera();
 	}
 
 	private void drawSelectionBox() {
@@ -801,6 +875,7 @@ public class Editor3D {
 		moved = false;
 		if (pointer == 1) {
 			// second finger: pan + pinch, cancel a gizmo drag
+			gizmoTouchAxis = -1;
 			cancelDrag();
 			if (dragHandle >= 0) endHandleDrag();
 			orbiting = false;
@@ -814,8 +889,17 @@ public class Editor3D {
 			return true;
 		}
 		if (pointer > 1) return true;
+		gizmoTouchAxis = -1;
 		lastX = downX = x;
 		lastY = downY = y;
+		if (showOrientation) {
+			int g = hitOrientationGizmo(x, y);
+			if (g != -1) {
+				gizmoTouchAxis = g;
+				orbiting = true;
+				return true;
+			}
+		}
 		if (boxSelect && !editor.isLocked3D()) {
 			boxDragging = true;
 			boxDownX = boxX = x;
@@ -917,6 +1001,13 @@ public class Editor3D {
 			pinchDist = -1;
 			pinchStartDist = -1;
 			orbiting = false;
+			return true;
+		}
+		if (gizmoTouchAxis != -1) {
+			int g = gizmoTouchAxis;
+			gizmoTouchAxis = -1;
+			orbiting = false;
+			if (!moved && g >= 0) setOrientationView(g);
 			return true;
 		}
 		if (boxDragging) {

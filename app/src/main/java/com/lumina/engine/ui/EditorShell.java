@@ -319,7 +319,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftDock.add(joints);
         }
         leftDock.setExpandedWidth(leftWidth);
-        leftDock.setOnSizeChanged(() -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); });
+        leftDock.setOnSizeChanged(() -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT);
         row.addView(leftDock, llp);
 
@@ -338,7 +338,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDock.add(variables);
             rightDock.add(joints);
             rightDock.setExpandedWidth(rightWidth);
-            rightDock.setOnSizeChanged(() -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); });
+            rightDock.setOnSizeChanged(() -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
 
             row.addView(dockResizer(c, rightDock, minRight, screen - leftWidth - minViewport, false),
                     new LinearLayout.LayoutParams(Ui.dp(c, 10), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -355,6 +355,19 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         leftDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_left_open", false));
         if (rightDock != null) rightDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_right_open", false));
         updateWorkspaceButtons();
+        post(this::syncGizmoInset);
+    }
+
+    /** Keeps the orientation gizmo clear of the right dock (and the top tools row). */
+    private void syncGizmoInset() {
+        if (!Bridge.ready()) return;
+        int inset = 0;
+        if (rightDock != null && rightDock.getVisibility() == View.VISIBLE && rightDock.getWidth() > 0)
+            inset = rightDock.getWidth() + Ui.dp(activity, 10);
+        final int px = inset;
+        Bridge.gl(() -> {
+            if (Bridge.editor() != null && Bridge.editor().get3D() != null) Bridge.editor().get3D().gizmoRightInset = px;
+        });
     }
 
     /** Assets dragged from the Files panel can be dropped on the viewport. */
@@ -712,9 +725,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         code.setImageTintList(ColorStateList.valueOf(0xFF64B5F6));
         into.addView(code);
         into.addView(Ui.iconButton(c, R.drawable.ic_lumina_logs, Tr.t("ui_logs", "Logs"), v -> { files.openLogs(); showPanel(files); }));
-        ImageView profilerBtn = Ui.iconButton(c, R.drawable.ic_lumina_bug, Tr.t("profiler_title", "Profiler"), v -> toggleProfiler());
-        profilerBtn.setImageTintList(ColorStateList.valueOf(0xFFFFB74D));
-        into.addView(profilerBtn);
         ImageView set = Ui.iconButton(c, R.drawable.ic_lumina_settings, Tr.t("settings", "Settings"), v -> showPanel(settings));
         Tut.tag(set, "tool:settings");
         into.addView(set);
@@ -823,6 +833,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDockBtn.setImageTintList(ColorStateList.valueOf(open ? Ui.ACCENT : Ui.TEXT));
         }
         if (logcatBtn != null) logcatBtn.setSelected(bottomDock != null && bottomDock.isShowingLogcat());
+        post(this::syncGizmoInset);
     }
 
     private LinearLayout buildTools(Context c, boolean vertical) {
