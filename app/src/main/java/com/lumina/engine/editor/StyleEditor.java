@@ -136,18 +136,14 @@ public class StyleEditor implements BlockEditor {
         return currentScene;
     }
 
-    // --- Bloque BlockEditor ---
+    // --- Bloque BlockEditor interface methods ---
     
-    /** The current scene being edited. */
     private com.lumina.engine.core.SceneTree currentSceneProp;
     
-    /** The currently selected node. */
     private com.lumina.engine.core.Node selectedNodeProp;
     
-    /** Reference to the game stage/imp. */
     private com.lumina.engine.runtime.Items.StageImp stageImp;
     
-    /** Creates a new editor instance. */
     @Override
     public void init() {
         this.currentSceneProp = null;
@@ -195,5 +191,11 @@ public class StyleEditor implements BlockEditor {
     public void nodeSelected(com.lumina.engine.core.Node node) {
         this.selectedNodeProp = node;
         // Notify panels
+    }
+    
+    @Override
+    public void propertiesUpdated(java.util.Map<String, Object> properties) {
+        // Implementation - call the StyleEditor's propertiesUpdated method
+        this.propertiesUpdated(properties);
     }
 }
