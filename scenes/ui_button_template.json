@@ -1,0 +1,51 @@
+{
+  "name": "UI Button Template",
+  "description": "Template de botón de interfaz basado en la estructura de Godot",
+  "format": "2d",
+  "nodes": [
+    {
+      "type": "Node2D",
+      "name": "Button",
+      "position": {"x": 0, "y": 0},
+      "rotation": {"x": 0, "y": 0},
+      "children": [
+        {
+          "type": "CollisionShape2D",
+          "name": "CollisionShape",
+          "position": {"x": 0, "y": 0},
+          "size": {"width": 150, "height": 50}
+        },
+        {
+          "type": "Sprite2D",
+          "name": "Sprite",
+          "position": {"x": 0, "y": 0},
+          "rotation": {"x": 0, "y": 0},
+          "texture": "res://assets/button.png"
+        },
+        {
+          "type": "Area2D",
+          "name": "Area",
+          "position": {"x": 0, "y": 0},
+          "rotation": {"x": 0, "y": 0},
+          "children": [
+            {
+              "type": "Button",
+              "name": "ButtonNode",
+              "position": {"x": 0, "y": 0},
+              "rotation": {"x": 0, "y": 0},
+              "text": "Presionar",
+              "size": {"width": 150, "height": 50}
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "behaviors": [
+    {
+      "name": "Button Click",
+      "description": "Acción al hacer clic en el botón",
+      "script": "com.lumina.engine.behaviors.lib.on_click"
+    }
+  ]
+}

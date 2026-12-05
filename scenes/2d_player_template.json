@@ -1,0 +1,50 @@
+{
+  "name": "2D Player Template",
+  "description": "Template de jugador 2D basado en la estructura de Godot",
+  "format": "2d",
+  "nodes": [
+    {
+      "type": "Node2D",
+      "name": "Player",
+      "position": {"x": 0, "y": 0},
+      "rotation": {"x": 0, "y": 0},
+      "children": [
+        {
+          "type": "Area2D",
+          "name": "Hitbox",
+          "position": {"x": 0, "y": 0},
+          "rotation": {"x": 0, "y": 0},
+          "children": [
+            {
+              "type": "CollisionShape2D",
+              "name": "CollisionShape",
+              "position": {"x": 0, "y": 0},
+              "size": {"width": 32, "height": 32}
+            }
+          ]
+        },
+        {
+          "type": "Sprite2D",
+          "name": "Sprite",
+          "position": {"x": 0, "y": -16},
+          "rotation": {"x": 0, "y": 0},
+          "texture": "res://assets/player.png"
+        },
+        {
+          "type": "Camera2D",
+          "name": "Camera",
+          "position": {"x": 0, "y": 0},
+          "rotation": {"x": 0, "y": 0},
+          "current_2d_camera": true
+        }
+      ]
+    }
+  ],
+  "behaviors": [
+    {
+      "name": "Movement",
+      "description": "Movimiento del jugador con teclas directionales",
+      "script": "com.lumina.engine.behaviors.lib.movement"
+    }
+  ]
+}
