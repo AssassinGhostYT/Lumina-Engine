@@ -5,15 +5,15 @@ import com.lumina.engine.core.SceneTree;
 import com.lumina.engine.core.Node;
 
 /**
- * Panel base inspirado en Godot que contiene la estructura de paneles.
- * Replica la distribución clásica de Godot:
+ * Panel base que contiene la estructura de paneles.
+ * Replica la distribución clásica:
  * - Panel superior (toolbar)
  * - Panel izquierdo (scene/tree)
  * - Panel derecho (Inspector)
  * - Panel inferior (consola)
  * - Área central de edición
  */
-public abstract class GodotPanel {
+public abstract class Panel {
 
     // Panel types inspired by Godot
     public enum PanelType {

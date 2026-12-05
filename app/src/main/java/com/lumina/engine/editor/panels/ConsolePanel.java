@@ -6,7 +6,7 @@ import com.lumina.engine.editor.BlockEditor;
  * Panel inferior inspirado en Godot que muestra la consola de salida.
  * Equivalente a Godot's "Console Dock".
  */
-public class ConsolePanel extends GodotPanel {
+public class ConsolePanel extends Panel {
 
     private StringBuilder consoleOutput = new StringBuilder();
     private int maxLines = 100;
