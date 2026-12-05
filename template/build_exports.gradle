@@ -1,31 +1,35 @@
 // Export configurations for Lumina Engine
-apply plugin: 'java'
+// NOTE: This script is applied AFTER the android plugin, so we only
+// define tasks, we do NOT apply the java plugin again.
 
 // Windows 64-bit export task
-task windowsExport(type: Exec) {
+task windowsExec {
     description 'Export template for Windows 64-bit'
-    command 'echo "Windows 64-bit export placeholder"'
+    doLast {
+        println "Windows 64-bit export placeholder"
+    }
 }
 
 // MacOS export task
-task macosExec(type: Exec) {
+task macosExec {
     description 'Export template for macOS'
-    command 'echo "macOS export placeholder"'
+    doLast {
+        println "macOS export placeholder"
+    }
 }
 
 // Linux export task
-task linuxExec(type: Exec) {
+task linuxExec {
     description 'Export template for Linux'
-    command 'echo "Linux export placeholder"'
-}
-
-// Android export (already existing)
-android {
-    // Keep existing android config
+    doLast {
+        println "Linux export placeholder"
+    }
 }
 
 // HTML5 export task
-task html5Exec(type: Exec) {
+task html5Exec {
     description 'Export template for HTML5'
-    command 'echo "HTML5 export placeholder"'
+    doLast {
+        println "HTML5 export placeholder"
+    }
 }
