@@ -1002,6 +1002,37 @@ public class LibgdxEditor extends Stage {
 		return save;
 	}
 
+	/** Newest first; used by the editor's history panel. */
+	public ArrayList<String> undoHistory() {
+		ArrayList<String> out = new ArrayList<String>();
+		if (!newUndoRedoSystem) return out;
+		for (int i = undoNStack.size() - 1; i >= 0; i--) {
+			String m = undoNStack.get(i).get("message");
+			out.add(m == null || m.isEmpty() ? "step" : m);
+		}
+		return out;
+	}
+
+	/** Newest first; the first entry is the next action redo() will repeat. */
+	public ArrayList<String> redoHistory() {
+		ArrayList<String> out = new ArrayList<String>();
+		if (!newUndoRedoSystem) return out;
+		for (int i = redoNStack.size() - 1; i >= 0; i--) {
+			String m = redoNStack.get(i).get("message");
+			out.add(m == null || m.isEmpty() ? "step" : m);
+		}
+		return out;
+	}
+
+	/** Undo {@code steps} actions (used when a history row is tapped). */
+	public void undoSteps(int steps) {
+		for (int i = 0; i < steps && canUndo(); i++) undo();
+	}
+
+	public void redoSteps(int steps) {
+		for (int i = 0; i < steps && canRedo(); i++) redo();
+	}
+
 	public boolean canUndo() {
 		return ((newUndoRedoSystem ? undoNStack : undoList).size() > 0);
 	}

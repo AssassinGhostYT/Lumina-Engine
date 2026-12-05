@@ -1,8 +1,10 @@
 package com.lumina.engine.editor.three;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Camera;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.PerspectiveCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
@@ -36,13 +38,20 @@ import com.lumina.engine.runtime.d3.World3D;
 public class Editor3D {
 	public final LibgdxEditor editor;
 	public final World3D world;
-	public final PerspectiveCamera cam = new PerspectiveCamera(60, 16, 9);
+	public final PerspectiveCamera perspectiveCam = new PerspectiveCamera(60, 16, 9);
+	public final OrthographicCamera orthoCam = new OrthographicCamera();
+	public Camera cam = perspectiveCam;
+	public boolean orthographic = false;
 	private final ShapeRenderer shapes = new ShapeRenderer();
 	/** Orbit camera: target point, angles (degrees), distance. */
 	public final Vector3 target = new Vector3(0, 0.5f, 0);
 	public float yaw = 35, pitch = -28, distance = 14;
-	/** Snap moves to 0.25 m, rotations to 15 degrees, scales to 0.1. */
+	/** Snap moves, rotations and scales to the steps below. */
 	public boolean snap = false;
+	/** Snap steps: meters, degrees and scale factor. */
+	public float snapMove = loadSnap("snapMove", 0.25f);
+	public float snapRotate = loadSnap("snapRotate", 15f);
+	public float snapScale = loadSnap("snapScale", 0.1f);
 	/** Gizmo axes follow the element's rotation (move / scale). */
 	public boolean localAxes = false;
 	/** Touches go to the 2D layer (HUD / UI elements) instead of the 3D world. */
@@ -50,8 +59,6 @@ public class Editor3D {
 	/** Drag on the viewport draws a rectangle and selects every element inside it. */
 	public boolean boxSelect = false;
 	public boolean showGrid = true;
-	/** Dark editor floor under the 3D grid; editor-only visual aid. */
-	public boolean showPlatform = loadShowPlatform();
 	/** RGB X / Y / Z orientation gizmo in the top-right corner of the 3D view. */
 	public static boolean showOrientation = loadShowOrientation();
 	/** Horizontal space covered by the right dock, so the orientation gizmo stays visible. */
@@ -82,6 +89,28 @@ public class Editor3D {
 		updateCamera();
 	}
 
+	private static float loadSnap(String key, float def) {
+		try {
+			return Gdx.app.getPreferences("lumina_editor3d").getFloat(key, def);
+		} catch (Throwable ignored) {
+			return def;
+		}
+	}
+
+	public void setSnapSteps(float move, float rotate, float scale) {
+		snapMove = Math.max(0.001f, move);
+		snapRotate = Math.max(0.1f, rotate);
+		snapScale = Math.max(0.001f, scale);
+		try {
+			com.badlogic.gdx.Preferences p = Gdx.app.getPreferences("lumina_editor3d");
+			p.putFloat("snapMove", snapMove);
+			p.putFloat("snapRotate", snapRotate);
+			p.putFloat("snapScale", snapScale);
+			p.flush();
+		} catch (Throwable ignored) {
+		}
+	}
+
 	private static boolean loadShowOrientation() {
 		try {
 			return Gdx.app.getPreferences("lumina_editor3d").getBoolean("showOrientation", true);
@@ -95,23 +124,6 @@ public class Editor3D {
 		try {
 			com.badlogic.gdx.Preferences p = Gdx.app.getPreferences("lumina_editor3d");
 			p.putBoolean("showOrientation", on);
-			p.flush();
-		} catch (Throwable ignored) {
-		}
-	}
-
-	private static boolean loadShowPlatform() {
-		try {
-			return Gdx.app.getPreferences("lumina_editor3d").getBoolean("showPlatform", true);
-		} catch (Throwable ignored) {
-			return true;
-		}
-	}
-
-	public static void setShowPlatform(boolean on) {
-		try {
-			com.badlogic.gdx.Preferences p = Gdx.app.getPreferences("lumina_editor3d");
-			p.putBoolean("showPlatform", on);
 			p.flush();
 		} catch (Throwable ignored) {
 		}
@@ -167,15 +179,38 @@ public class Editor3D {
 		pitch = MathUtils.clamp(pitch, -89, 89);
 		distance = MathUtils.clamp(distance, 0.5f, 600f);
 		float cp = MathUtils.cosDeg(pitch), sp = MathUtils.sinDeg(pitch);
-		cam.position.set(target.x + MathUtils.sinDeg(yaw) * cp * distance, target.y - sp * distance, target.z + MathUtils.cosDeg(yaw) * cp * distance);
-		cam.up.set(Vector3.Y);
-		cam.lookAt(target);
-		cam.viewportWidth = Math.max(1, Gdx.graphics.getWidth());
-		cam.viewportHeight = Math.max(1, Gdx.graphics.getHeight());
-		cam.far = Math.max(200f, distance * 20f);
-		// a farther near plane = much finer depth: close surfaces (a road on the grass) no longer flicker
-		cam.near = MathUtils.clamp(distance * 0.02f, 0.05f, 0.6f);
-		cam.update();
+		Vector3 pos = new Vector3(target.x + MathUtils.sinDeg(yaw) * cp * distance, target.y - sp * distance, target.z + MathUtils.cosDeg(yaw) * cp * distance);
+		int vw = Math.max(1, Gdx.graphics.getWidth()), vh = Math.max(1, Gdx.graphics.getHeight());
+		if (orthographic) {
+			orthoCam.position.set(pos);
+			orthoCam.up.set(Vector3.Y);
+			orthoCam.lookAt(target);
+			orthoCam.viewportWidth = vw;
+			orthoCam.viewportHeight = vh;
+			float worldHeight = 2f * distance * (float) Math.tan(Math.toRadians(30));
+			orthoCam.zoom = worldHeight / vh;
+			orthoCam.near = 0.05f;
+			orthoCam.far = Math.max(200f, distance * 20f);
+			orthoCam.update();
+			cam = orthoCam;
+		} else {
+			perspectiveCam.position.set(pos);
+			perspectiveCam.up.set(Vector3.Y);
+			perspectiveCam.lookAt(target);
+			perspectiveCam.viewportWidth = vw;
+			perspectiveCam.viewportHeight = vh;
+			perspectiveCam.far = Math.max(200f, distance * 20f);
+			// a farther near plane = much finer depth: close surfaces (a road on the grass) no longer flicker
+			perspectiveCam.near = MathUtils.clamp(distance * 0.02f, 0.05f, 0.6f);
+			perspectiveCam.update();
+			cam = perspectiveCam;
+		}
+	}
+
+	public void setOrthographic(boolean on) {
+		if (orthographic == on) return;
+		orthographic = on;
+		updateCamera();
 	}
 
 	// ------------------------------------------------------------------ views
@@ -664,14 +699,6 @@ public class Editor3D {
 		float gy = Math.min(0.05f, 0.0015f * distance);
 		shapes.translate(0, gy, 0);
 		Gdx.gl.glDepthMask(false);
-		if (showPlatform) {
-			shapes.begin(ShapeRenderer.ShapeType.Filled);
-			shapes.setColor(0.16f, 0.17f, 0.2f, 0.96f);
-			float extent = n * step;
-			float depth = Math.min(1.2f, Math.max(0.35f, step * 0.35f));
-			shapes.box(cx - extent, -0.006f - depth, cz - extent, extent * 2f, depth, extent * 2f);
-			shapes.end();
-		}
 		shapes.begin(ShapeRenderer.ShapeType.Line);
 		for (int i = -n; i <= n; i++) {
 			float a = i % 5 == 0 ? 0.35f : 0.16f;
@@ -750,6 +777,8 @@ public class Editor3D {
 
 	private final Vector3 origin = new Vector3();
 	private final Vector3[] axes = {new Vector3(), new Vector3(), new Vector3()};
+	/** Plane handles: 4 = XY, 5 = XZ, 6 = YZ. */
+	private static final int[][] PLANE_AXES = {{0, 1}, {0, 2}, {1, 2}};
 	private static final Color[] AXIS_COLORS = {new Color(0.95f, 0.3f, 0.3f, 1), new Color(0.35f, 0.85f, 0.35f, 1), new Color(0.3f, 0.55f, 1f, 1)};
 	private float gizmoLen;
 
@@ -791,6 +820,25 @@ public class Editor3D {
 				}
 			}
 		}
+		if ("MOVE".equals(m)) {
+			for (int pi = 0; pi < 3; pi++) {
+				int a = PLANE_AXES[pi][0], b = PLANE_AXES[pi][1];
+				Color base = AXIS_COLORS[3 - a - b];
+				if (dragAxis == 4 + pi) shapes.setColor(Color.YELLOW);
+				else shapes.setColor(base.r, base.g, base.b, 0.42f);
+				Vector3 c = planeCenter(pi, new Vector3());
+				Vector3 sa = new Vector3(axes[a]).scl(gizmoLen * 0.10f);
+				Vector3 sb = new Vector3(axes[b]).scl(gizmoLen * 0.10f);
+				Vector3 p0 = new Vector3(c).add(sa).add(sb);
+				Vector3 p1 = new Vector3(c).add(sa).sub(sb);
+				Vector3 p2 = new Vector3(c).sub(sa).sub(sb);
+				Vector3 p3 = new Vector3(c).sub(sa).add(sb);
+				shapes.line(p0, p1);
+				shapes.line(p1, p2);
+				shapes.line(p2, p3);
+				shapes.line(p3, p0);
+			}
+		}
 		if (!"ROTATE".equals(m)) {
 			shapes.setColor(dragAxis == 3 ? Color.YELLOW : Color.WHITE);
 			float h = gizmoLen * 0.1f;
@@ -798,6 +846,11 @@ public class Editor3D {
 		}
 		shapes.end();
 		Gdx.gl.glLineWidth(1f);
+	}
+
+	private Vector3 planeCenter(int pi, Vector3 out) {
+		int a = PLANE_AXES[pi][0], b = PLANE_AXES[pi][1];
+		return out.set(origin).mulAdd(axes[a], gizmoLen * 0.34f).mulAdd(axes[b], gizmoLen * 0.34f);
 	}
 
 	private void ring(Vector3 c, Vector3 axis, float r, int seg) {
@@ -826,6 +879,15 @@ public class Editor3D {
 	private final Vector3 dragStartWorld = new Vector3(), startPos = new Vector3(), startScale = new Vector3(), startRot = new Vector3();
 	private float accum;
 
+	private Ray pickRay(float x, float y) {
+		if (cam instanceof PerspectiveCamera) return ((PerspectiveCamera) cam).getPickRay(x, y);
+		Vector3 near = new Vector3(x, y, 0);
+		Vector3 far = new Vector3(x, y, 1);
+		cam.unproject(near);
+		cam.unproject(far);
+		return new Ray(near, far.sub(near).nor());
+	}
+
 	private Vector2 toScreen(Vector3 world, Vector2 out) {
 		Vector3 p = tmp3.set(world);
 		cam.project(p);
@@ -843,6 +905,11 @@ public class Editor3D {
 		Vector2 p = new Vector2(x, y), o = toScreen(origin, new Vector2());
 		float tol = Math.max(28f, Gdx.graphics.getWidth() * 0.025f);
 		if (!"ROTATE".equals(m) && p.dst(o) < tol * 1.1f) return 3;
+		if ("MOVE".equals(m)) {
+			for (int pi = 0; pi < 3; pi++) {
+				if (toScreen(planeCenter(pi, new Vector3()), new Vector2()).dst(p) < tol * 0.85f) return 4 + pi;
+			}
+		}
 		int best = -1;
 		float bestD = tol;
 		for (int i = 0; i < 3; i++) {
@@ -1042,7 +1109,7 @@ public class Editor3D {
 
 	/** Element under a screen point: lights / cameras icons first, then models. */
 	public Actor pick(float x, float y) {
-		Ray ray = cam.getPickRay(x, y);
+		Ray ray = pickRay(x, y);
 		Actor best = null;
 		float bestD = Float.MAX_VALUE;
 		for (Actor a : editor.getActors()) {
@@ -1078,13 +1145,22 @@ public class Editor3D {
 		startRot.set(ps.getFloat("Rotation X"), ps.getFloat("Rotation Y"), ps.getFloat("Rotation Z"));
 		startScale.set(ps.getFloat("Scale X"), ps.getFloat("Scale Y"), ps.getFloat("Scale Z"));
 		accum = 0;
-		groundPoint(x, y, startPos.y, dragStartWorld);
+		if (dragAxis >= 4) {
+			int[] pa = PLANE_AXES[dragAxis - 4];
+			planePoint(3 - pa[0] - pa[1], startPos, x, y, dragStartWorld);
+		} else groundPoint(x, y, startPos.y, dragStartWorld);
 	}
 
 	private boolean groundPoint(float x, float y, float height, Vector3 out) {
-		Ray r = cam.getPickRay(x, y);
+		Ray r = pickRay(x, y);
 		Plane p = new Plane(Vector3.Y, -height);
 		return Intersector.intersectRayPlane(r, p, out);
+	}
+
+	private boolean planePoint(int normalAxis, Vector3 onPlane, float x, float y, Vector3 out) {
+		Ray r = pickRay(x, y);
+		Vector3 n = axes[normalAxis];
+		return Intersector.intersectRayPlane(r, new Plane(n, -n.dot(onPlane)), out);
 	}
 
 	private void drag(float x, float y, float dx, float dy) {
@@ -1092,7 +1168,17 @@ public class Editor3D {
 		if (it == null) return;
 		PropertySet<String, Object> ps = it.getPropertySet();
 		String m = mode();
-		if (dragAxis == 3) {
+		if (dragAxis >= 4) {
+			int[] pa = PLANE_AXES[dragAxis - 4];
+			Vector3 now = new Vector3();
+			if (planePoint(3 - pa[0] - pa[1], startPos, x, y, now)) {
+				Vector3 d = now.sub(dragStartWorld);
+				Vector3 np = new Vector3(startPos).mulAdd(axes[pa[0]], d.dot(axes[pa[0]])).mulAdd(axes[pa[1]], d.dot(axes[pa[1]]));
+				put(ps, "x", snapM(np.x));
+				put(ps, "y", snapM(np.y));
+				put(ps, "z", snapM(np.z));
+			}
+		} else if (dragAxis == 3) {
 			if ("SCALE".equals(m)) {
 				accum += (dx - dy) * 0.01f;
 				float k = Math.max(0.01f, 1f + accum);
@@ -1138,15 +1224,15 @@ public class Editor3D {
 	}
 
 	private float snapM(float v) {
-		return snap ? MathUtils.round(v * 4f) / 4f : MathUtils.round(v * 1000f) / 1000f;
+		return snap ? MathUtils.round(v / snapMove) * snapMove : MathUtils.round(v * 1000f) / 1000f;
 	}
 
 	private float snapR(float v) {
-		return snap ? MathUtils.round(v / 15f) * 15f : MathUtils.round(v * 10f) / 10f;
+		return snap ? MathUtils.round(v / snapRotate) * snapRotate : MathUtils.round(v * 10f) / 10f;
 	}
 
 	private float snapS(float v) {
-		return snap ? Math.max(0.1f, MathUtils.round(v * 10f) / 10f) : MathUtils.round(v * 1000f) / 1000f;
+		return snap ? Math.max(snapScale, MathUtils.round(v / snapScale) * snapScale) : MathUtils.round(v * 1000f) / 1000f;
 	}
 
 	private static void put(PropertySet<String, Object> ps, String k, float v) {

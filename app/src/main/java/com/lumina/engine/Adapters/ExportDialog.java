@@ -34,6 +34,8 @@ public class ExportDialog {
 	public static ImageView icon;
 	public static int RECIEVE_ICON=109;
 	public static String imgPath="";
+	/** Format chosen before the save picker: false = APK (install), true = AAB (Google Play). */
+	public static boolean pendingAab=false;
 	private static String iconProject="";
 	private static ActivityResultLauncher<String> galleryLauncher;
 
@@ -76,11 +78,25 @@ public class ExportDialog {
 
 	private static String t(String k, String d){ return Tr.t(k, d); }
 
+	/** Ask APK or AAB, remember the choice and then let the caller open the save picker. */
+	public static void chooseFormat(Context context, Runnable afterChoice){
+		Tr.init(context);
+		new AlertDialog.Builder(context)
+			.setTitle(t("export_format","Export format"))
+			.setItems(new String[]{
+				t("export_format_apk","APK · install on a phone"),
+				t("export_format_aab","AAB · publish on Google Play")},
+				(d,w)->{ pendingAab = w == 1; if(afterChoice != null) afterChoice.run(); })
+			.setNegativeButton(t("export_cancel","Cancel"),null)
+			.show();
+	}
+
 	public static void showFor(final Context context,final String project,Uri savePath){
 		Tr.init(context);
 		final SharedPreferences sh = context.getSharedPreferences("export",Context.MODE_PRIVATE);
 		final AlertDialog dialog = new AlertDialog.Builder(context).create();
 		final boolean land = Ui.isLandscape(context);
+		final boolean aab = pendingAab;
 		iconProject = project;
 		imgPath = currentIcon(project);
 
@@ -92,8 +108,8 @@ public class ExportDialog {
 		header.addView(hi);
 		LinearLayout ht = Ui.column(context);
 		ht.setPadding(Ui.dp(context,12),0,0,0);
-		ht.addView(Ui.title(context,t("export_title","Export the game as APK")));
-		TextView sub = Ui.text(context,new File(project).getName(),12.5f,Ui.TEXT_3);
+		ht.addView(Ui.title(context,aab?t("export_title_aab","Export the game as AAB"):t("export_title","Export the game as APK")));
+		TextView sub = Ui.text(context,new File(project).getName()+" · "+(aab?"AAB (Google Play)":"APK"),12.5f,Ui.TEXT_3);
 		sub.setSingleLine(true);
 		ht.addView(sub);
 		header.addView(ht,Ui.weight(1));
@@ -189,6 +205,12 @@ public class ExportDialog {
 		form.addView(label(context,t("export_options","Options")));
 		form.addView(mergeRow,Ui.matchWrap());
 		form.addView(armRow,Ui.matchWrap());
+		try {
+			com.lumina.engine.Helpers.SigningManager.Info si = com.lumina.engine.Helpers.SigningManager.ensure(context);
+			TextView sign = Ui.text(context,t("export_signature","Signature")+" · SHA-256 "+si.sha256,10.5f,Ui.TEXT_3);
+			sign.setPadding(Ui.dp(context,4),Ui.dp(context,8),Ui.dp(context,4),0);
+			form.addView(sign,Ui.matchWrap());
+		} catch(Throwable ignored){}
 
 		LinearLayout body = new LinearLayout(context);
 		body.setPadding(Ui.dp(context,16),Ui.dp(context,8),Ui.dp(context,16),Ui.dp(context,12));
@@ -221,8 +243,8 @@ public class ExportDialog {
 			if(data==null) return;
 			sh.edit().putBoolean(project+"-arm",arm.isChecked()).putBoolean(project+"-merge",merge.isChecked()).apply();
 			ExportThread.mergeTilesets = merge.isChecked();
-			ExportThread.armOnly = arm.isChecked();
-			new ExportThread(context,project,savePath,imgPath,data).start();
+			ExportThread.armOnly = arm.isChecked() && !aab;
+			new ExportThread(context,project,savePath,imgPath,data,aab).start();
 			dialog.dismiss();
 		});
 		LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,Ui.dp(context,42));

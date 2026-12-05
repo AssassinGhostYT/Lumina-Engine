@@ -55,6 +55,7 @@ public final class BuiltIns {
 			LookAtTarget.class,
 			LookAtTarget3D.class,
 			MovingPlatform.class,
+			NavMeshAgent3D.class,
 			OpenSceneOnClick.class,
 			Orbit.class,
 			Orbit3D.class,

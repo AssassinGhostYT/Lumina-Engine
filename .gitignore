@@ -3,6 +3,7 @@
 *.aar
 *.ap_
 *.aab
+!app/src/main/assets/files/template-base.aab
 
 # Files for the ART/Dalvik VM
 *.dex

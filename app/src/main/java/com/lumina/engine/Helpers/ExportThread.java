@@ -27,13 +27,18 @@ public class ExportThread extends Thread {
 	String img;
 	String state_prefix="";
 	String scenesDexInfo="missing";
+	boolean aab;
 	/** Export option: pack the small images into a few tileset pages (see TilesetPacker). */
 	public static boolean mergeTilesets=false;
 	/** Leave out the x86 / x86_64 libraries (phones are ARM): a smaller APK. */
 	public static boolean armOnly=false;
 	public static String TEMPLATE_NOT_FOUND="Template apk not found!";
 	public ExportThread(Context ctx,String p,Uri savePath,String imgPath,String[] manifestV){
+		this(ctx,p,savePath,imgPath,manifestV,false);
+	}
+	public ExportThread(Context ctx,String p,Uri savePath,String imgPath,String[] manifestV,boolean aabExport){
 		context = ctx;
+		aab = aabExport;
 		dialog = new AlertDialog.Builder(context).create();
 		//temp2 = FileUtil.getPackageDataDir(context)+export_path;
 		apk_path = FileUtil.getPackageDataDir(context)+apk_path;
@@ -150,20 +155,41 @@ public class ExportThread extends Thread {
 			//FileUtil.copyFile(apk_path,dataDir+"/export.apk");
 			
 			Utils.zipFolderContents(export_temp,dataDir+"/export.apk","");
-			stripNatives(dataDir+"/export.apk");
-			onProgress(com.lumina.engine.ui.Tr.t("export_p_sign","Signing..."));
-			
-			FileUtil.writeFile(dataDir+"/export.sign.apk","");
-			SignUtil.sign(context,dataDir+"/export.apk",dataDir+"/export.sign.apk");
+			if(!aab) stripNatives(dataDir+"/export.apk");
+			onProgress(aab?com.lumina.engine.ui.Tr.t("export_p_aab","Building the AAB for Google Play...")
+				:com.lumina.engine.ui.Tr.t("export_p_sign","Signing..."));
+			String signed;
+			if(aab){
+				java.io.File out = new java.io.File(dataDir+"/export.sign.aab");
+				try {
+					AabExporter.build(context,new java.io.File(dataDir+"/export.apk"),out,img,
+						manifest_values.length>2?manifest_values[2]:"com.lumina.engine.game",
+						Integer.parseInt(manifest_values[0]),
+						manifest_values.length>1?manifest_values[1]:"1.0",
+						manifest_values.length>3?manifest_values[3]:"My Game",
+						"1".equals(manifest_values.length>4?manifest_values[4]:"0"));
+				} catch(Throwable t){
+					onError("No se pudo crear el AAB firmado:\n"+Log.getStackTraceString(t));
+					return;
+				}
+				signed = out.getAbsolutePath();
+			} else {
+				FileUtil.writeFile(dataDir+"/export.sign.apk","");
+				try {
+					SigningManager.signApk(context,dataDir+"/export.apk",dataDir+"/export.sign.apk");
+				} catch(Throwable t){
+					onProgress("Release key unavailable, using the template key: "+t.getMessage());
+					SignUtil.sign(context,dataDir+"/export.apk",dataDir+"/export.sign.apk");
+				}
+				signed = dataDir+"/export.sign.apk";
+			}
 			onProgress(com.lumina.engine.ui.Tr.t("export_p_move","Saving to the chosen place..."));
-			//UriUtils.deleteUri(context,export_path);
 			// an existing file chosen to overwrite is emptied first and cut to the new size (no broken APK)
-			UriUtils.copyUriToUriChecked(context,Uri.fromFile(new java.io.File(dataDir+"/export.sign.apk")),export_path);
-			//FileUtil.deleteFile(dataDir+"/export.apk");
-			FileUtil.deleteFile(dataDir+"/export.sign.apk");
+			UriUtils.copyUriToUriChecked(context,Uri.fromFile(new java.io.File(signed)),export_path);
+			FileUtil.deleteFile(signed);
 			onSuccess(com.lumina.engine.ui.Tr.t("export_p_done","Done")
 				+"\n"+com.lumina.engine.ui.Tr.t("export_p_path","Path")+" : "+FileUtil.convertUriToFilePath(context,export_path)
-				+"\nPackage : "+(manifest_values.length>2?manifest_values[2]:"?")
+				+"\n"+(aab?"AAB (Google Play)":"APK")+" · Package : "+(manifest_values.length>2?manifest_values[2]:"?")
 				+"\nName : "+(manifest_values.length>3?manifest_values[3]:"?")
 				+"\nScenes dex : "+scenesDexInfo);
 		} catch(Exception ex){
@@ -263,6 +289,11 @@ public class ExportThread extends Thread {
 			alertD.setNegativeButton(com.lumina.engine.ui.Tr.t("export_cancel","Cancel"),(dl,which)->{
 				
 			});
+			if(aab){
+				alertD.setPositiveButton(com.lumina.engine.ui.Tr.t("ok","OK"),(dl,which)->{});
+				alertD.create().show();
+				return;
+			}
 			alertD.setPositiveButton(com.lumina.engine.ui.Tr.t("export_install","Install"),(dl,which)->{
 			    android.os.StrictMode.setVmPolicy(new
 			android.os.StrictMode.VmPolicy.Builder().build());

@@ -30,6 +30,7 @@ import com.lumina.engine.ui.panels.AiPanel;
 import com.lumina.engine.ui.panels.ElementsPanel;
 import com.lumina.engine.ui.panels.EventsPanel;
 import com.lumina.engine.ui.panels.FilesPanel;
+import com.lumina.engine.ui.panels.HistoryPanel;
 import com.lumina.engine.ui.panels.JointsPanel;
 import com.lumina.engine.ui.panels.PropertiesPanel;
 import com.lumina.engine.ui.panels.SettingsPanel;
@@ -69,6 +70,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public final JointsPanel joints;
     public final VariablesPanel variables;
     public final FilesPanel files;
+    public final HistoryPanel history;
     public final AiPanel ai;
     public final com.lumina.engine.ui.panels.GitPanel git;
     public final SettingsPanel settings;
@@ -106,8 +108,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private BottomDock bottomDock;
     private ImageView logcatBtn;
     private ImageView leftDockBtn, rightDockBtn;
-    private View viewportTools;
-    private ImageView viewportToolsBtn;
     private LinearLayout loadingBox;
     private ProgressBar loadingBar;
     private TextView loadingText;
@@ -140,6 +140,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         joints = new JointsPanel(this);
         variables = new VariablesPanel(this);
         files = new FilesPanel(this);
+        history = new HistoryPanel(this);
         ai = new AiPanel(this);
         git = new com.lumina.engine.ui.panels.GitPanel(this);
         settings = new SettingsPanel(this);
@@ -148,7 +149,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         aiHub = new com.lumina.engine.ui.panels.AiHubPanel(this, remote, ai);
         team = new TeamPanel(this);
         com.lumina.engine.team.TeamSceneSync.install();
-        panels.setNavigator(java.util.Arrays.asList(elements, properties, events, joints, variables, files, aiHub, git, team, settings),
+        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, joints, variables, files, aiHub, git, team, settings),
                 p -> { if (com.lumina.engine.remote.RemoteSession.isLocked() && p != files && p != aiHub) togglePanel(p); else showPanel(p); });
         com.lumina.engine.remote.RemoteSession.addListener(sessionListener);
         com.lumina.engine.remote.RemoteClient.get().addListener((st, d) -> applyRemoteLock());
@@ -230,8 +231,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         rightDock = null;
         leftDockBtn = null;
         rightDockBtn = null;
-        viewportTools = null;
-        viewportToolsBtn = null;
         sceneTabsRow = null;
         boolean land = Ui.isLandscape(c);
         if (land) panels.hide();
@@ -240,12 +239,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         chrome.addView(root, Ui.match());
 
         root.addView(shield(buildTopBar(c, land), true), Ui.matchWrap());
-        if (!land && !inPrefabMode()) {
-            LinearLayout tools = bar(c);
-            tools.setBackgroundColor(0xEC1C1F24);
-            addSceneTools(c, tools);
-            root.addView(shield(wrapScroll(c, tools, false), true), Ui.matchWrap());
-        }
 
         // middle: the LibGDX canvas remains visible through the transparent centre
         FrameLayout middle = new FrameLayout(c);
@@ -317,6 +310,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftDock.add(events);
             leftDock.add(variables);
             leftDock.add(joints);
+            leftDock.add(history);
         }
         leftDock.setExpandedWidth(leftWidth);
         leftDock.setOnSizeChanged(() -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
@@ -337,6 +331,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDock.add(events);
             rightDock.add(variables);
             rightDock.add(joints);
+            rightDock.add(history);
             rightDock.setExpandedWidth(rightWidth);
             rightDock.setOnSizeChanged(() -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
 
@@ -431,14 +426,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         LinearLayout top = Ui.column(c);
         top.setBackgroundColor(0xE624262A);
         top.addView(buildSceneTabsBar(c), Ui.matchWrap());
-        viewportTools = shield(wrapScroll(c, buildViewportToolbar(c), false), false);
-        top.addView(viewportTools, Ui.matchWrap());
-        boolean toolsOpen = Ui.prefs(c).getBoolean("editor_viewport_tools_open", false);
-        viewportTools.setVisibility(toolsOpen ? VISIBLE : GONE);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.gravity = Gravity.TOP;
         viewport.addView(top, lp);
-        paintViewportToolsBtn();
     }
 
     private LinearLayout buildSceneTabsBar(Context c) {
@@ -450,12 +440,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         sceneTabsRow = Ui.row(c);
         scroll.addView(sceneTabsRow);
         bar.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        viewportToolsBtn = Ui.iconButton(c, R.drawable.ic_lumina_expand_more, Tr.t("ui_tools_show", "Show tools"), v -> toggleViewportTools());
-        LinearLayout.LayoutParams tlp = (LinearLayout.LayoutParams) viewportToolsBtn.getLayoutParams();
-        tlp.width = Ui.dp(c, 34);
-        tlp.height = Ui.dp(c, 30);
-        viewportToolsBtn.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
-        bar.addView(viewportToolsBtn);
         ImageView more = Ui.iconButton(c, R.drawable.ic_lumina_arrow_down, Tr.t("scenes", "Scenes"), v -> showScenesMenu(v));
         LinearLayout.LayoutParams mlp = (LinearLayout.LayoutParams) more.getLayoutParams();
         mlp.width = Ui.dp(c, 34);
@@ -463,33 +447,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         more.setPadding(Ui.dp(c, 7), Ui.dp(c, 7), Ui.dp(c, 7), Ui.dp(c, 7));
         bar.addView(more);
         return bar;
-    }
-
-    private void toggleViewportTools() {
-        if (viewportTools == null) return;
-        boolean open = viewportTools.getVisibility() != VISIBLE;
-        viewportTools.setVisibility(open ? VISIBLE : GONE);
-        Ui.prefs(activity).edit().putBoolean("editor_viewport_tools_open", open).apply();
-        paintViewportToolsBtn();
-    }
-
-    private void paintViewportToolsBtn() {
-        if (viewportToolsBtn == null) return;
-        boolean open = viewportTools != null && viewportTools.getVisibility() == VISIBLE;
-        viewportToolsBtn.setImageResource(open ? R.drawable.ic_lumina_expand_less : R.drawable.ic_lumina_expand_more);
-        viewportToolsBtn.setContentDescription(Tr.t(open ? "ui_tools_hide" : "ui_tools_show", open ? "Hide tools" : "Show tools"));
-        viewportToolsBtn.setSelected(open);
-    }
-
-    private LinearLayout buildViewportToolbar(Context c) {
-        LinearLayout t = Ui.row(c);
-        t.setBackgroundColor(0xF02A2D32);
-        t.setPadding(Ui.dp(c, 5), Ui.dp(c, 3), Ui.dp(c, 5), Ui.dp(c, 3));
-        t.setClickable(true);
-        if (!inPrefabMode()) addSceneTools(c, t);
-        t.addView(gap(c, false));
-        addEditorTools(c, t, false);
-        return t;
     }
 
     private View dockResizer(Context c, DockHost dock, int min, int max, boolean left) {
@@ -637,16 +594,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
             top.addView(titleBox, Ui.weight(1));
             tabsRow = null;
-        } else if (land) {
-            // the scene tabs and editing tools live in the centre viewport bar
-            tabsRow = null;
-            scenesHolder = null;
-            top.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
         } else {
             tabsRow = null;
             scenesHolder = null;
-            // a plain View measures to the whole available height when WRAP_CONTENT (it made the whole top bar full height): keep it 1px tall
-            top.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1));
         }
         if (land && !pm) {
             LinearLayout branch = Ui.row(c);
@@ -658,6 +608,20 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             branchName.setPadding(Ui.dp(c, 5), 0, 0, 0);
             branch.addView(branchName);
             top.addView(branch, Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 26)), c, 0, 0, 4, 0));
+        }
+        if (!pm) {
+            // scene / editor tools live with the logo and branch instead of a second row that shrank the viewport
+            LinearLayout quick = Ui.row(c);
+            quick.setGravity(Gravity.CENTER_VERTICAL);
+            quick.setPadding(Ui.dp(c, 2), 0, Ui.dp(c, 2), 0);
+            addSceneTools(c, quick);
+            if (land) {
+                quick.addView(gap(c, false));
+                addEditorTools(c, quick, false);
+            }
+            View quickScroll = wrapScroll(c, quick, false);
+            quickScroll.setMinimumWidth(0);
+            top.addView(quickScroll, new LinearLayout.LayoutParams(0, Ui.dp(c, 40), 1f));
         }
         undoBtn = Ui.iconButton(c, R.drawable.ic_lumina_undo, Tr.t("undo", "Undo"), v -> Bridge.gl(() -> Bridge.controls().actionUndo()));
         redoBtn = Ui.iconButton(c, R.drawable.ic_lumina_redo, Tr.t("redo", "Redo"), v -> Bridge.gl(() -> Bridge.controls().actionRedo()));
@@ -919,6 +883,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             refresh3DButtons();
         }));
         snapBtn.setImageTintList(ColorStateList.valueOf(0xFFFFB74D));
+        snapBtn.setOnLongClickListener(v -> { snapMenu(v); return true; });
+        snapBtn.setContentDescription(Tr.t("s3v_snap_short", "Snap") + " · " + Tr.t("s3v_snap_hint", "long press to change the steps"));
         t.addView(snapBtn);
         localBtn = Ui.iconButton(c, R.drawable.ic_lumina_rotate, Tr.t("s3v_local", "Local axes"), v -> Bridge.query(() -> {
             com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
@@ -940,6 +906,18 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         }));
         boxBtn.setImageTintList(ColorStateList.valueOf(0xFF64B5F6));
         t.addView(boxBtn);
+        orthoBtn = Ui.iconButton(c, R.drawable.ic_lumina_view3d, Tr.t("s3v_ortho", "Orthographic / perspective"), v -> Bridge.query(() -> {
+            com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
+            if (e == null) return null;
+            e.setOrthographic(!e.orthographic);
+            return e.orthographic;
+        }, on -> {
+            if (on == null) return;
+            Ui.toast(activity, Tr.t(on ? "s3v_ortho_on" : "s3v_ortho_off", on ? "Orthographic view" : "Perspective view"));
+            refresh3DButtons();
+        }));
+        orthoBtn.setImageTintList(ColorStateList.valueOf(0xFFBA68C8));
+        t.addView(orthoBtn);
         focusBtn = Ui.iconButton(c, R.drawable.ic_lumina_fit, Tr.t("s3v_focus", "Focus the selected element"), v -> Bridge.gl(() -> {
             if (Bridge.editor() != null && Bridge.editor().get3D() != null) Bridge.editor().get3D().focusSelected();
         }));
@@ -949,14 +927,67 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         // build errors: only there when the last build failed; opens / closes the console
     }
 
-    private ImageView layerBtn, view3dBtn, snapBtn, localBtn, boxBtn, focusBtn;
+    private ImageView layerBtn, view3dBtn, snapBtn, localBtn, boxBtn, focusBtn, orthoBtn;
+
+    private void snapMenu(View anchor) {
+        Bridge.query(() -> {
+            com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
+            return e == null ? null : new float[]{e.snapMove, e.snapRotate, e.snapScale};
+        }, vals -> {
+            if (vals == null) return;
+            IconMenu m = new IconMenu(activity);
+            m.add(R.drawable.ic_lumina_grid, Ui.ACCENT, Tr.t("s3v_snap_toggle", "Snap") + " · " + Tr.t("s3v_snap_hint", "long press to change the steps"), this::toggleSnap);
+            m.divider();
+            m.add(0, Ui.TEXT_3, Tr.t("s3v_snap_move_step", "Move step") + ": " + step(vals[0]) + " m", null);
+            for (float v : new float[]{0.05f, 0.1f, 0.25f, 0.5f, 1f})
+                m.add(R.drawable.ic_lumina_move, Ui.TEXT, step(v) + " m", () -> setSnap(v, vals[1], vals[2]));
+            m.divider();
+            m.add(0, Ui.TEXT_3, Tr.t("s3v_snap_rotate_step", "Rotation step") + ": " + step(vals[1]) + "°", null);
+            for (float v : new float[]{5f, 15f, 30f, 45f})
+                m.add(R.drawable.ic_lumina_rotate, Ui.TEXT, step(v) + "°", () -> setSnap(vals[0], v, vals[2]));
+            m.divider();
+            m.add(0, Ui.TEXT_3, Tr.t("s3v_snap_scale_step", "Scale step") + ": " + step(vals[2]), null);
+            for (float v : new float[]{0.05f, 0.1f, 0.25f, 0.5f})
+                m.add(R.drawable.ic_lumina_scale, Ui.TEXT, step(v), () -> setSnap(vals[0], vals[1], v));
+            m.show(anchor);
+        });
+    }
+
+    private static String step(float v) {
+        return v >= 1f ? String.valueOf((int) v) : String.valueOf(v);
+    }
+
+    private void toggleSnap() {
+        Bridge.query(() -> {
+            com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
+            if (e == null) return null;
+            e.snap = !e.snap;
+            return e.snap;
+        }, on -> {
+            if (on == null) return;
+            Ui.toast(activity, Tr.t(on ? "s3v_snap_on" : "s3v_snap_off", on ? "Snap on" : "Snap off"));
+            refresh3DButtons();
+        });
+    }
+
+    private void setSnap(float move, float rotate, float scale) {
+        Bridge.gl(() -> {
+            com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
+            if (e != null) {
+                e.setSnapSteps(move, rotate, scale);
+                e.snap = true;
+            }
+        });
+        Ui.toast(activity, Tr.t("s3v_snap_set", "Snap steps updated") + ": " + step(move) + " m · " + step(rotate) + "° · " + step(scale));
+        refresh3DButtons();
+    }
 
     /** Shows the 3D buttons only in 3D scenes; the layer button's icon says what is being edited. */
     public void refresh3DButtons() {
         if (!Bridge.ready()) return;
         Bridge.query(() -> {
             com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
-            return e == null ? null : new int[]{e.edit2D ? 2 : 1, e.editor.is25DScene() ? 1 : 0, e.snap ? 1 : 0, e.localAxes ? 1 : 0, e.boxSelect ? 1 : 0};
+            return e == null ? null : new int[]{e.edit2D ? 2 : 1, e.editor.is25DScene() ? 1 : 0, e.snap ? 1 : 0, e.localAxes ? 1 : 0, e.boxSelect ? 1 : 0, e.orthographic ? 1 : 0};
         }, st -> {
             if (layerBtn == null || view3dBtn == null) return;
             int vis = st == null ? GONE : VISIBLE;
@@ -966,10 +997,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             if (localBtn != null) localBtn.setVisibility(vis);
             if (boxBtn != null) boxBtn.setVisibility(vis);
             if (focusBtn != null) focusBtn.setVisibility(vis);
+            if (orthoBtn != null) orthoBtn.setVisibility(vis);
             if (st == null) return;
             if (snapBtn != null) snapBtn.setSelected(st[2] == 1);
             if (localBtn != null) localBtn.setSelected(st[3] == 1);
             if (boxBtn != null) boxBtn.setSelected(st[4] == 1);
+            if (orthoBtn != null) orthoBtn.setSelected(st[5] == 1);
             boolean two = st[0] == 2;
             boolean is25 = st[1] == 1;
             if (two) {

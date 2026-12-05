@@ -325,7 +325,7 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 	public void exportProject(java.io.File projectDir) {
 		exported_project = projectDir.getAbsolutePath();
 		saveType = "export";
-		Utils.saveFile(projectDir.getName()+".apk",saveFile);
+		ExportDialog.chooseFormat(this, () -> Utils.saveFile(projectDir.getName()+(ExportDialog.pendingAab?".aab":".apk"),saveFile));
 	}
 
 	@Override

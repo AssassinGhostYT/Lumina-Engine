@@ -64,12 +64,14 @@ public class FilesPanel implements PanelHost.Panel {
     private LinearLayout root, tree, crumbs;
     private ScrollView treeScroll;
     private RecyclerView grid;
+    private GridLayoutManager gridLayout;
     private TextView empty;
     private EditText search;
     private File rootDir, dir;
     private boolean gridMode = true, logsMode = false;
     private final boolean treeOnly;
     private int lastLayoutWidth = -1;
+    private int lastAdapterType = -1;
     private String projectPath;
     private final Set<String> expanded = new HashSet<>();
     private final ArrayList<File> items = new ArrayList<>();
@@ -258,6 +260,8 @@ public class FilesPanel implements PanelHost.Panel {
             right.addView(empty, Ui.matchWrap());
             grid = new RecyclerView(c);
             grid.setAdapter(adapter);
+            gridLayout = new GridLayoutManager(c, 1);
+            grid.setLayoutManager(gridLayout);
             grid.setItemAnimator(null);
             right.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             body.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
@@ -290,21 +294,26 @@ public class FilesPanel implements PanelHost.Panel {
             return;
         }
         lastLayoutWidth = available;
-        boolean showTree = available >= Ui.dp(c, 340);
+        boolean showTree = true;
         treeScroll.setVisibility(showTree ? View.VISIBLE : View.GONE);
         int panelW = available;
         if (showTree) {
-            int treeW = Math.min(Ui.dp(c, 180), Math.max(Ui.dp(c, 140), Math.round(available * 0.40f)));
+            int treeW = Math.min(Ui.dp(c, 180), Math.max(Ui.dp(c, 120), Math.round(available * 0.40f)));
             ViewGroup.LayoutParams tlp = treeScroll.getLayoutParams();
-            if (tlp != null) {
+            if (tlp != null && tlp.width != treeW) {
                 tlp.width = treeW;
                 treeScroll.setLayoutParams(tlp);
             }
-            panelW = Math.max(Ui.dp(c, 120), available - treeW);
+            panelW = Math.max(Ui.dp(c, 80), available - treeW);
         }
         int span = gridMode ? Math.max(1, panelW / Ui.dp(c, 92)) : 1;
-        grid.setLayoutManager(new GridLayoutManager(c, span));
-        adapter.notifyDataSetChanged();
+        boolean spanChanged = gridLayout == null || gridLayout.getSpanCount() != span;
+        if (spanChanged && gridLayout != null) gridLayout.setSpanCount(span);
+        int type = gridMode ? 1 : 0;
+        if (spanChanged || lastAdapterType != type) {
+            lastAdapterType = type;
+            adapter.notifyDataSetChanged();
+        }
     }
 
     @Override

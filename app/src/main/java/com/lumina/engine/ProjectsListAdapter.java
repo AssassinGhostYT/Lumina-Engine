@@ -110,14 +110,18 @@ public class ProjectsListAdapter extends BaseAdapter {
 			*/
 			type = "export";
 			if(Build.VERSION.SDK_INT<30){
-			    String out = FileUtil.getExternalStorageDir()+"/Nebulon Engine/"+textView.getText().toString()+".apk";
-				java.io.File file = new java.io.File(out);
-				FileUtil.writeFile(out,"");
-				ExportDialog.showFor(context,arrayList.get(position),Uri.fromFile(file));
+				ExportDialog.chooseFormat(context, () -> {
+					String ext = ExportDialog.pendingAab ? ".aab" : ".apk";
+					String out = FileUtil.getExternalStorageDir()+"/Nebulon Engine/"+textView.getText().toString()+ext;
+					java.io.File file = new java.io.File(out);
+					FileUtil.writeFile(out,"");
+					ExportDialog.showFor(context,arrayList.get(position),Uri.fromFile(file));
+				});
 				return;
 			}
 			ex_project=arrayList.get(position);
-			Utils.saveFile(Uri.parse(arrayList.get(position)).getLastPathSegment()+".apk",saveFile);
+			ExportDialog.chooseFormat(context, () -> Utils.saveFile(Uri.parse(arrayList.get(position)).getLastPathSegment()
+					+(ExportDialog.pendingAab?".aab":".apk"),saveFile));
 		});
 		delete.setOnClickListener(new View.OnClickListener(){
 			@Override
