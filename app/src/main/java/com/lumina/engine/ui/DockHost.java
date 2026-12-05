@@ -17,7 +17,7 @@ import com.lumina.engine.ui.tutorial.Tut;
 import java.util.ArrayList;
 
 /**
- * Godot-style tabbed dock. Holds several editor panels in one column and keeps only the selected
+ *  tabbed dock. Holds several editor panels in one column and keeps only the selected
  * panel visible, so the centre viewport stays as wide as possible. Used by the landscape editor.
  */
 public class DockHost extends LinearLayout {

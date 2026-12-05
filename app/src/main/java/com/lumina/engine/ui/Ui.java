@@ -34,7 +34,7 @@ import com.lumina.engine.Helpers.EngineSettings;
 public final class Ui {
     private Ui() {}
 
-    // ---- palette (Godot-style graphite + blue accent) ----
+    // ---- palette ( graphite + blue accent) ----
     public static final int BG = 0xFF1B1D20;
     public static final int SURFACE = 0xFF24262A;
     public static final int SURFACE_2 = 0xFF2D3035;

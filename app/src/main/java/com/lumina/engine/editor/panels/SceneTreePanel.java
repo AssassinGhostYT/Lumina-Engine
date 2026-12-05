@@ -7,8 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Panel izquierdo inspirado en Godot que muestra la árbol de escenas y nodos.
- * Equivalente a Godot's "Scene/Node Dock".
+ * Lumina scene tree panel que muestra la árbol de escenas y nodos.
+ * Lumina scene tree dock.
  */
 public class SceneTreePanel extends Panel {
 

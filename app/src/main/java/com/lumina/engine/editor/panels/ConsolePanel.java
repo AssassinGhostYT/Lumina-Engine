@@ -3,8 +3,8 @@ package com.lumina.engine.editor.panels;
 import com.lumina.engine.editor.BlockEditor;
 
 /**
- * Panel inferior inspirado en Godot que muestra la consola de salida.
- * Equivalente a Godot's "Console Dock".
+ * Lumina console panel que muestra la consola de salida.
+ * Lumina console dock.
  */
 public class ConsolePanel extends Panel {
 

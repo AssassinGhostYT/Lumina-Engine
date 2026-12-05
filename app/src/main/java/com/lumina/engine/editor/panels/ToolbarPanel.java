@@ -3,8 +3,8 @@ package com.lumina.engine.editor.panels;
 import com.lumina.engine.editor.BlockEditor;
 
 /**
- * Barra superior inspirada en Godot que contiene herramientas y controles.
- * Equivalente a Godot's "Top Panel" o "Toolbar".
+ * Lumina toolbar que contiene herramientas y controles.
+ * Lumina top panel o toolbar.
  */
 public class ToolbarPanel extends Panel {
 

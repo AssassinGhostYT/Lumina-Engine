@@ -1,6 +1,6 @@
 {
   "name": "UI Button Template",
-  "description": "Template de botón de interfaz basado en la estructura de Godot",
+  "description": "Template de botón de interfaz Lumina",
   "format": "2d",
   "nodes": [
     {

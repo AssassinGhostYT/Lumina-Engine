@@ -1,6 +1,6 @@
 {
   "name": "2D Player Template",
-  "description": "Template de jugador 2D basado en la estructura de Godot",
+  "description": "Template de jugador 2D Lumina",
   "format": "2d",
   "nodes": [
     {

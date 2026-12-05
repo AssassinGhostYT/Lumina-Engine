@@ -6,8 +6,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Panel derecho inspirado en Godot que muestra las propiedades del nodo seleccionado.
- * Equivalente a Godot's "Inspector Dock".
+ * Lumina inspector panel que muestra las propiedades del nodo seleccionado.
+ * Lumina inspector dock.
  */
 public class InspectorPanel extends Panel {
 

@@ -5,7 +5,7 @@ import com.lumina.engine.runtime.behaviors.BlockAnnotation;
 import com.lumina.engine.runtime.behaviors.BlockParameter;
 
 /**
- * Godot-style Button node ported to Lumina visual scripting.
+ *  Button node ported to Lumina visual scripting.
  * Creates a clickable button that can trigger events.
  */
 @BlockAnnotation(

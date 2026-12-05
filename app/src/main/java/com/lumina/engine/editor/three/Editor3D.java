@@ -576,7 +576,7 @@ public class Editor3D {
 		return h - r - Math.max(80f, 64f * Math.max(1f, Gdx.graphics.getDensity()));
 	}
 
-	/** Godot-style ball: coloured circles are clickable and snap the camera to that axis. */
+	/**  ball: coloured circles are clickable and snap the camera to that axis. */
 	private void drawOrientationGizmo() {
 		int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
 		float r = gizmoRadius();

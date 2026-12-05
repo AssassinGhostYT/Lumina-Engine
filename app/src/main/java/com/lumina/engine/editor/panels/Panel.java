@@ -15,7 +15,7 @@ import com.lumina.engine.core.Node;
  */
 public abstract class Panel {
 
-    // Panel types inspired by Godot
+    // Lumina panel types
     public enum PanelType {
         TOOLBAR,        // Barra superior
         LEFT_PANEL,     // Panel izquierdo (Scene/Node tree)
