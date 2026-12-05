@@ -1,34 +1,31 @@
 // Export configurations for Lumina Engine
-// Based on Godot's platform export system
+apply plugin: 'java'
 
-// Windows 64-bit export
-windowsExport {
-    outputName = "template-windows64"
-    // Would include: Windows native libraries, etc.
+// Windows 64-bit export task
+task windowsExport(type: Exec) {
+    description 'Export template for Windows 64-bit'
+    command 'echo "Windows 64-bit export placeholder"'
 }
 
-// MacOS export
-macosExport {
-    outputName = "template-macos"
-    // Would include: macOS native libraries, etc.
+// MacOS export task
+task macosExec(type: Exec) {
+    description 'Export template for macOS'
+    command 'echo "macOS export placeholder"'
 }
 
-// Linux export
-linuxExport {
-    outputName = "template-linux"
-    // Would include: Linux native libraries, etc.
+// Linux export task
+task linuxExec(type: Exec) {
+    description 'Export template for Linux'
+    command 'echo "Linux export placeholder"'
 }
 
 // Android export (already existing)
-androidExport {
-    outputName = "template-android"
-    // Already configured in main build.gradle
+android {
+    // Keep existing android config
 }
 
-// HTML5 export (via GWT)
-html5Export {
-    outputName = "template-html5"
-    // Would use GWT compilation
+// HTML5 export task
+task html5Exec(type: Exec) {
+    description 'Export template for HTML5'
+    command 'echo "HTML5 export placeholder"'
 }
-
-echo "Export configurations added"
