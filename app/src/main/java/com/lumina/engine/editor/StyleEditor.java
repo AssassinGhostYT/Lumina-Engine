@@ -11,10 +11,10 @@ import java.util.Map;
 public class StyleEditor {
 
     // Los 5 panels principales
-    private Panel toolbarPanel;
-    private Panel sceneTreePanel;
-    private Panel inspectorPanel;
-    private Panel consolePanel;
+    private ToolbarPanel toolbarPanel;
+    private SceneTreePanel sceneTreePanel;
+    private InspectorPanel inspectorPanel;
+    private ConsolePanel consolePanel;
     private Panel centralPanel; // Área de edición central
     
     // Estado actual
