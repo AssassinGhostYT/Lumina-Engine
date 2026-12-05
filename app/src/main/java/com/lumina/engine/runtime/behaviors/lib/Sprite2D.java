@@ -46,4 +46,3 @@ public class Sprite2D extends Block {
         return "Muestra una textura o imagen en 2D. Ruta: " + getParam("textura", "res://logo.png");
     }
 }
-)
