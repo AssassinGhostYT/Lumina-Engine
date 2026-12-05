@@ -4,10 +4,6 @@ import com.lumina.engine.runtime.behaviors.Behavior;
 import com.lumina.engine.runtime.behaviors.BlockAnnotation;
 import com.lumina.engine.runtime.behaviors.BlockParameter;
 
-/**
- * Area2D node ported to Lumina visual scripting.
- * Área de detección para colisiones y activación de eventos.
- */
 @BlockAnnotation(
     title = "Area2D",
     label = "Área 2D",
@@ -30,7 +26,6 @@ public class Area2D extends Behavior {
 
     @Override
     public void onStart() {
-        // Initialize area
     }
 
     public String getParam(String name, String defaultValue) {
@@ -48,13 +43,13 @@ public class Area2D extends Behavior {
         }
     }
 
-    // Element reference - in real usage this would be set by the engine
     public Object getOwner() {
-        return null; // Placeholder - actual element reference
+        return null;
     }
 
-    @Override
     public String getDescription() {
-        return "Área de detección: tamaño=" + tamaño + ", módulo=" + módulo + ", detecta enemigos=" + detectar_enemigos;
+        return "Área de detección: tamaño=" + tamaño
+                + ", módulo=" + módulo
+                + ", detecta enemigos=" + detectar_enemigos;
     }
 }
