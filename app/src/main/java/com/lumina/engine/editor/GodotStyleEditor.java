@@ -121,7 +121,7 @@ public class GodotStyleEditor {
     }
     
     /** Manejar evento de property update */
-    public onPropertiesUpdated(Map<String, Object> properties) {
+    public void onPropertiesUpdated(Map<String, Object> properties) {
         propertiesUpdated(properties);
     }
     
