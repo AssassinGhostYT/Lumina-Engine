@@ -18,15 +18,10 @@ public class ToolbarPanel extends Panel {
     
     @Override
     public void draw() {
-        // Dibujar barra superior con botones
-        System.out.println("=== Barra de Herramientas ===");
-        System.out.println("Tipo: " + type);
-        System.out.println("Título: " + title);
-        System.out.println("Botones: ");
-        System.out.println("  - Play (▶) - Ejecutar juego");
-        System.out.println("  - Depurar (bug) - Modo debug");
-        System.out.println("  - Configurar (engranaje) - Configuración del proyecto");
-        System.out.println("==============================");
+        // Dibujar toolbar superior - estilo minimal, sin barra negra decorativa
+        System.out.println("Barra de Herramientas");
+        System.out.println("Botones: Play ▶ | Debug | Configurar");
+        System.out.println("----------------------------------------");
     }
     
     @Override
