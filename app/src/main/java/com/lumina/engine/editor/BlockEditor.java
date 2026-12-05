@@ -68,4 +68,9 @@ public class BlockEditor {
         this.selectedNode = node;
         // Notify panels
     }
+    
+    /** Called when properties of a node have been updated. */
+    public void propertiesUpdated(java.util.Map<String, Object> properties) {
+        // Default implementation - override in subclasses as needed
+    }
 }
