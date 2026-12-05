@@ -16,7 +16,7 @@ import com.lumina.engine.R;
 import java.util.List;
 
 /**
- * Godot-style bottom dock shared by the build errors console and Logcat. Only one tab is visible
+ *  bottom dock shared by the build errors console and Logcat. Only one tab is visible
  * at a time and the whole dock can be closed to reclaim the viewport.
  */
 public class BottomDock extends LinearLayout {

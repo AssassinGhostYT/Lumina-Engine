@@ -1,6 +1,6 @@
 {
   "name": "Enemy AI Template",
-  "description": "Template de enemigo con IA basado en la estructura de Godot",
+  "description": "Template de enemigo con IA Lumina",
   "format": "2d",
   "nodes": [
     {

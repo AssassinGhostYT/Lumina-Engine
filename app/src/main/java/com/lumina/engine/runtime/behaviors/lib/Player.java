@@ -5,7 +5,7 @@ import com.lumina.engine.runtime.behaviors.BlockAnnotation;
 import com.lumina.engine.runtime.behaviors.BlockParameter;
 
 /**
- * Godot-style Player/CharacterBody2D node ported to Lumina visual scripting.
+ *  Player/CharacterBody2D node ported to Lumina visual scripting.
  * Player character con movimiento y física básica.
  */
 @BlockAnnotation(

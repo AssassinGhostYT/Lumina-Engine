@@ -91,7 +91,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private TextView titleView, indexingChip;
     private String tool = "grid", axis = "none";
     private boolean playing = false, projectOpen = false;
-    /** Landscape Godot-style docks (left: scene/files, right: inspector/events/...). */
+    /** Landscape  docks (left: scene/files, right: inspector/events/...). */
     private DockHost leftDock, rightDock;
     /** A full-screen LibGDX tool (the font editor) is open: the whole shell is hidden meanwhile, closer = what the Back key calls. */
     private boolean toolOpen = false;
@@ -280,7 +280,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         applyRemoteLock();
     }
 
-    /** Landscape: persistent Godot-style docks around a transparent central viewport. */
+    /** Landscape: persistent  docks around a transparent central viewport. */
     private void buildDockedWorkspace(Context c, FrameLayout middle, PanelHost.Panel keep) {
         int screen = getResources().getDisplayMetrics().widthPixels;
         int density = Math.max(1, (int) getResources().getDisplayMetrics().density);

@@ -5,7 +5,7 @@ import com.lumina.engine.runtime.behaviors.BlockAnnotation;
 import com.lumina.engine.runtime.behaviors.BlockParameter;
 
 /**
- * Godot-style Area2D node ported to Lumina visual scripting.
+ *  Area2D node ported to Lumina visual scripting.
  * Área de detección para colisiones, zonas activables, etc.
  */
 @BlockAnnotation(

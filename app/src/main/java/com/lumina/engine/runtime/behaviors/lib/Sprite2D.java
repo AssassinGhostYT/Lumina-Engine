@@ -5,7 +5,7 @@ import com.lumina.engine.runtime.behaviors.BlockAnnotation;
 import com.lumina.engine.runtime.behaviors.BlockParameter;
 
 /**
- * Godot-style Sprite2D node ported to Lumina visual scripting.
+ *  Sprite2D node ported to Lumina visual scripting.
  * Displays a 2D sprite/texture.
  */
 @BlockAnnotation(
