@@ -1,0 +1,74 @@
+{
+  "name": "Enemy AI Template",
+  "description": "Template de enemigo con IA basado en la estructura de Godot",
+  "format": "2d",
+  "nodes": [
+    {
+      "type": "Node2D",
+      "name": "Enemy",
+      "position": {"x": 0, "y": 0},
+      "rotation": {"x": 0, "y": 0},
+      "children": [
+        {
+          "type": "CollisionShape2D",
+          "name": "CollisionShape",
+          "position": {"x": 0, "y": 0},
+          "size": {"width": 48, "height": 48}
+        },
+        {
+          "type": "Sprite2D",
+          "name": "Sprite",
+          "position": {"x": 0, "y": 0},
+          "rotation": {"x": 0, "y": 0},
+          "texture": "res://assets/enemy.png"
+        },
+        {
+          "type": "Area2D",
+          "name": "DetectionArea",
+          "position": {"x": 0, "y": -24},
+          "rotation": {"x": 0, "y": 0},
+          "children": [
+            {
+              "type": "CollisionShape2D",
+              "name": "DetectionShape",
+              "position": {"x": 0, "y": 0},
+              "size": {"width": 96, "height": 48}
+            }
+          ]
+        },
+        {
+          "type": "NavigationAgent2D",
+          "name": "Navigator",
+          "position": {"x": 0, "y": 0},
+          "rotation": {"x": 0, "y": 0}
+        }
+      ]
+    },
+    {
+      "type": "Node2D",
+      "name": "PlayerDetector",
+      "position": {"x": 100, "y": 0},
+      "rotation": {"x": 0, "y": 0},
+      "children": [
+        {
+          "type": "CollisionShape2D",
+          "name": "DetectionShape",
+          "position": {"x": 0, "y": 0},
+          "size": {"width": 64, "height": 64}
+        }
+      ]
+    }
+  ],
+  "behaviors": [
+    {
+      "name": "AI Chase",
+      "description": "IA que persigue al jugador",
+      "script": "com.lumina.engine.behaviors.lib.ai_chase"
+    },
+    {
+      "name": "Patrol",
+      "description": "Patrullas entre puntos designados",
+      "script": "com.lumina.engine.behaviors.lib.patrol"
+    }
+  ]
+}
