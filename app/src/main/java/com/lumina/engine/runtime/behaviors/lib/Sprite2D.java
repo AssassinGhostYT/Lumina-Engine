@@ -4,10 +4,6 @@ import com.lumina.engine.runtime.behaviors.Behavior;
 import com.lumina.engine.runtime.behaviors.BlockAnnotation;
 import com.lumina.engine.runtime.behaviors.BlockParameter;
 
-/**
- * Sprite2D node ported to Lumina visual scripting.
- * Displays a 2D sprite/texture.
- */
 @BlockAnnotation(
     title = "Sprite2D",
     label = "Sprite 2D",
@@ -32,7 +28,6 @@ public class Sprite2D extends Behavior {
 
     @Override
     public void onStart() {
-        // Initialize sprite
     }
 
     public String getParam(String name, String defaultValue) {
@@ -52,13 +47,12 @@ public class Sprite2D extends Behavior {
         }
     }
 
-    // Element reference - in real usage this would be set by the engine
     public Object getOwner() {
-        return null; // Placeholder - actual element reference
+        return null;
     }
 
-    @Override
     public String getDescription() {
-        return "Muestra una textura o imagen en 2D. Ruta: " + getParam("textura", "res://logo.png");
+        return "Muestra una textura o imagen en 2D. Ruta: "
+                + getParam("textura", "res://logo.png");
     }
 }

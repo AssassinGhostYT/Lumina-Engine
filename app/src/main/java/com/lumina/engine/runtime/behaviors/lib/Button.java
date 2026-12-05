@@ -4,10 +4,6 @@ import com.lumina.engine.runtime.behaviors.Behavior;
 import com.lumina.engine.runtime.behaviors.BlockAnnotation;
 import com.lumina.engine.runtime.behaviors.BlockParameter;
 
-/**
- * Button node ported to Lumina visual scripting.
- * Creates a clickable button that can trigger events.
- */
 @BlockAnnotation(
     title = "Button",
     label = "Botón",
@@ -28,7 +24,6 @@ public class Button extends Behavior {
 
     @Override
     public void onStart() {
-        // Initialize button
     }
 
     public String getParam(String name, String defaultValue) {
@@ -46,8 +41,8 @@ public class Button extends Behavior {
         }
     }
 
-    @Override
     public String getDescription() {
-        return "Botón de interfaz que emite evento al hacer clic. Texto: " + getParam("texto", "Presionar");
+        return "Botón de interfaz que emite evento al hacer clic. Texto: "
+                + getParam("texto", "Presionar");
     }
 }

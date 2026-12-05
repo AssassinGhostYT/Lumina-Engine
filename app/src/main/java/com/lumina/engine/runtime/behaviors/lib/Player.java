@@ -4,10 +4,6 @@ import com.lumina.engine.runtime.behaviors.Behavior;
 import com.lumina.engine.runtime.behaviors.BlockAnnotation;
 import com.lumina.engine.runtime.behaviors.BlockParameter;
 
- /**
- * Player/CharacterBody2D node ported to Lumina visual scripting.
- * Player character con movimiento y física básica.
- */
 @BlockAnnotation(
     title = "Player",
     label = "Jugador",
@@ -28,7 +24,6 @@ public class Player extends Behavior {
 
     @Override
     public void onStart() {
-        // Initialize player
     }
 
     public String getParam(String name, String defaultValue) {
@@ -46,13 +41,13 @@ public class Player extends Behavior {
         }
     }
 
-    // Element reference - in real usage this would be set by the engine
     public Object getOwner() {
-        return null; // Placeholder - actual element reference
+        return null;
     }
 
-    @Override
     public String getDescription() {
-        return "Personaje jugable con movimiento y física. Velocidad: " + getFloatParam("velocidad", 200) + ", Salto: " + getFloatParam("salto", 400);
+        return "Personaje jugable con movimiento y física. Velocidad: "
+                + getFloatParam("velocidad", 200)
+                + ", Salto: " + getFloatParam("salto", 400);
     }
 }
