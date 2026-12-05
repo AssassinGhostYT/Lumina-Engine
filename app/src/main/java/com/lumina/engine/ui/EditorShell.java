@@ -724,6 +724,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         rail.setClickable(true);
         addRail(c, rail, elements);
         addRail(c, rail, properties);
+        addRail(c, rail, history);
         addRail(c, rail, events);
         if (inPrefabMode()) {
             // a prefab has no joints / variables of its own, and no AI or git while it is being edited
