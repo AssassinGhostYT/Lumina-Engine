@@ -38,20 +38,16 @@ public class SceneTreePanel extends Panel {
     
     @Override
     public void draw() {
-        // Dibujar panel izquierdo con árbol de nodos
-        // Título: "Escena"
-        // Lista de nodos con sus nombres
-        // Botones: + (añadir nodo), seleccionar, etc.
-        
-        // Simular dibujo del panel
-        System.out.println("=== Panel Escena ===");
-        System.out.println("Tipo: " + type);
-        System.out.println("Título: " + title);
-        System.out.println("Nodos activos: " + nodes.size());
+        // Dibujar panel izquierdo con árbol de nodos - distribución ajustada
+        // Título: "Escena" - ancho reducido visualmente
+        System.out.println("--- Escena Node Tree ---");
+        System.out.println("Nodos en escena: " + nodes.size());
         if (selectedNode != null) {
-            System.out.println("Nodo seleccionado: " + selectedNode.getName());
+            System.out.println("→ " + selectedNode.getName());
+        } else {
+            System.out.println("Ningún nodo seleccionado");
         }
-        System.out.println("===================");
+        System.out.println("--- Fin del árbol ---");
     }
     
     @Override

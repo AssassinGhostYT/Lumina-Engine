@@ -76,28 +76,28 @@ public class StyleEditor implements BlockEditor {
         }
     }
     
-    /** Dibujar todos los panels en el orden clásico */
+    /** Dibujar todos los panels en orden clásica con distribución optimizada */
     public void drawAllPanels() {
-        // 1. Panel superior (Toolbar)
+        // 1. Panel superior (Toolbar) - Barra superior del editor
         if (toolbarPanel != null) {
             toolbarPanel.draw();
         }
         
-        // 2. Panel izquierdo (Scene Tree)
+        // 2. Panel izquierdo (Scene Tree) - Panel lateral mínimo
         if (sceneTreePanel != null) {
+            // Resumen compacto del árbol de escenas
             sceneTreePanel.draw();
         }
         
-        // 3. Panel central (Área de edición)
-        // Note: centralPanel no extiende Panel, es el área de dibujo propia
+        // 3. Panel central (Área de edición) - Área principal de trabajo
         drawCentralArea();
         
-        // 4. Panel derecho (Inspector)
+        // 4. Panel derecho (Inspector) - Panel de propiedades
         if (inspectorPanel != null) {
             inspectorPanel.draw();
         }
         
-        // 5. Panel inferior (Console)
+        // 5. Panel inferior (Console) - Consola de salida
         if (consolePanel != null) {
             consolePanel.draw();
         }
