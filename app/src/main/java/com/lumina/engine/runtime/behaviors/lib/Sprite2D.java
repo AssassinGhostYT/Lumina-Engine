@@ -21,6 +21,7 @@ import com.lumina.engine.runtime.behaviors.BlockParameter;
         @BlockParameter(name = "offsetX", kind = "num", defaultValue = "0", description = "Offset X"),
         @BlockParameter(name = "offsetY", kind = "num", defaultValue = "0", description = "Offset Y")
 }
+)
 public class Sprite2D extends Block {
 
     @Override
@@ -45,3 +46,4 @@ public class Sprite2D extends Block {
         return "Muestra una textura o imagen en 2D. Ruta: " + getParam("textura", "res://logo.png");
     }
 }
+)
