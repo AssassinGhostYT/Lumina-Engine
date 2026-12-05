@@ -29,10 +29,6 @@ public class StyleEditor implements BlockEditor {
         initScene(scene);
     }
 
-    @Override
-    public void init() {
-    }
-
     public void initScene(SceneTree scene) {
         this.currentScene = scene;
         if (sceneTreePanel != null) {
