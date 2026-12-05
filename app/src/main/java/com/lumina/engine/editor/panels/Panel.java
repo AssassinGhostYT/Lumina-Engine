@@ -29,7 +29,7 @@ public abstract class Panel {
     protected String title;
     protected boolean visible = true;
     
-    public GodotPanel(BlockEditor editor, PanelType type, String title) {
+    public Panel(BlockEditor editor, PanelType type, String title) {
         this.editor = editor;
         this.type = type;
         this.title = title;
