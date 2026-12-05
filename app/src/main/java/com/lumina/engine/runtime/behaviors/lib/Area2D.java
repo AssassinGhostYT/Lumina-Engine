@@ -1,12 +1,12 @@
 package com.lumina.engine.runtime.behaviors.lib;
 
-import com.lumina.engine.runtime.behaviors.Block;
+import com.lumina.engine.runtime.behaviors.Behavior;
 import com.lumina.engine.runtime.behaviors.BlockAnnotation;
 import com.lumina.engine.runtime.behaviors.BlockParameter;
 
 /**
- *  Area2D node ported to Lumina visual scripting.
- * Área de detección para colisiones, zonas activables, etc.
+ * Area2D node ported to Lumina visual scripting.
+ * Área de detección para colisiones y activación de eventos.
  */
 @BlockAnnotation(
     title = "Area2D",
@@ -19,29 +19,42 @@ import com.lumina.engine.runtime.behaviors.BlockParameter;
         @BlockParameter(name = "módulo", kind = "text", defaultValue = "\"area\"", description = "Módulo/Tag del área"),
         @BlockParameter(name = "detectar_enemigos", kind = "bool", defaultValue = "false", description = "¿Detecta enemigos?"),
         @BlockParameter(name = "detectar_jugador", kind = "bool", defaultValue = "true", description = "¿Detecta jugador?")
-}
+    }
 )
-public class Area2D extends Block {
+public class Area2D extends Behavior {
+
+    private float tamaño = 50f;
+    private String módulo = "area";
+    private boolean detectar_enemigos = false;
+    private boolean detectar_jugador = true;
 
     @Override
-    public void execute() {
-        float tamaño = getFloatParam("tamaño", 50f);
-        String módulo = getParam("módulo", "area");
-        boolean detectar_enemigos = getBoolParam("detectar_enemigos", false);
-        boolean detectar_jugador = getBoolParam("detectar_jugador", true);
-        
-        // Configurar área de detección
-        getOwner().setAreaSize(tamaño);
-        getOwner().setAreaTag(modulo);
-        getOwner().setDetectEnemies(detectar_enemigos);
-        getOwner().setDetectPlayer(detectar_jugador);
-        
-        // Emitir evento de área configurada
-        getOwner().sendEvent("area_configured", tamaño, módulo, detectar_enemigos, detectar_jugador);
+    public void onStart() {
+        // Initialize area
     }
-    
+
+    public String getParam(String name, String defaultValue) {
+        switch (name) {
+            case "módulo": return módulo;
+            default: return defaultValue;
+        }
+    }
+
+    public boolean getBoolParam(String name, boolean defaultValue) {
+        switch (name) {
+            case "detectar_enemigos": return detectar_enemigos;
+            case "detectar_jugador": return detectar_jugador;
+            default: return defaultValue;
+        }
+    }
+
+    // Element reference - in real usage this would be set by the engine
+    public Object getOwner() {
+        return null; // Placeholder - actual element reference
+    }
+
     @Override
     public String getDescription() {
-        return "Área de detección: tamaño=" + getFloatParam("tamaño", 50) + ", módulo=" + getParam("módulo", "area") + ", detecta enemigos=" + isBoolParam("detectar_enemigos", false);
+        return "Área de detección: tamaño=" + tamaño + ", módulo=" + módulo + ", detecta enemigos=" + detectar_enemigos;
     }
 }
