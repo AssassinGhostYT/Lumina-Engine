@@ -19,6 +19,7 @@ import com.lumina.engine.runtime.behaviors.BlockParameter;
         @BlockParameter(name = "ancho", kind = "num", defaultValue = "150", description = "Ancho del botón"),
         @BlockParameter(name = "alto", kind = "num", defaultValue = "50", description = "Alto del botón")
 }
+)
 public class Button extends Block {
 
     @Override
@@ -37,3 +38,4 @@ public class Button extends Block {
         return "Botón de interfaz que emite evento al hacer clic. Texto: " + getParam("texto", "Presionar");
     }
 }
+)

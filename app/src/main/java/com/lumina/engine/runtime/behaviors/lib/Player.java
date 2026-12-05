@@ -19,6 +19,7 @@ import com.lumina.engine.runtime.behaviors.BlockParameter;
         @BlockParameter(name = "salto", kind = "num", defaultValue = "400", description = "Fuerza del salto"),
         @BlockParameter(name = "rótulo", kind = "text", defaultValue = "\"Jugador\"", description = "Identificador del jugador")
 }
+)
 public class Player extends Block {
 
     @Override
@@ -41,3 +42,4 @@ public class Player extends Block {
         return "Personaje jugable con movimiento y física. Velocidad: " + getFloatParam("velocidad", 200) + ", Salto: " + getFloatParam("salto", 400);
     }
 }
+)

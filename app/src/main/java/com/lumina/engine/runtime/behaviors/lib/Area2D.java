@@ -20,6 +20,7 @@ import com.lumina.engine.runtime.behaviors.BlockParameter;
         @BlockParameter(name = "detectar_enemigos", kind = "bool", defaultValue = "false", description = "¿Detecta enemigos?"),
         @BlockParameter(name = "detectar_jugador", kind = "bool", defaultValue = "true", description = "¿Detecta jugador?")
 }
+)
 public class Area2D extends Block {
 
     @Override
@@ -44,3 +45,4 @@ public class Area2D extends Block {
         return "Área de detección: tamaño=" + getFloatParam("tamaño", 50) + ", módulo=" + getParam("módulo", "area") + ", detecta enemigos=" + isBoolParam("detectar_enemigos", false);
     }
 }
+)
