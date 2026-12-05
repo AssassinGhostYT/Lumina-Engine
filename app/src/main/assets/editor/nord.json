@@ -1,0 +1,99 @@
+{
+    "name": "Nord",
+    "settings": [{
+        "settings": {
+            "background": "#2E3440",
+            "foreground": "#D8DEE9",
+            "lineHighlight": "#3B4252",
+            "selection": "#434C5E",
+            "caret": "#88C0D0",
+            "highlightedDelimetersForeground": "#81A1C1"
+        }
+    },
+        {
+            "name": "Comment",
+            "scope": "comment,punctuation.definition.comment",
+            "settings": {
+                "foreground": "#616E88",
+                "fontStyle": "italic"
+            }
+        },
+        {
+            "name": "Keyword",
+            "scope": "keyword,keyword.control,keyword.other,keyword.operator.new,keyword.operator.delete,keyword.operator.static,keyword.operator.this,keyword.operator.expression",
+            "settings": {
+                "foreground": "#81A1C1"
+            }
+        },
+        {
+            "name": "Storage",
+            "scope": "storage,storage.type,storage.modifier,storage.arrow",
+            "settings": {
+                "foreground": "#81A1C1"
+            }
+        },
+        {
+            "name": "String",
+            "scope": "string,string.character.escape,string.template.quoted,string.template.quoted.punctuation,string.template.quoted.punctuation.single,string.template.quoted.punctuation.double",
+            "settings": {
+                "foreground": "#A3BE8C"
+            }
+        },
+        {
+            "name": "Number",
+            "scope": "constant.numeric",
+            "settings": {
+                "foreground": "#B48EAD"
+            }
+        },
+        {
+            "name": "Constant",
+            "scope": "constant.language,constant.character,constant.other,variable.language",
+            "settings": {
+                "foreground": "#B48EAD"
+            }
+        },
+        {
+            "name": "Function",
+            "scope": "support.function,entity.name.function,function-declaration,method-declaration,method-overload-declaration",
+            "settings": {
+                "foreground": "#88C0D0"
+            }
+        },
+        {
+            "name": "Type",
+            "scope": "entity.name.type,entity.name.type.class,meta.return.type,meta.type.annotation,meta.type.parameters,support.type.primitive,support.class,support.type,type-declaration,enum-declaration",
+            "settings": {
+                "foreground": "#8FBCBB"
+            }
+        },
+        {
+            "name": "Property",
+            "scope": "variable.property,variable.other.property,variable.other.object.property,variable.object.property,support.variable.property,meta.object-literal.key,entity.other.attribute-name",
+            "settings": {
+                "foreground": "#8FBCBB"
+            }
+        },
+        {
+            "name": "Variable",
+            "scope": "variable,variable.parameter,variable.other",
+            "settings": {
+                "foreground": "#D8DEE9"
+            }
+        },
+        {
+            "name": "Punctuation",
+            "scope": "punctuation,punctuation.separator,punctuation.terminator,punctuation.definition,keyword.operator",
+            "settings": {
+                "foreground": "#ECEFF4"
+            }
+        },
+        {
+            "name": "Invalid",
+            "scope": "invalid,invalid.illegal",
+            "settings": {
+                "foreground": "#BF616A"
+            }
+        }
+    ]
+}

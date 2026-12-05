@@ -1,0 +1,265 @@
+package com.lumina.engine.runtime.d3;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.files.FileHandle;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g3d.Model;
+import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.ObjectMap;
+
+import java.io.File;
+
+import net.mgsx.gltf.loaders.glb.GLBLoader;
+import net.mgsx.gltf.loaders.gltf.GLTFLoader;
+import net.mgsx.gltf.scene3d.scene.SceneAsset;
+
+/**
+ * Loads and caches the files of a 3D scene: glTF / GLB models (with their animations) and textures.
+ * Paths are project relative ("/car.glb" = models/car.glb, "/wood.png" = images/wood.png); absolute paths work too.
+ * One cache for the whole game: two elements using the same model share the meshes and the textures.
+ *
+ * <p>FBX, OBJ, BLEND, DAE, 3DS, STL and the other Assimp formats are converted to a sibling .glb once (see
+ * {@link ModelImporter}); the rest of the engine only ever sees a glTF asset, so animations, skins and materials take
+ * the same path as a normal .glb. A GLB / GLTF that gdx-gltf rejects (Draco, meshopt) is retried through Assimp.</p>
+ */
+public final class Assets3D {
+	private static final ObjectMap<String, SceneAsset> MODELS = new ObjectMap<String, SceneAsset>();
+	private static final ObjectMap<String, Texture> TEXTURES = new ObjectMap<String, Texture>();
+	private static final ObjectMap<String, String> ERRORS = new ObjectMap<String, String>();
+	/** Folder of the project (set by the scene / the editor). */
+	public static String projectPath = "";
+
+	private Assets3D() {
+	}
+
+	public static FileHandle file(String path, String folder) {
+		if (path == null || path.length() == 0) return null;
+		path = path.replace(com.lumina.engine.runtime.Utils.Utils.seperator, "/");
+		FileHandle f;
+		if (path.startsWith("/") && Gdx.files.absolute(path).exists() && path.length() > 1 && path.indexOf('/', 1) > 0 && new java.io.File(path).isAbsolute() && path.startsWith(projectPath.length() > 0 ? projectPath : "/\u0000"))
+			return Gdx.files.absolute(path);
+		String rel = path.startsWith("/") ? path.substring(1) : path;
+		if (projectPath != null && projectPath.length() > 0) {
+			f = Gdx.files.absolute(projectPath + "/" + folder + "/" + rel);
+			if (f.exists()) return f;
+			f = Gdx.files.absolute(projectPath + "/" + rel);
+			if (f.exists()) return f;
+		}
+		f = Gdx.files.absolute(path);
+		if (f.exists()) return f;
+		f = Gdx.files.internal(folder + "/" + rel);
+		return f.exists() ? f : null;
+	}
+
+	/** The model file (null + an error message in {@link #error} when it cannot be read). */
+	public static SceneAsset model(String path) {
+		if (path == null || path.length() == 0) return null;
+		// cached per project: two projects (or an example and a game) may have different files with the same name
+		final String k = cacheKey(path);
+		SceneAsset a = MODELS.get(k);
+		if (a != null) return a;
+		if (ERRORS.containsKey(k)) return null;
+		FileHandle f = file(path, "models");
+		if (f == null) {
+			ERRORS.put(k, "model not found: " + path);
+			return null;
+		}
+		try {
+			if (ModelImporter.isRaw(f)) {
+				FileHandle glb = ModelImporter.convert(f);
+				if (glb == null) {
+					ERRORS.put(k, "model conversion error " + path + ": " + ModelImporter.lastError());
+					return null;
+				}
+				f = glb;
+			}
+			if (ModelFormats.isGltf(f)) {
+				a = loadGltf(f);
+				Materials3D.fixImported(a.scene.model);
+				MODELS.put(k, a);
+				return a;
+			}
+			ERRORS.put(k, "unsupported model format: " + f.extension() + " (use " + ModelFormats.list() + ")");
+			return null;
+		} catch (Throwable t) {
+			String error = String.valueOf(t);
+			if (ModelFormats.isGltf(f)) {
+				// Draco / meshopt / a required extension gdx-gltf does not implement: let Assimp decode it and
+				// write a plain GLB that gdx-gltf can read. The original file is never modified.
+				File fallback = ModelImporter.convertFallback(f.file());
+				if (fallback != null) {
+					try {
+						a = loadGltf(Gdx.files.absolute(fallback.getAbsolutePath()));
+						Materials3D.fixImported(a.scene.model);
+						MODELS.put(k, a);
+						return a;
+					} catch (Throwable t2) {
+						error += "; Assimp fallback: " + t2;
+					}
+				} else {
+					String conversion = ModelImporter.lastError();
+					if (conversion != null && conversion.length() > 0) error += "; Assimp fallback: " + conversion;
+				}
+			}
+			ERRORS.put(k, modelError(path, f, error));
+			return null;
+		}
+	}
+
+	private static SceneAsset loadGltf(FileHandle file) {
+		if ("glb".equalsIgnoreCase(file.extension())) return new GLBLoader().load(file, true);
+		return new GLTFLoader().load(file, true);
+	}
+
+	private static String modelError(String path, FileHandle file, String error) {
+		StringBuilder out = new StringBuilder("model error ").append(path).append(": ").append(error);
+		String unsupported = ModelFormats.unsupportedRequired(file);
+		if (unsupported.length() > 0) out.append(" [unsupported compression: ").append(unsupported).append(']');
+		return out.toString();
+	}
+
+	public static Model modelOf(String path) {
+		SceneAsset a = model(path);
+		return a == null ? null : a.scene.model;
+	}
+
+	/** Names of the animations of a model. */
+	public static Array<String> animations(String path) {
+		Array<String> out = new Array<String>();
+		Model m = modelOf(path);
+		if (m == null) return out;
+		for (int i = 0; i < m.animations.size; i++) out.add(m.animations.get(i).id);
+		return out;
+	}
+
+	private static String cacheKey(String path) {
+		return (projectPath == null ? "" : projectPath) + "|" + path;
+	}
+
+	public static String error(String path) {
+		return ERRORS.get(cacheKey(path));
+	}
+
+	/** Forgets a previous load error so the next access retries (the user may have replaced the file). */
+	public static void clearError(String path) {
+		ERRORS.remove(cacheKey(path));
+	}
+
+	public static Texture texture(String path, boolean repeat) {
+		if (path == null || path.length() == 0) return null;
+		String key = cacheKey(path) + (repeat ? "|r" : "");
+		Texture t = TEXTURES.get(key);
+		if (t != null) return t;
+		FileHandle f = file(path, "images");
+		Pixmap merged = f == null ? mergedPixmap(path) : null;
+		Pixmap decoded = merged == null ? decodedPixmap(f) : null;
+		if (f == null && merged == null && decoded == null) return null;
+		try {
+			Pixmap source = merged != null ? merged : decoded;
+			t = source != null ? new Texture(source, true) : new Texture(f, true);
+			if (merged != null) merged.dispose();
+			if (decoded != null) decoded.dispose();
+			t.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
+			if (repeat) t.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat);
+			TEXTURES.put(key, t);
+			return t;
+		} catch (Throwable e) {
+			return null;
+		}
+	}
+
+	/** A picture merged into a tileset page at export ("Merge images into tilesets"), or null. */
+	private static Pixmap mergedPixmap(String path) {
+		if (com.lumina.engine.runtime.Utils.AtlasIndex.isEmpty() || path == null) return null;
+		String rel = path.replace('\\', '/');
+		while (rel.startsWith("/")) rel = rel.substring(1);
+		if (rel.startsWith("images/")) rel = rel.substring(7);
+		return com.lumina.engine.runtime.Utils.AtlasIndex.pixmap("images/" + rel);
+	}
+
+	public static Pixmap pixmap(String path) {
+		FileHandle f = file(path, "images");
+		if (f == null) return mergedPixmap(path);
+		try {
+			Pixmap decoded = decodedPixmap(f);
+			return decoded != null ? decoded : new Pixmap(f);
+		} catch (Throwable e) {
+			return null;
+		}
+	}
+
+	/** libGDX does not decode TGA / DDS / PSD: the readers handle the files Unity and Unreal export. */
+	public static boolean isTga(FileHandle f) {
+		return f != null && "tga".equalsIgnoreCase(f.extension());
+	}
+
+	public static boolean isDds(FileHandle f) {
+		return f != null && "dds".equalsIgnoreCase(f.extension());
+	}
+
+	public static boolean isPsd(FileHandle f) {
+		return f != null && "psd".equalsIgnoreCase(f.extension());
+	}
+
+	private static Pixmap decodedPixmap(FileHandle f) {
+		if (f == null) return null;
+		if (isTga(f)) return TgaReader.pixmap(f.readBytes());
+		if (isDds(f)) return DdsReader.pixmap(f.readBytes());
+		if (isPsd(f)) return PsdReader.pixmap(f.readBytes());
+		return null;
+	}
+
+	private static Object glOwner;
+
+	/**
+	 * The caches here (and the shared shapes / water grids / shader programs) hold GL objects of one GL context. A new
+	 * activity (editor reopened, the game started again in the same process) has a new context where those handles mean
+	 * nothing: forget them (no dispose, their context is gone) and build again.
+	 */
+	public static void checkContext() {
+		Object app = Gdx.app;
+		if (app == null || app == glOwner) return;
+		boolean first = glOwner == null;
+		glOwner = app;
+		if (first) return;
+		MODELS.clear();
+		TEXTURES.clear();
+		ERRORS.clear();
+		Shapes3D.forgetGL();
+		Water3D.forgetGL();
+		Outline3D.OutlineShader.program = null;
+		B3.forgetSounds();
+	}
+
+	/** Frees everything (game exit / editor project change). */
+	public static void disposeAll() {
+		for (SceneAsset a : MODELS.values()) {
+			try {
+				a.dispose();
+			} catch (Throwable ignored) {
+			}
+		}
+		for (Texture t : TEXTURES.values()) {
+			try {
+				t.dispose();
+			} catch (Throwable ignored) {
+			}
+		}
+		MODELS.clear();
+		TEXTURES.clear();
+		ERRORS.clear();
+	}
+
+	/** Forgets one model (the file changed). */
+	public static void reload(String path) {
+		SceneAsset a = MODELS.remove(cacheKey(path));
+		ERRORS.remove(cacheKey(path));
+		if (a != null) {
+			try {
+				a.dispose();
+			} catch (Throwable ignored) {
+			}
+		}
+	}
+}
