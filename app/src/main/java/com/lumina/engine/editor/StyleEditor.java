@@ -5,30 +5,30 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Editor principal inspirado en Godot que contiene y organiza todos los panels.
- * Replica la distribución clásica de Godot en la ventana del editor.
+ * Editor principal que contiene y organiza todos los panels.
+ * Replica la distribución clásica en la ventana del editor.
  */
-public class GodotStyleEditor {
+public class StyleEditor {
 
-    // Los 5 panels principales de Godot
-    private GodotPanel toolbarPanel;
-    private GodotPanel sceneTreePanel;
-    private GodotPanel inspectorPanel;
-    private GodotPanel consolePanel;
-    private GodotPanel centralPanel; // Área de edición central
+    // Los 5 panels principales
+    private Panel toolbarPanel;
+    private Panel sceneTreePanel;
+    private Panel inspectorPanel;
+    private Panel consolePanel;
+    private Panel centralPanel; // Área de edición central
     
     // Estado actual
     private Node selectedNode = null;
     private SceneTree currentScene = null;
     
-    public GodotStyleEditor() {
-        // Inicializar todos los panels en el orden de Godot
+    public StyleEditor() {
+        // Inicializar todos los panels en el orden clásico
         this.toolbarPanel = new ToolbarPanel(this);
         this.sceneTreePanel = new SceneTreePanel(this);
         this.inspectorPanel = new InspectorPanel(this);
         this.consolePanel = new ConsolePanel(this);
         
-        // El panel central no es un GodotPanel, es el área de edición propia
+        // El panel central no es un Panel, es el área de edición propia
         this.centralPanel = null;
     }
     
@@ -60,7 +60,7 @@ public class GodotStyleEditor {
     }
     
     /** Obtener panel tipo */
-    public GodotPanel getPanel(PanelType type) {
+    public Panel getPanel(PanelType type) {
         switch (type) {
             case TOOLBAR:
                 return toolbarPanel;
@@ -75,7 +75,7 @@ public class GodotStyleEditor {
         }
     }
     
-    /** Dibujar todos los panels en el orden de Godot */
+    /** Dibujar todos los panels en el orden clásico */
     public void drawAllPanels() {
         // 1. Panel superior (Toolbar)
         if (toolbarPanel != null) {
@@ -88,7 +88,7 @@ public class GodotStyleEditor {
         }
         
         // 3. Panel central (Área de edición)
-        // Note: centralPanel no extiende GodotPanel, es el área de dibujo propio
+        // Note: centralPanel no extiende Panel, es el área de dibujo propia
         drawCentralArea();
         
         // 4. Panel derecho (Inspector)

@@ -9,7 +9,7 @@ import java.util.Map;
  * Panel derecho inspirado en Godot que muestra las propiedades del nodo seleccionado.
  * Equivalente a Godot's "Inspector Dock".
  */
-public class InspectorPanel extends GodotPanel {
+public class InspectorPanel extends Panel {
 
     private Node selectedNode;
     private Map<String, Object> properties = new HashMap<>();

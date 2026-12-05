@@ -6,7 +6,7 @@ import com.lumina.engine.editor.BlockEditor;
  * Barra superior inspirada en Godot que contiene herramientas y controles.
  * Equivalente a Godot's "Top Panel" o "Toolbar".
  */
-public class ToolbarPanel extends GodotPanel {
+public class ToolbarPanel extends Panel {
 
     private boolean showPlayButton = true;
     private boolean showDebugButton = true;

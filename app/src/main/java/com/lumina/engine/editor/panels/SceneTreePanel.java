@@ -10,7 +10,7 @@ import java.util.List;
  * Panel izquierdo inspirado en Godot que muestra la árbol de escenas y nodos.
  * Equivalente a Godot's "Scene/Node Dock".
  */
-public class SceneTreePanel extends GodotPanel {
+public class SceneTreePanel extends Panel {
 
     private SceneTree sceneTree;
     private List<Node> nodes = new ArrayList<>();
