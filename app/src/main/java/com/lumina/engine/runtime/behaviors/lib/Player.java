@@ -42,4 +42,3 @@ public class Player extends Block {
         return "Personaje jugable con movimiento y física. Velocidad: " + getFloatParam("velocidad", 200) + ", Salto: " + getFloatParam("salto", 400);
     }
 }
-)

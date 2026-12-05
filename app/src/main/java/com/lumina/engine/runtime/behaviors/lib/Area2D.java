@@ -45,4 +45,3 @@ public class Area2D extends Block {
         return "Área de detección: tamaño=" + getFloatParam("tamaño", 50) + ", módulo=" + getParam("módulo", "area") + ", detecta enemigos=" + isBoolParam("detectar_enemigos", false);
     }
 }
-)

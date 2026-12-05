@@ -38,4 +38,3 @@ public class Button extends Block {
         return "Botón de interfaz que emite evento al hacer clic. Texto: " + getParam("texto", "Presionar");
     }
 }
-)
