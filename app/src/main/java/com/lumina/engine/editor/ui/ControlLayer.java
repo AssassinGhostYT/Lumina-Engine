@@ -677,6 +677,31 @@ public class ControlLayer extends Table {
 		});
 	}
 
+	/** Pause / resume the running game (no effect when nothing is playing). */
+	public void actionPause(){
+		if(app == null || !app.isPlaying()) return;
+		if(app.isPlayPaused()) app.resumePlay();
+		else app.pausePlay();
+	}
+
+	public void actionResume(){
+		if(app != null && app.isPlaying() && app.isPlayPaused()) app.resumePlay();
+	}
+
+	/** Stop the game and go back to the editor. */
+	public void actionStop(){
+		if(app != null && app.isPlaying()) app.stopPlay();
+	}
+
+	/** Stop and build/run the current scene again. */
+	public void actionRestart(){
+		if(app == null) return;
+		if(app.isPlaying()){
+			app.stopPlay();
+			Gdx.app.postRunnable(this::actionPlay);
+		} else actionPlay();
+	}
+
 	/**
 	 * Change the canvas touch mode: "grid", "move", "scale" or "rotate".
 	 * Returns false when the mode needs a selected item (the editor then falls back to grid).

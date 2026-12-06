@@ -84,6 +84,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private final com.lumina.engine.remote.RemoteSession.Listener sessionListener = this::applyRemoteLock;
 
     private ImageView undoBtn, redoBtn, lockBtn, uniformBtn;
+    /** Workspace bar (menu, 2D/3D, script, game, store) and its run controls. */
+    private LinearLayout mode2DBtn, mode3DBtn;
+    private ImageView runPlayBtn, runPauseBtn, runStopBtn, runRestartBtn;
+    /** Floating Pause/Stop bar shown over the game while the editor chrome is hidden. */
+    private LinearLayout playOverlay;
+    private ImageView overlayPauseBtn, overlayStopBtn, overlayRestartBtn;
     private final ArrayList<ImageView> toolButtons = new ArrayList<>();
     private final ArrayList<ImageView> railButtons = new ArrayList<>();
     private final ArrayList<PanelHost.Panel> railPanels = new ArrayList<>();
@@ -242,6 +248,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         chrome.addView(root, Ui.match());
 
         root.addView(shield(buildTopBar(c, land), true), Ui.matchWrap());
+        root.addView(shield(buildModeBar(c), true), Ui.matchWrap());
 
         // middle: the LibGDX canvas remains visible through the transparent centre
         FrameLayout middle = new FrameLayout(c);
@@ -720,18 +727,275 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         ImageView save = Ui.iconButton(c, R.drawable.ic_lumina_save, Tr.t("save", "Save"), v -> save());
         Tut.tag(save, "top:save");
         top.addView(save);
-
-        // Play: accent pill
-        ImageView play = Ui.iconButton(c, R.drawable.ic_lumina_play, Tr.t("ui_play", "Play"), v -> play());
-        play.setBackground(Ui.ripple(Ui.SUCCESS, Ui.dp(c, 10)));
-        int playExtra = Ui.dp(c, 5);
-        play.setPadding(play.getPaddingLeft() + playExtra, play.getPaddingTop() + playExtra,
-                play.getPaddingRight() + playExtra, play.getPaddingBottom() + playExtra);
-        LinearLayout.LayoutParams plp = (LinearLayout.LayoutParams) play.getLayoutParams();
-        plp.setMargins(Ui.dp(c, 4), 0, Ui.dp(c, 4), 0);
-        Tut.tag(play, "top:play");
-        top.addView(play);
         return top;
+    }
+
+    // =============================================================== workspace bar
+
+    private LinearLayout buildModeBar(Context c) {
+        LinearLayout bar = Ui.row(c);
+        bar.setBackgroundColor(0xF0181A1E);
+        bar.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 2));
+        bar.setMinimumHeight(Ui.dp(c, 36));
+        bar.setClickable(true);
+
+        LinearLayout row = Ui.row(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(barButton(c, R.drawable.ic_lumina_menu, Tr.t("ui_menu_main", "Menú"), this::showMainMenu));
+        mode2DBtn = barButton(c, R.drawable.ic_lumina_layer2d, Tr.t("ui_mode_2d", "2D"), v -> setEditorLayer(true));
+        mode3DBtn = barButton(c, R.drawable.ic_lumina_cube, Tr.t("ui_mode_3d", "3D"), v -> setEditorLayer(false));
+        row.addView(mode2DBtn);
+        row.addView(mode3DBtn);
+        row.addView(barButton(c, R.drawable.ic_lumina_script, Tr.t("ui_mode_script", "Script"), v -> openScript()));
+        row.addView(barButton(c, R.drawable.ic_lumina_gamepad, Tr.t("ui_mode_game", "Juego"), this::showGameMenu));
+        row.addView(barButton(c, R.drawable.ic_lumina_collections, Tr.t("ui_asset_store", "Tienda"), v -> openStore()));
+
+        View scroll = wrapScroll(c, row, false);
+        bar.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        View gap = new View(c);
+        gap.setBackgroundColor(Ui.BORDER);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), Ui.dp(c, 22));
+        glp.setMargins(Ui.dp(c, 4), 0, Ui.dp(c, 4), 0);
+        bar.addView(gap, glp);
+
+        runPlayBtn = runButton(c, R.drawable.ic_lumina_play, Tr.t("ui_play", "Ejecutar"), v -> runPlay());
+        runPauseBtn = runButton(c, R.drawable.ic_lumina_pause, Tr.t("ui_pause", "Pausar"), v -> togglePause());
+        runStopBtn = runButton(c, R.drawable.ic_lumina_stop, Tr.t("ui_stop", "Detener"), v -> stopGame());
+        runRestartBtn = runButton(c, R.drawable.ic_lumina_refresh, Tr.t("ui_restart", "Reiniciar"), v -> restartGame());
+        Tut.tag(runPlayBtn, "top:play");
+        bar.addView(runPlayBtn);
+        bar.addView(runPauseBtn);
+        bar.addView(runStopBtn);
+        bar.addView(runRestartBtn);
+
+        refreshModeButtons();
+        refreshRunButtons();
+        return bar;
+    }
+
+    private LinearLayout barButton(Context c, int icon, String label, View.OnClickListener click) {
+        LinearLayout b = Ui.row(c);
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setPadding(Ui.dp(c, 8), 0, Ui.dp(c, 8), 0);
+        b.setMinimumHeight(Ui.dp(c, 30));
+        b.setBackground(Ui.toggleBg(c));
+        b.setClickable(true);
+        b.setOnClickListener(click);
+        b.addView(Ui.smallIcon(c, icon, Ui.TEXT_2, 16));
+        TextView text = Ui.text(c, label, 11, Ui.TEXT_2);
+        text.setMaxLines(1);
+        text.setPadding(Ui.dp(c, 5), 0, 0, 0);
+        b.addView(text);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 30));
+        lp.setMargins(0, 0, Ui.dp(c, 2), 0);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private ImageView runButton(Context c, int icon, String label, View.OnClickListener click) {
+        ImageView b = Ui.iconButton(c, icon, label, click);
+        int size = Ui.dp(c, 32);
+        int glyph = Ui.dp(c, 18);
+        int pad = Math.max(0, (size - glyph) / 2);
+        b.setPadding(pad, pad, pad, pad);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        lp.setMargins(Ui.dp(c, 1), 0, Ui.dp(c, 1), 0);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void setBarSelected(LinearLayout b, boolean on) {
+        if (b == null) return;
+        b.setSelected(on);
+        for (int i = 0; i < b.getChildCount(); i++) {
+            View child = b.getChildAt(i);
+            int color = on ? Ui.ACCENT : Ui.TEXT_2;
+            if (child instanceof TextView) ((TextView) child).setTextColor(color);
+            else if (child instanceof ImageView) ((ImageView) child).setImageTintList(ColorStateList.valueOf(color));
+        }
+    }
+
+    private void refreshModeButtons() {
+        if (mode2DBtn == null || mode3DBtn == null || !Bridge.ready()) return;
+        Bridge.query(() -> {
+            LibgdxEditor e = Bridge.editor();
+            if (e == null) return null;
+            boolean is3d = e.is3DScene() || e.is25DScene();
+            boolean edit2d = e.get3D() != null && e.get3D().edit2D;
+            return new int[]{is3d ? 1 : 0, edit2d ? 1 : 0};
+        }, st -> {
+            if (st == null) return;
+            boolean is3d = st[0] == 1, edit2d = st[1] == 1;
+            setBarSelected(mode2DBtn, !is3d || edit2d);
+            setBarSelected(mode3DBtn, is3d && !edit2d);
+            mode3DBtn.setAlpha(is3d ? 1f : 0.4f);
+        });
+    }
+
+    private void setEditorLayer(boolean twoD) {
+        Bridge.query(() -> {
+            LibgdxEditor e = Bridge.editor();
+            if (e == null) return null;
+            if (twoD) {
+                if (e.get3D() != null) e.get3D().setEdit2D(true);
+                return 1;
+            }
+            if (!e.is3DScene() && !e.is25DScene()) return 0;
+            if (e.get3D() != null) e.get3D().setEdit2D(false);
+            return 1;
+        }, result -> {
+            if (result == null) return;
+            if (result == 0) Ui.toast(activity, Tr.t("ui_scene_2d_only", "Esta escena es 2D"));
+            refreshModeButtons();
+            refresh3DButtons();
+        });
+    }
+
+    private void openScript() {
+        Bridge.query(() -> {
+            LibgdxEditor e = Bridge.editor();
+            if (e == null) return null;
+            String path = e.getProject().getSceneScript(e.getScene());
+            return path != null && new java.io.File(path).exists() ? path : null;
+        }, path -> {
+            if (path != null) host.openJava(path);
+            else showPanel(files);
+        });
+    }
+
+    private void openStore() {
+        activity.startActivity(new android.content.Intent(activity, com.lumina.engine.store.StoreActivity.class));
+    }
+
+    private void exportCurrentProject() {
+        if (!(activity instanceof com.lumina.engine.EditorActivity)) return;
+        Bridge.query(() -> Bridge.editor() == null ? null : new java.io.File(Bridge.editor().getProject().getPath()), f -> {
+            if (f != null) ((com.lumina.engine.EditorActivity) activity).exportProject(f);
+        });
+    }
+
+    private void showMainMenu(View anchor) {
+        new IconMenu(activity)
+                .add(R.drawable.ic_lumina_home, Ui.ACCENT, Tr.t("ui_home_projects", "Inicio / Proyectos"), this::exitProject)
+                .add(R.drawable.ic_lumina_save, Ui.TEXT_2, Tr.t("save", "Guardar"), this::save)
+                .add(R.drawable.ic_lumina_export, 0xFFFFB74D, Tr.t("ui_export", "Exportar APK/AAB"), this::exportCurrentProject)
+                .divider()
+                .add(R.drawable.ic_lumina_settings, Ui.TEXT_2, Tr.t("settings", "Ajustes"), () -> showPanel(settings))
+                .add(R.drawable.ic_lumina_collections, 0xFF81C784, Tr.t("ui_asset_store", "Tienda de Assets"), this::openStore)
+                .add(R.drawable.ic_lumina_help, Ui.TEXT_2, Tr.t("ui_help", "Ayuda"), () -> com.lumina.engine.ui.Help.show(activity))
+                .show(anchor);
+    }
+
+    private void showGameMenu(View anchor) {
+        new IconMenu(activity)
+                .add(R.drawable.ic_lumina_play, Ui.SUCCESS, Tr.t("ui_run_game", "Ejecutar juego"), this::play)
+                .add(R.drawable.ic_lumina_export, 0xFFFFB74D, Tr.t("ui_export", "Exportar APK/AAB"), this::exportCurrentProject)
+                .add(R.drawable.ic_lumina_settings, Ui.TEXT_2, Tr.t("ui_game_settings", "Ajustes del juego"), () -> {
+                    Bridge.query(() -> {
+                        LibgdxEditor e = Bridge.editor();
+                        return e != null && (e.is3DScene() || e.is25DScene());
+                    }, is3d -> {
+                        if (is3d != null && is3d) Scene3DSettings.show(activity);
+                        else showPanel(settings);
+                    });
+                })
+                .show(anchor);
+    }
+
+    private void runPlay() {
+        Bridge.query(() -> {
+            TestApp app = Bridge.app();
+            if (app == null || !app.isPlaying()) return 0;
+            if (app.isPlayPaused()) { app.resumePlay(); return 2; }
+            return 1;
+        }, state -> {
+            if (state == null) return;
+            if (state != null && state == 0) play();
+            else refreshRunButtons();
+        });
+    }
+
+    private void togglePause() {
+        Bridge.query(() -> {
+            TestApp app = Bridge.app();
+            if (app == null || !app.isPlaying()) return null;
+            if (app.isPlayPaused()) app.resumePlay();
+            else app.pausePlay();
+            return 1;
+        }, ok -> {
+            if (ok != null) postDelayed(this::refreshRunButtons, 80);
+        });
+    }
+
+    private void stopGame() {
+        Bridge.query(() -> {
+            TestApp app = Bridge.app();
+            if (app != null && app.isPlaying()) app.stopPlay();
+            return 1;
+        }, ok -> postDelayed(this::refreshRunButtons, 80));
+    }
+
+    private void restartGame() {
+        Bridge.query(() -> {
+            if (Bridge.controls() != null) Bridge.controls().actionRestart();
+            return 1;
+        }, ok -> postDelayed(this::refreshRunButtons, 120));
+    }
+
+    private void refreshRunButtons() {
+        if (runPlayBtn == null || !Bridge.ready()) return;
+        Bridge.query(() -> {
+            TestApp app = Bridge.app();
+            if (app == null) return null;
+            return new int[]{app.isPlaying() ? 1 : 0, app.isPlayPaused() ? 1 : 0};
+        }, st -> {
+            if (st == null) return;
+            boolean isPlaying = st[0] == 1, paused = st[1] == 1;
+            paintRunButton(runPlayBtn, !isPlaying || paused, 1f, R.drawable.ic_lumina_play);
+            paintRunButton(runPauseBtn, isPlaying, isPlaying ? 1f : 0.45f, paused ? R.drawable.ic_lumina_play : R.drawable.ic_lumina_pause);
+            paintRunButton(runStopBtn, isPlaying, isPlaying ? 1f : 0.45f, R.drawable.ic_lumina_stop);
+            paintRunButton(runRestartBtn, true, 1f, R.drawable.ic_lumina_refresh);
+            if (overlayPauseBtn != null)
+                paintRunButton(overlayPauseBtn, true, 1f, paused ? R.drawable.ic_lumina_play : R.drawable.ic_lumina_pause);
+        });
+    }
+
+    private void paintRunButton(ImageView b, boolean enabled, float alpha, int icon) {
+        if (b == null) return;
+        b.setEnabled(enabled);
+        b.setAlpha(alpha);
+        b.setImageResource(icon);
+    }
+
+    private void showPlayOverlay() {
+        hidePlayOverlay();
+        ViewGroup parent = getParent() instanceof ViewGroup ? (ViewGroup) getParent() : null;
+        if (parent == null) return;
+        Context c = activity;
+        playOverlay = Ui.row(c);
+        playOverlay.setBackground(Ui.rounded(0xE61A1D22, Ui.dp(c, 14), Ui.BORDER, 1));
+        playOverlay.setPadding(Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3));
+        playOverlay.setElevation(Ui.dp(c, 8));
+        overlayPauseBtn = runButton(c, R.drawable.ic_lumina_pause, Tr.t("ui_pause", "Pausar"), v -> togglePause());
+        overlayStopBtn = runButton(c, R.drawable.ic_lumina_stop, Tr.t("ui_stop", "Detener"), v -> stopGame());
+        overlayRestartBtn = runButton(c, R.drawable.ic_lumina_refresh, Tr.t("ui_restart", "Reiniciar"), v -> restartGame());
+        playOverlay.addView(overlayPauseBtn);
+        playOverlay.addView(overlayStopBtn);
+        playOverlay.addView(overlayRestartBtn);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        lp.topMargin = Ui.dp(c, 10);
+        parent.addView(playOverlay, lp);
+        playOverlay.bringToFront();
+        refreshRunButtons();
+    }
+
+    private void hidePlayOverlay() {
+        if (playOverlay != null && playOverlay.getParent() instanceof ViewGroup)
+            ((ViewGroup) playOverlay.getParent()).removeView(playOverlay);
+        playOverlay = null;
+        overlayPauseBtn = overlayStopBtn = overlayRestartBtn = null;
     }
 
     private void showMoreMenu(View anchor) {
@@ -958,6 +1222,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     : mode == 3 ? Tr.t("s3v_layer25d", "Editing the 2.5D world")
                     : Tr.t("s3v_layer3d", "Editing the 3D world"));
             refresh3DButtons();
+            refreshModeButtons();
         }));
         t.addView(layerBtn);
         view3dBtn = Ui.iconButton(c, R.drawable.ic_lumina_view3d, Tr.t("s3v_title", "3D view"), v -> Scene3DSettings.viewMenu(activity, v));
@@ -1013,8 +1278,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             if (Bridge.editor() != null && Bridge.editor().get3D() != null) Bridge.editor().get3D().focusSelected();
         }));
         t.addView(focusBtn);
-        Scene3DSettings.onLayerChanged = this::refresh3DButtons;
+        Scene3DSettings.onLayerChanged = () -> { refresh3DButtons(); refreshModeButtons(); };
         refresh3DButtons();
+        refreshModeButtons();
         // build errors: only there when the last build failed; opens / closes the console
     }
 
@@ -1257,6 +1523,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             java.util.ArrayList<String> scenes = (java.util.ArrayList<String>) result[1];
             if (titleView != null) titleView.setText(current);
             paintSceneTabs(current, scenes);
+            refreshModeButtons();
         });
     }
 
@@ -1806,9 +2073,17 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 playDialog.dismiss();
                 playDialog = null;
             }
+            if (isPlaying) showPlayOverlay();
+            else hidePlayOverlay();
+            refreshRunButtons();
             updateVisibility();
             if (!isPlaying) refreshAll();
         });
+    }
+
+    @Override
+    public void onPlayPauseChanged(boolean paused) {
+        Ui.ui(this::refreshRunButtons);
     }
 
     // =============================================================== hooks from the editor
@@ -1997,8 +2272,15 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     }
 
     @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (playing) post(this::showPlayOverlay);
+    }
+
+    @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        hidePlayOverlay();
         if (current == this && activity.isFinishing()) {
             current = null;
             if (team != null) team.dispose();

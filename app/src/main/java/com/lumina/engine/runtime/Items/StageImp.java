@@ -618,6 +618,25 @@ public class StageImp extends ApplicationAdapter {
 		
 	}
 	
+	/** Draw the current frame without advancing the scene (editor Pause). Loading still runs normally. */
+	public final void renderPaused() {
+		if(!loadComplete || !onCreateCalled){
+			render();
+			return;
+		}
+		syncScreenSize();
+		Color bg = (currentStage==null)?backgroundColorGdx:currentStage.getBackgroundColor();
+		Gdx.gl.glClearColor(bg.r,bg.g,bg.b,bg.a);
+		Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
+		if(currentStage==null){
+			draw();
+		} else {
+			if(!currentStage.initComplete())
+				currentStage.init(null);
+			currentStage.draw();
+		}
+	}
+
 	/**
 	 * The viewports follow the real size of the screen every frame, so the picture and the touch mapping never disagree
 	 * (cutouts, navigation bars, rotation, split screen or a size that changes after the first frame).

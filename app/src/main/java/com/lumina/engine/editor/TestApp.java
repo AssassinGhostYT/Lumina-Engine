@@ -43,6 +43,8 @@ public class TestApp implements ApplicationListener {
 	Runnable whenEditorReady,whenAppReady;
 	ProjectAssetLoader projectAssetLoader;
 	volatile StageImp stageImp;
+	/** The game is running but held on the current frame (Pause / Play in the editor). */
+	volatile boolean playPaused;
 	LoadingStage loadingStage;
 	int width=-1,height = -1,currentEditorPos = 0;
 	Stage UiStage;
@@ -57,6 +59,8 @@ public class TestApp implements ApplicationListener {
 		void onEditorChanged();
 		/** Game started (true) or stopped (false). GL thread. */
 		void onPlayStateChanged(boolean playing);
+		/** Pause / resume changed while the game keeps running. GL thread. */
+		default void onPlayPauseChanged(boolean paused) {}
 		/** Open a visual script; return true when handled natively. */
 		boolean openVisual(String file, String hints);
 		/** Show a long text (runtime errors etc.). */
@@ -760,7 +764,41 @@ public class TestApp implements ApplicationListener {
 	public boolean isPlaying(){
 		return stageImp!=null;
 	}
-	
+
+	public boolean isPlayPaused(){
+		return playPaused;
+	}
+
+	/** Freeze the running game without leaving play mode. */
+	public void pausePlay(){
+		Gdx.app.postRunnable(()->{
+			if(stageImp==null || playPaused) return;
+			try { stageImp.Pause(); } catch(Throwable ignored){}
+			try { stageImp.pause(); } catch(Throwable ignored){}
+			try { if(Gdx.app.getAudio() instanceof AndroidAudio) ((AndroidAudio)Gdx.app.getAudio()).pause(); } catch(Throwable ignored){}
+			playPaused = true;
+			if(nativeHooks != null) nativeHooks.onPlayPauseChanged(true);
+		});
+	}
+
+	/** Continue a frozen game. */
+	public void resumePlay(){
+		Gdx.app.postRunnable(()->{
+			if(stageImp==null || !playPaused) return;
+			try { stageImp.Resume(); } catch(Throwable ignored){}
+			try { stageImp.resume(); } catch(Throwable ignored){}
+			try { if(Gdx.app.getAudio() instanceof AndroidAudio) ((AndroidAudio)Gdx.app.getAudio()).resume(); } catch(Throwable ignored){}
+			playPaused = false;
+			if(nativeHooks != null) nativeHooks.onPlayPauseChanged(false);
+		});
+	}
+
+	/** Leave play mode and return to the editor. */
+	public void stopPlay(){
+		playPaused = false;
+		play((StageImp)null);
+	}
+
 	public void play(String path,String scene){
 		try {
 			play(StageImp.getFromDex(path,scene,null,null));
@@ -772,6 +810,7 @@ public class TestApp implements ApplicationListener {
 	
 	public void play(StageImp stage){
 		Gdx.app.postRunnable(()->{
+			playPaused = false;
 			if(stage!=null){
 				try {
 					stage.create();
@@ -863,7 +902,8 @@ public class TestApp implements ApplicationListener {
 		
 		if(stageImp!=null){
 			try {
-				stageImp.render();
+				if(playPaused) stageImp.renderPaused();
+				else stageImp.render();
 			} catch(Exception e){
 				if(!isPlaying())
 					Gdx.files.external("logs/render.error.txt").writeString(Utils.getStackTraceString(e)+"\n"+"_".repeat(10)+"\n",false);
