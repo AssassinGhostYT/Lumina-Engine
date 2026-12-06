@@ -166,7 +166,7 @@ public class DockHost extends LinearLayout {
         }
         collapseBtn.setScaleX((right ? 1f : -1f) * (on ? -1f : 1f));
         collapseBtn.setContentDescription(Tr.t(on ? "ui_expand" : "ui_collapse", on ? "Expand panel" : "Collapse panel"));
-        Ui.prefs(c).edit().putBoolean(right ? "editor_dock_right_open" : "editor_dock_left_open", !on).apply();
+        Ui.prefs(c).edit().putBoolean(right ? "editor_dock_right_open_v2" : "editor_dock_left_open_v2", !on).apply();
         if (onSizeChanged != null) onSizeChanged.run();
     }
 
