@@ -83,7 +83,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private final ArrayList<View> shields = new ArrayList<>();
     private final com.lumina.engine.remote.RemoteSession.Listener sessionListener = this::applyRemoteLock;
 
-    private ImageView undoBtn, redoBtn, lockBtn;
+    private ImageView undoBtn, redoBtn, lockBtn, uniformBtn;
     private final ArrayList<ImageView> toolButtons = new ArrayList<>();
     private final ArrayList<ImageView> railButtons = new ArrayList<>();
     private final ArrayList<PanelHost.Panel> railPanels = new ArrayList<>();
@@ -827,6 +827,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         addTool(c, t, "grid", R.drawable.ic_lumina_touch, Tr.t("ui_tool_pan", "Select / pan camera"));
         addTool(c, t, "move", R.drawable.ic_lumina_move, Tr.t("ui_tool_move", "Move"));
         addTool(c, t, "scale", R.drawable.ic_lumina_scale, Tr.t("ui_tool_scale", "Resize"));
+        uniformBtn = Ui.iconButton(c, R.drawable.ic_lumina_fit, Tr.t("ui_tool_scale_uniform", "Scale with two fingers"), v -> toggleUniformScale());
+        uniformBtn.setImageTintList(ColorStateList.valueOf(0xFFFFD54F));
+        Tut.tag(uniformBtn, "tool:scale_uniform");
+        uniformBtn.setOnLongClickListener(v -> { Ui.toast(activity, Tr.t("ui_tool_scale_uniform_hint", "Pinch with two fingers to scale the whole element uniformly")); return true; });
+        t.addView(uniformBtn);
         addTool(c, t, "rotate", R.drawable.ic_lumina_rotate, Tr.t("ui_tool_rotate", "Rotate"));
 
         // axis lock (only meaningful for move/scale)
@@ -988,7 +993,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         if (!Bridge.ready()) return;
         Bridge.query(() -> {
             com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
-            return e == null ? null : new int[]{e.edit2D ? 2 : 1, e.editor.is25DScene() ? 1 : 0, e.snap ? 1 : 0, e.localAxes ? 1 : 0, e.boxSelect ? 1 : 0, e.orthographic ? 1 : 0};
+            return e == null ? null : new int[]{e.edit2D ? 2 : 1, e.editor.is25DScene() ? 1 : 0, e.snap ? 1 : 0, e.localAxes ? 1 : 0, e.boxSelect ? 1 : 0, e.orthographic ? 1 : 0, e.pinchScale ? 1 : 0};
         }, st -> {
             if (layerBtn == null || view3dBtn == null) return;
             int vis = st == null ? GONE : VISIBLE;
@@ -999,11 +1004,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             if (boxBtn != null) boxBtn.setVisibility(vis);
             if (focusBtn != null) focusBtn.setVisibility(vis);
             if (orthoBtn != null) orthoBtn.setVisibility(vis);
+            if (uniformBtn != null) uniformBtn.setVisibility(st == null || st[0] == 2 ? GONE : VISIBLE);
             if (st == null) return;
             if (snapBtn != null) snapBtn.setSelected(st[2] == 1);
             if (localBtn != null) localBtn.setSelected(st[3] == 1);
             if (boxBtn != null) boxBtn.setSelected(st[4] == 1);
             if (orthoBtn != null) orthoBtn.setSelected(st[5] == 1);
+            if (uniformBtn != null) uniformBtn.setSelected(st[6] == 1);
             boolean two = st[0] == 2;
             boolean is25 = st[1] == 1;
             if (two) {
@@ -1046,10 +1053,40 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     }
 
     private void setTool(String mode) {
-        Bridge.query(() -> Bridge.controls().actionSetTouchMode(mode), ok -> {
+        Bridge.query(() -> {
+            boolean ok = Bridge.controls().actionSetTouchMode(mode);
+            if (ok && !"scale".equals(mode) && Bridge.editor() != null && Bridge.editor().get3D() != null)
+                Bridge.editor().get3D().pinchScale = false;
+            return ok;
+        }, ok -> {
             tool = ok ? mode : "grid";
             if (!ok) Ui.toast(activity, Tr.t("ui_select_first", "Select an element first"));
             updateToolSelection();
+            refresh3DButtons();
+        });
+    }
+
+    /** Toggles the scale tool's two-finger pinch: the whole element grows / shrinks uniformly. */
+    private void toggleUniformScale() {
+        if (!Bridge.ready()) return;
+        Bridge.query(() -> {
+            com.lumina.engine.editor.three.Editor3D e = Bridge.editor() == null ? null : Bridge.editor().get3D();
+            if (e == null) return null;
+            boolean on = !e.pinchScale;
+            if (on && !Bridge.controls().actionSetTouchMode("scale")) return null;
+            e.pinchScale = on;
+            return on;
+        }, on -> {
+            if (on == null) {
+                Ui.toast(activity, Tr.t("ui_select_3d_first", "Select a 3D element first"));
+                refresh3DButtons();
+                return;
+            }
+            tool = on ? "scale" : tool;
+            updateToolSelection();
+            refresh3DButtons();
+            Ui.toast(activity, Tr.t(on ? "ui_tool_scale_uniform_on" : "ui_tool_scale_uniform_off",
+                    on ? "Pinch with two fingers to scale the whole element" : "Two-finger camera zoom is back"));
         });
     }
 

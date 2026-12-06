@@ -58,6 +58,8 @@ public class Editor3D {
 	public boolean edit2D = false;
 	/** Drag on the viewport draws a rectangle and selects every element inside it. */
 	public boolean boxSelect = false;
+	/** Two-finger pinch scales the selected element uniformly instead of zooming the camera (scale tool). */
+	public boolean pinchScale = false;
 	public boolean showGrid = true;
 	/** RGB X / Y / Z orientation gizmo in the top-right corner of the 3D view. */
 	public static boolean showOrientation = loadShowOrientation();
@@ -143,6 +145,7 @@ public class Editor3D {
 	public void setEdit2D(boolean on) {
 		if (edit2D == on) return;
 		edit2D = on;
+		if (on) pinchScale = false;
 		colliderEdit = false;
 		Actor sel = editor.getSelectedActor();
 		if (sel != null && ((sel instanceof Editor3DItem) == on)) editor.deselect3D();
@@ -872,6 +875,8 @@ public class Editor3D {
 	private float lastX, lastY, downX, downY, pinchDist = -1;
 	private final Vector2 lastF0 = new Vector2(), lastF1 = new Vector2();
 	private float pinchStartDist = -1, pinchStartZoom = 1;
+	private boolean scalingPinch;
+	private float scalingPinchDist = -1;
 	private long lastTap;
 	private boolean boxDragging;
 	private float boxDownX, boxDownY, boxX, boxY;
@@ -941,6 +946,22 @@ public class Editor3D {
 	public boolean touchDown(int x, int y, int pointer) {
 		moved = false;
 		if (pointer == 1) {
+			if (pinchScale && "SCALE".equals(mode()) && selected3D() != null && !colliderEdit && !boxDragging && !editor.isLocked3D()) {
+				// two fingers scale the selected element uniformly
+				gizmoTouchAxis = -1;
+				if (dragAxis >= 0) cancelDrag();
+				if (dragHandle >= 0) endHandleDrag();
+				dragAxis = -1;
+				orbiting = false;
+				panning = false;
+				scalingPinch = true;
+				scalingPinchDist = Math.max(1f, Vector2.dst(Gdx.input.getX(0), Gdx.input.getY(0), Gdx.input.getX(1), Gdx.input.getY(1)));
+				Editor3DItem it = selected3D();
+				PropertySet<String, Object> ps = it.getPropertySet();
+				startTransform = transform(ps);
+				startScale.set(ps.getFloat("Scale X"), ps.getFloat("Scale Y"), ps.getFloat("Scale Z"));
+				return true;
+			}
 			// second finger: pan + pinch, cancel a gizmo drag
 			gizmoTouchAxis = -1;
 			cancelDrag();
@@ -987,6 +1008,23 @@ public class Editor3D {
 	}
 
 	public boolean touchDragged(int x, int y, int pointer) {
+		if (scalingPinch) {
+			if (Gdx.input.isTouched(0) && Gdx.input.isTouched(1)) {
+				float d = Vector2.dst(Gdx.input.getX(0), Gdx.input.getY(0), Gdx.input.getX(1), Gdx.input.getY(1));
+				Editor3DItem it = selected3D();
+				if (it != null && scalingPinchDist > 1f && d > 1f) {
+					float k = MathUtils.clamp(d / scalingPinchDist, 0.02f, 50f);
+					PropertySet<String, Object> ps = it.getPropertySet();
+					put(ps, "Scale X", Math.max(0.01f, snapS(startScale.x * k)));
+					put(ps, "Scale Y", Math.max(0.01f, snapS(startScale.y * k)));
+					put(ps, "Scale Z", Math.max(0.01f, snapS(startScale.z * k)));
+					it.update();
+					com.lumina.engine.team.TeamSceneSync.touch(editor, it, "scale", false);
+				}
+				moved = true;
+			}
+			return true;
+		}
 		if (Gdx.input.isTouched(1) && Gdx.input.isTouched(0) && panning) {
 			float x0 = Gdx.input.getX(0), y0 = Gdx.input.getY(0), x1 = Gdx.input.getX(1), y1 = Gdx.input.getY(1);
 			float d = Vector2.dst(x0, y0, x1, y1);
@@ -1062,6 +1100,14 @@ public class Editor3D {
 	}
 
 	public boolean touchUp(int x, int y, int pointer) {
+		if (scalingPinch) {
+			scalingPinch = false;
+			scalingPinchDist = -1;
+			panning = false;
+			orbiting = false;
+			endDrag();
+			return true;
+		}
 		if (pointer == 1 || panning) {
 			// any finger up ends the two-finger gesture (the other finger does not orbit by accident)
 			panning = false;
