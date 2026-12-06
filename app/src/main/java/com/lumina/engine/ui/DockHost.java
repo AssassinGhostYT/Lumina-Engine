@@ -33,6 +33,8 @@ public class DockHost extends LinearLayout {
     private final HorizontalScrollView scroll;
     private PanelHost.Panel current;
     private boolean collapsed;
+    private boolean stacked;
+    private String prefKey;
     private int expandedWidth;
     private Runnable onSizeChanged;
 
@@ -97,7 +99,7 @@ public class DockHost extends LinearLayout {
         tab.addView(label);
         tab.setOnClickListener(v -> {
             if (!collapsed && current == p) {
-                setCollapsed(true);
+                if (!stacked) setCollapsed(true);
                 return;
             }
             setCollapsed(false);
@@ -142,6 +144,16 @@ public class DockHost extends LinearLayout {
         expandedWidth = width;
     }
 
+    /** Vertical stack mode: collapsing hides the whole dock instead of leaving a 40 dp rail. */
+    public void setStacked(boolean stacked) {
+        this.stacked = stacked;
+    }
+
+    /** Overrides the preference used to remember the open / collapsed state. */
+    public void setPrefKey(String key) {
+        prefKey = key;
+    }
+
     public void setOnSizeChanged(Runnable r) {
         onSizeChanged = r;
     }
@@ -153,10 +165,22 @@ public class DockHost extends LinearLayout {
     public void setCollapsed(boolean on) {
         if (collapsed == on) return;
         collapsed = on;
+        Context c = getContext();
+        if (stacked) {
+            scroll.setVisibility(on ? GONE : VISIBLE);
+            body.setVisibility(on ? GONE : VISIBLE);
+            collapsedRail.setVisibility(GONE);
+            setVisibility(on ? GONE : VISIBLE);
+            collapseBtn.setScaleX((right ? 1f : -1f) * (on ? -1f : 1f));
+            collapseBtn.setContentDescription(Tr.t(on ? "ui_expand" : "ui_collapse", on ? "Expand panel" : "Collapse panel"));
+            Ui.prefs(c).edit().putBoolean(prefKey != null ? prefKey : (right ? "editor_dock_right_open_v2" : "editor_dock_left_open_v2"), !on).apply();
+            if (onSizeChanged != null) onSizeChanged.run();
+            return;
+        }
         scroll.setVisibility(on ? GONE : VISIBLE);
         body.setVisibility(on ? GONE : VISIBLE);
         collapsedRail.setVisibility(on ? VISIBLE : GONE);
-        Context c = getContext();
+        setVisibility(VISIBLE);
         int width = on ? Ui.dp(c, 40) : expandedWidth;
         ViewGroup.LayoutParams raw = getLayoutParams();
         if (raw instanceof LinearLayout.LayoutParams) {
@@ -166,7 +190,7 @@ public class DockHost extends LinearLayout {
         }
         collapseBtn.setScaleX((right ? 1f : -1f) * (on ? -1f : 1f));
         collapseBtn.setContentDescription(Tr.t(on ? "ui_expand" : "ui_collapse", on ? "Expand panel" : "Collapse panel"));
-        Ui.prefs(c).edit().putBoolean(right ? "editor_dock_right_open_v2" : "editor_dock_left_open_v2", !on).apply();
+        Ui.prefs(c).edit().putBoolean(prefKey != null ? prefKey : (right ? "editor_dock_right_open_v2" : "editor_dock_left_open_v2"), !on).apply();
         if (onSizeChanged != null) onSizeChanged.run();
     }
 

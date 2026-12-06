@@ -92,7 +92,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private String tool = "grid", axis = "none";
     private boolean playing = false, projectOpen = false;
     /** Landscape  docks (left: scene/files, right: inspector/events/...). */
-    private DockHost leftDock, rightDock;
+    private DockHost leftDock, rightDock, filesDock;
+    private LinearLayout leftColumn;
     /** A full-screen LibGDX tool (the font editor) is open: the whole shell is hidden meanwhile, closer = what the Back key calls. */
     private boolean toolOpen = false;
     private Runnable toolCloser;
@@ -229,6 +230,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         railPanels.clear();
         leftDock = null;
         rightDock = null;
+        filesDock = null;
+        leftColumn = null;
         leftDockBtn = null;
         rightDockBtn = null;
         sceneTabsRow = null;
@@ -302,23 +305,48 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         LinearLayout row = Ui.row(c);
         middle.addView(row, Ui.match());
 
-        leftDock = new DockHost(c, false);
-        leftDock.add(elements);
-        leftDock.add(files);
-        if (!twoDocks) {
+        Runnable leftSize = () -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); };
+        if (twoDocks) {
+            leftDock = new DockHost(c, false);
+            leftDock.setStacked(true);
+            leftDock.add(elements);
+            leftDock.setExpandedWidth(leftWidth);
+            leftDock.setOnSizeChanged(leftSize);
+
+            filesDock = new DockHost(c, false);
+            filesDock.setStacked(true);
+            filesDock.setPrefKey("editor_dock_files_open_v2");
+            filesDock.add(files);
+            filesDock.setExpandedWidth(leftWidth);
+            filesDock.setOnSizeChanged(leftSize);
+
+            leftColumn = Ui.column(c);
+            leftColumn.setBackgroundColor(Ui.SURFACE);
+            leftColumn.addView(leftDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f));
+            View split = new View(c);
+            split.setBackgroundColor(Ui.BORDER);
+            leftColumn.addView(split, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 0.7f))));
+            leftColumn.addView(filesDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2f));
+            row.addView(leftColumn, new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            row.addView(leftColumnResizer(c, minLeft, screen - rightWidth - minViewport),
+                    new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            leftDock = new DockHost(c, false);
+            leftDock.add(elements);
+            leftDock.add(files);
             leftDock.add(properties);
             leftDock.add(events);
             leftDock.add(variables);
             leftDock.add(joints);
             leftDock.add(history);
-        }
-        leftDock.setExpandedWidth(leftWidth);
-        leftDock.setOnSizeChanged(() -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT);
-        row.addView(leftDock, llp);
+            leftDock.setExpandedWidth(leftWidth);
+            leftDock.setOnSizeChanged(leftSize);
+            row.addView(leftDock, new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        row.addView(dockResizer(c, leftDock, minLeft, screen - rightWidth - minViewport, true),
-                new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
+            row.addView(dockResizer(c, leftDock, minLeft, screen - rightWidth - minViewport, true),
+                    new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
+        }
 
         FrameLayout viewport = new FrameLayout(c);
         row.addView(viewport, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
@@ -341,13 +369,14 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         }
 
         leftDock.restoreOrder();
+        if (filesDock != null) filesDock.restoreOrder();
         if (rightDock != null) rightDock.restoreOrder();
-        boolean restored = keep != null && (leftDock.show(keep) || (rightDock != null && rightDock.show(keep)));
-        if (!restored) {
-            leftDock.show(elements);
-            if (rightDock != null) rightDock.show(properties);
-        }
-        leftDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_left_open_v2", true));
+        leftDock.show(elements);
+        if (filesDock != null) filesDock.show(files);
+        if (rightDock != null) rightDock.show(keep != null && rightDock.has(keep) ? keep : properties);
+        boolean leftOpen = Ui.prefs(c).getBoolean("editor_dock_left_open_v2", true);
+        leftDock.setCollapsed(!leftOpen);
+        if (filesDock != null) filesDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_files_open_v2", leftOpen));
         if (rightDock != null) rightDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_right_open_v2", true));
         updateWorkspaceButtons();
         post(this::syncGizmoInset);
@@ -491,9 +520,57 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         return handle;
     }
 
+    private View leftColumnResizer(Context c, int min, int max) {
+        FrameLayout handle = new FrameLayout(c);
+        View line = new View(c);
+        line.setBackgroundColor(Ui.BORDER);
+        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), ViewGroup.LayoutParams.MATCH_PARENT);
+        lineLp.gravity = Gravity.CENTER_HORIZONTAL;
+        handle.addView(line, lineLp);
+        handle.setClickable(true);
+        final int[] start = new int[2];
+        handle.setOnTouchListener((v, e) -> {
+            if (leftColumn == null || leftDock == null) return false;
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    if (leftDock.isCollapsed() && (filesDock == null || filesDock.isCollapsed())) return false;
+                    start[0] = Math.round(e.getRawX());
+                    start[1] = ((LinearLayout.LayoutParams) leftColumn.getLayoutParams()).width;
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    int dx = Math.round(e.getRawX()) - start[0];
+                    int width = Math.max(min, Math.min(max, start[1] + dx));
+                    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) leftColumn.getLayoutParams();
+                    lp.width = width;
+                    leftColumn.setLayoutParams(lp);
+                    leftDock.setExpandedWidth(width);
+                    if (filesDock != null) filesDock.setExpandedWidth(width);
+                    layoutConsoles(Ui.isLandscape(activity));
+                    return true;
+                }
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL: {
+                    int width = ((LinearLayout.LayoutParams) leftColumn.getLayoutParams()).width;
+                    Ui.prefs(c).edit().putInt("editor_dock_left_dp",
+                            Math.round(width / c.getResources().getDisplayMetrics().density)).apply();
+                    layoutConsoles(Ui.isLandscape(activity));
+                    return true;
+                }
+                default:
+                    return false;
+            }
+        });
+        return handle;
+    }
+
     private void layoutConsoles(boolean land) {
-        int left = land && leftDock != null && leftDock.getLayoutParams() instanceof LinearLayout.LayoutParams
-                ? ((LinearLayout.LayoutParams) leftDock.getLayoutParams()).width : 0;
+        int left = 0;
+        if (land) {
+            if (leftColumn != null && leftColumn.getLayoutParams() instanceof LinearLayout.LayoutParams)
+                left = ((LinearLayout.LayoutParams) leftColumn.getLayoutParams()).width;
+            else if (leftDock != null && leftDock.getLayoutParams() instanceof LinearLayout.LayoutParams)
+                left = ((LinearLayout.LayoutParams) leftDock.getLayoutParams()).width;
+        }
         int right = land && rightDock != null && rightDock.getLayoutParams() instanceof LinearLayout.LayoutParams
                 ? ((LinearLayout.LayoutParams) rightDock.getLayoutParams()).width : 0;
         for (View v : new View[]{bottomDock}) {
@@ -762,8 +839,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         b.setClickable(true);
 
         leftDockBtn = Ui.iconButton(c, R.drawable.ic_lumina_layers, Tr.t("ui_left_panel", "Left panel"), v -> {
-            if (leftDock != null) leftDock.setCollapsed(!leftDock.isCollapsed());
-            else togglePanel(elements);
+            if (leftDock != null) {
+                boolean open = !leftDock.isCollapsed() || (filesDock != null && !filesDock.isCollapsed());
+                leftDock.setCollapsed(open);
+                if (filesDock != null) filesDock.setCollapsed(open);
+            } else togglePanel(elements);
             updateWorkspaceButtons();
         });
         Tut.tag(leftDockBtn, "bar:left");
@@ -791,7 +871,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     private void updateWorkspaceButtons() {
         if (leftDockBtn != null) {
-            boolean open = leftDock != null ? !leftDock.isCollapsed() : currentPanel() == elements;
+            boolean open = leftDock != null
+                    ? (!leftDock.isCollapsed() || (filesDock != null && !filesDock.isCollapsed()))
+                    : currentPanel() == elements;
             leftDockBtn.setSelected(open);
             leftDockBtn.setImageTintList(ColorStateList.valueOf(open ? Ui.ACCENT : Ui.TEXT));
         }
@@ -1108,6 +1190,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         PanelHost.Panel sheet = panels.current();
         if (sheet != null) return sheet;
         if (leftDock != null && leftDock.current() != null) return leftDock.current();
+        if (filesDock != null && filesDock.current() != null) return filesDock.current();
         if (rightDock != null && rightDock.current() != null) return rightDock.current();
         return null;
     }
@@ -1115,6 +1198,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     /** True when the panel is visible in a landscape dock or in the portrait sheet. */
     public boolean isPanelShowing(PanelHost.Panel p) {
         return p != null && ((leftDock != null && leftDock.isShowing(p))
+                || (filesDock != null && filesDock.isShowing(p))
                 || (rightDock != null && rightDock.isShowing(p))
                 || panels.isShowing(p));
     }
@@ -1123,6 +1207,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public void showPanel(PanelHost.Panel p) {
         if (p == null) return;
         if (leftDock != null && leftDock.has(p)) { leftDock.setCollapsed(false); leftDock.show(p); panels.hide(); return; }
+        if (filesDock != null && filesDock.has(p)) { filesDock.setCollapsed(false); filesDock.show(p); panels.hide(); return; }
         if (rightDock != null && rightDock.has(p)) { rightDock.setCollapsed(false); rightDock.show(p); panels.hide(); return; }
         panels.show(p);
     }
@@ -1130,6 +1215,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     /** Closes the visible dock panel and any open sheet. */
     public void hidePanels() {
         if (leftDock != null) leftDock.hide();
+        if (filesDock != null) filesDock.hide();
         if (rightDock != null) rightDock.hide();
         panels.hide();
     }
@@ -1139,7 +1225,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             Ui.toast(activity, Tr.t("rc_locked_toast", "The AI is working. Press “Take control” to edit."));
             return;
         }
-        if ((leftDock != null && leftDock.has(p)) || (rightDock != null && rightDock.has(p))) {
+        if ((leftDock != null && leftDock.has(p)) || (filesDock != null && filesDock.has(p))
+                || (rightDock != null && rightDock.has(p))) {
             showPanel(p);
             return;
         }
