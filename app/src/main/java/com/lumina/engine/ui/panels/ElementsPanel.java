@@ -139,7 +139,7 @@ public class ElementsPanel implements PanelHost.Panel {
     public View view(Context c) {
         if (root != null) return root;
         LinearLayout col = Ui.column(c);
-        col.setPadding(Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8), 0);
+        col.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), 0);
         search = Ui.input(c, "", Tr.t("ui_search", "Search..."));
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) {}
@@ -147,7 +147,7 @@ public class ElementsPanel implements PanelHost.Panel {
             @Override public void afterTextChanged(Editable s) { filter(); }
         });
         col.addView(search, Ui.matchWrap());
-        empty = Ui.text(c, Tr.t("ui_no_elements", "No elements yet.\nTap + to add your first one."), 14, Ui.TEXT_3);
+        empty = Ui.text(c, Tr.t("ui_no_elements", "No elements yet.\nTap + to add your first one."), 12, Ui.TEXT_3);
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(0, Ui.dp(c, 30), 0, 0);
         col.addView(empty, Ui.matchWrap());
@@ -586,26 +586,26 @@ public class ElementsPanel implements PanelHost.Panel {
             Context c = parent.getContext();
             LinearLayout row = Ui.row(c);
             row.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 2), 0);
-            row.setMinimumHeight(Ui.dp(c, 50));
+            row.setMinimumHeight(Ui.dp(c, 36));
             row.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             TreeLines indent = new TreeLines(c);
             row.addView(indent, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT));
-            ImageView chevron = Ui.smallIcon(c, R.drawable.ic_lumina_expand_more, Ui.TEXT_2, 18);
-            chevron.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 26), Ui.dp(c, 38)));
-            chevron.setPadding(Ui.dp(c, 4), Ui.dp(c, 10), Ui.dp(c, 4), Ui.dp(c, 10));
+            ImageView chevron = Ui.smallIcon(c, R.drawable.ic_lumina_expand_more, Ui.TEXT_2, 16);
+            chevron.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 30)));
+            chevron.setPadding(Ui.dp(c, 3), Ui.dp(c, 7), Ui.dp(c, 3), Ui.dp(c, 7));
             chevron.setBackground(Ui.ripple(0, Ui.dp(c, 10)));
             row.addView(chevron);
-            ImageView icon = Ui.smallIcon(c, R.drawable.ic_lumina_square, Ui.ACCENT, 22);
-            icon.setBackground(Ui.rounded(0x22FFFFFF, Ui.dp(c, 7)));
-            icon.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
-            icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 32), Ui.dp(c, 32)));
+            ImageView icon = Ui.smallIcon(c, R.drawable.ic_lumina_square, Ui.ACCENT, 16);
+            icon.setBackground(Ui.rounded(0x22FFFFFF, Ui.dp(c, 5)));
+            icon.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
+            icon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 24)));
             row.addView(icon);
             LinearLayout texts = Ui.column(c);
-            texts.setPadding(Ui.dp(c, 10), 0, Ui.dp(c, 4), 0);
-            TextView name = Ui.text(c, "", 15, Ui.TEXT);
+            texts.setPadding(Ui.dp(c, 7), 0, Ui.dp(c, 3), 0);
+            TextView name = Ui.text(c, "", 13, Ui.TEXT);
             name.setTypeface(Typeface.DEFAULT_BOLD);
             name.setMaxLines(1);
-            TextView type = Ui.text(c, "", 11.5f, Ui.TEXT_3);
+            TextView type = Ui.text(c, "", 10, Ui.TEXT_3);
             texts.addView(name);
             texts.addView(type);
             row.addView(texts, Ui.weight(1));
@@ -619,12 +619,12 @@ public class ElementsPanel implements PanelHost.Panel {
         }
 
         private ImageView small(Context c, int res) {
-            ImageView i = Ui.smallIcon(c, res, Ui.TEXT_2, 20);
-            int s = Ui.dp(c, 38);
+            ImageView i = Ui.smallIcon(c, res, Ui.TEXT_2, 15);
+            int s = Ui.dp(c, 28);
             i.setLayoutParams(new LinearLayout.LayoutParams(s, s));
-            int p = Ui.dp(c, 9);
+            int p = Ui.dp(c, 6);
             i.setPadding(p, p, p, p);
-            i.setBackground(Ui.ripple(0, Ui.dp(c, 19)));
+            i.setBackground(Ui.ripple(0, Ui.dp(c, 14)));
             return i;
         }
 
