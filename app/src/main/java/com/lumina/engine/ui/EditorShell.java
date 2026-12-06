@@ -318,7 +318,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         row.addView(leftDock, llp);
 
         row.addView(dockResizer(c, leftDock, minLeft, screen - rightWidth - minViewport, true),
-                new LinearLayout.LayoutParams(Ui.dp(c, 10), ViewGroup.LayoutParams.MATCH_PARENT));
+                new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
 
         FrameLayout viewport = new FrameLayout(c);
         row.addView(viewport, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
@@ -336,7 +336,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDock.setOnSizeChanged(() -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
 
             row.addView(dockResizer(c, rightDock, minRight, screen - leftWidth - minViewport, false),
-                    new LinearLayout.LayoutParams(Ui.dp(c, 10), ViewGroup.LayoutParams.MATCH_PARENT));
+                    new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
             row.addView(rightDock, new LinearLayout.LayoutParams(rightWidth, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
@@ -347,8 +347,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftDock.show(elements);
             if (rightDock != null) rightDock.show(properties);
         }
-        leftDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_left_open", false));
-        if (rightDock != null) rightDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_right_open", false));
+        leftDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_left_open_v2", true));
+        if (rightDock != null) rightDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_right_open_v2", true));
         updateWorkspaceButtons();
         post(this::syncGizmoInset);
     }
@@ -647,6 +647,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         // Play: accent pill
         ImageView play = Ui.iconButton(c, R.drawable.ic_lumina_play, Tr.t("ui_play", "Play"), v -> play());
         play.setBackground(Ui.ripple(Ui.SUCCESS, Ui.dp(c, 10)));
+        int playExtra = Ui.dp(c, 5);
+        play.setPadding(play.getPaddingLeft() + playExtra, play.getPaddingTop() + playExtra,
+                play.getPaddingRight() + playExtra, play.getPaddingBottom() + playExtra);
         LinearLayout.LayoutParams plp = (LinearLayout.LayoutParams) play.getLayoutParams();
         plp.setMargins(Ui.dp(c, 4), 0, Ui.dp(c, 4), 0);
         Tut.tag(play, "top:play");
@@ -1182,7 +1185,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             tab.setGravity(Gravity.CENTER);
             tab.setPadding(Ui.dp(c, 10), Ui.dp(c, 5), Ui.dp(c, 10), Ui.dp(c, 5));
             tab.setBackground(on ? Ui.rounded(Ui.ACCENT_SOFT, Ui.dp(c, 5), Ui.ACCENT, Ui.dp(c, 1)) : Ui.ripple(0, Ui.dp(c, 5)));
-            TextView label = Ui.text(c, name, 12, on ? Ui.ACCENT : Ui.TEXT_2);
+            TextView label = Ui.text(c, name, 10, on ? Ui.ACCENT : Ui.TEXT_2);
             label.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             label.setMaxLines(1);
             tab.addView(label);
