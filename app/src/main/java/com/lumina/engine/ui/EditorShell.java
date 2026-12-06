@@ -100,6 +100,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     /** Landscape  docks (left: scene/files, right: inspector/events/...). */
     private DockHost leftDock, rightDock, filesDock;
     private LinearLayout leftColumn;
+    private View leftResizer, rightResizer;
     /** A full-screen LibGDX tool (the font editor) is open: the whole shell is hidden meanwhile, closer = what the Back key calls. */
     private boolean toolOpen = false;
     private Runnable toolCloser;
@@ -312,7 +313,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         LinearLayout row = Ui.row(c);
         middle.addView(row, Ui.match());
 
-        Runnable leftSize = () -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); };
+        Runnable leftSize = () -> { syncLeftColumnVisibility(); layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); };
         if (twoDocks) {
             leftDock = new DockHost(c, false);
             leftDock.setStacked(true);
@@ -336,8 +337,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftColumn.addView(filesDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2f));
             row.addView(leftColumn, new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT));
 
-            row.addView(leftColumnResizer(c, minLeft, screen - rightWidth - minViewport),
-                    new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
+            leftResizer = leftColumnResizer(c, minLeft, screen - rightWidth - minViewport);
+            row.addView(leftResizer, new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
             leftDock = new DockHost(c, false);
             leftDock.add(elements);
@@ -357,7 +358,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
         FrameLayout viewport = new FrameLayout(c);
         row.addView(viewport, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        buildViewportOverlay(c, viewport);
         attachAssetDrop(viewport);
 
         if (twoDocks) {
@@ -368,10 +368,10 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDock.add(joints);
             rightDock.add(history);
             rightDock.setExpandedWidth(rightWidth);
-            rightDock.setOnSizeChanged(() -> { layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
+            rightDock.setOnSizeChanged(() -> { syncRightDockVisibility(); layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
 
-            row.addView(dockResizer(c, rightDock, minRight, screen - leftWidth - minViewport, false),
-                    new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
+            rightResizer = dockResizer(c, rightDock, minRight, screen - leftWidth - minViewport, false);
+            row.addView(rightResizer, new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
             row.addView(rightDock, new LinearLayout.LayoutParams(rightWidth, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
@@ -385,8 +385,29 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         leftDock.setCollapsed(!leftOpen);
         if (filesDock != null) filesDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_files_open_v2", leftOpen));
         if (rightDock != null) rightDock.setCollapsed(!Ui.prefs(c).getBoolean("editor_dock_right_open_v2", true));
+        syncSideDockVisibility();
         updateWorkspaceButtons();
         post(this::syncGizmoInset);
+    }
+
+    /** Collapse the whole left column (not just the two docks) so no empty dark strip is left behind. */
+    private void syncLeftColumnVisibility() {
+        if (leftColumn == null) return;
+        boolean collapsed = (leftDock == null || leftDock.isCollapsed())
+                && (filesDock == null || filesDock.isCollapsed());
+        leftColumn.setVisibility(collapsed ? GONE : VISIBLE);
+        if (leftResizer != null) leftResizer.setVisibility(collapsed ? GONE : VISIBLE);
+    }
+
+    private void syncRightDockVisibility() {
+        if (rightDock == null) return;
+        boolean collapsed = rightDock.isCollapsed();
+        if (rightResizer != null) rightResizer.setVisibility(collapsed ? GONE : VISIBLE);
+    }
+
+    private void syncSideDockVisibility() {
+        syncLeftColumnVisibility();
+        syncRightDockVisibility();
     }
 
     /** Keeps the orientation gizmo clear of the right dock (and the top tools row). */
@@ -455,34 +476,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 });
             }
         });
-    }
-
-    /** Scene tabs + editing toolbar floating over the top of the centre viewport. */
-    private void buildViewportOverlay(Context c, FrameLayout viewport) {
-        LinearLayout top = Ui.column(c);
-        top.setBackgroundColor(0xE624262A);
-        top.addView(buildSceneTabsBar(c), Ui.matchWrap());
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.TOP;
-        viewport.addView(top, lp);
-    }
-
-    private LinearLayout buildSceneTabsBar(Context c) {
-        LinearLayout bar = Ui.row(c);
-        bar.setBackgroundColor(0xE62A2D32);
-        bar.setPadding(Ui.dp(c, 5), Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3));
-        HorizontalScrollView scroll = new HorizontalScrollView(c);
-        scroll.setHorizontalScrollBarEnabled(false);
-        sceneTabsRow = Ui.row(c);
-        scroll.addView(sceneTabsRow);
-        bar.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        ImageView more = Ui.iconButton(c, R.drawable.ic_lumina_arrow_down, Tr.t("scenes", "Scenes"), v -> showScenesMenu(v));
-        LinearLayout.LayoutParams mlp = (LinearLayout.LayoutParams) more.getLayoutParams();
-        mlp.width = Ui.dp(c, 34);
-        mlp.height = Ui.dp(c, 30);
-        more.setPadding(Ui.dp(c, 7), Ui.dp(c, 7), Ui.dp(c, 7), Ui.dp(c, 7));
-        bar.addView(more);
-        return bar;
     }
 
     private View dockResizer(Context c, DockHost dock, int min, int max, boolean left) {
@@ -573,7 +566,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private void layoutConsoles(boolean land) {
         int left = 0;
         if (land) {
-            if (leftColumn != null && leftColumn.getLayoutParams() instanceof LinearLayout.LayoutParams)
+            if (leftColumn != null && leftColumn.getVisibility() == VISIBLE && leftColumn.getLayoutParams() instanceof LinearLayout.LayoutParams)
                 left = ((LinearLayout.LayoutParams) leftColumn.getLayoutParams()).width;
             else if (leftDock != null && leftDock.getLayoutParams() instanceof LinearLayout.LayoutParams)
                 left = ((LinearLayout.LayoutParams) leftDock.getLayoutParams()).width;
@@ -645,8 +638,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LinearLayout bar(Context c) {
         LinearLayout b = Ui.row(c);
         b.setBackgroundColor(0xF0181A1E);
-        b.setPadding(Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3));
-        b.setMinimumHeight(Ui.dp(c, 48));
+        b.setPadding(Ui.dp(c, 3), Ui.dp(c, 2), Ui.dp(c, 3), Ui.dp(c, 2));
+        b.setMinimumHeight(Ui.dp(c, 38));
         b.setClickable(true);
         return b;
     }
@@ -661,16 +654,16 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
         ImageView brandIcon = new ImageView(c);
         brandIcon.setImageResource(R.mipmap.ic_launcher);
-        brandIcon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22)));
+        brandIcon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 18), Ui.dp(c, 18)));
         top.addView(brandIcon);
 
         LinearLayout titleBox = Ui.column(c);
-        titleBox.setPadding(Ui.dp(c, 7), 0, Ui.dp(c, 7), 0);
-        TextView brand = Ui.text(c, "Nebulon", 13, Ui.TEXT);
+        titleBox.setPadding(Ui.dp(c, 5), 0, Ui.dp(c, 5), 0);
+        TextView brand = Ui.text(c, "Nebulon", 12, Ui.TEXT);
         brand.setTypeface(Typeface.DEFAULT_BOLD);
         brand.setMaxLines(1);
         titleBox.addView(brand);
-        titleView = Ui.text(c, "", 10.5f, Ui.TEXT_2);
+        titleView = Ui.text(c, "", 9.5f, Ui.TEXT_2);
         titleView.setMaxLines(1);
         titleBox.addView(titleView);
         if (pm) {
@@ -691,7 +684,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             TextView branchName = Ui.text(c, "main", 11, Ui.TEXT_2);
             branchName.setPadding(Ui.dp(c, 5), 0, 0, 0);
             branch.addView(branchName);
-            top.addView(branch, Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 26)), c, 0, 0, 4, 0));
+            top.addView(branch, Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 22)), c, 0, 0, 4, 0));
         }
         if (!pm) {
             // scene / editor tools live with the logo and branch instead of a second row that shrank the viewport
@@ -705,7 +698,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             }
             View quickScroll = wrapScroll(c, quick, false);
             quickScroll.setMinimumWidth(0);
-            top.addView(quickScroll, new LinearLayout.LayoutParams(0, Ui.dp(c, 40), 1f));
+            top.addView(quickScroll, new LinearLayout.LayoutParams(0, Ui.dp(c, 34), 1f));
         }
         undoBtn = Ui.iconButton(c, R.drawable.ic_lumina_undo, Tr.t("undo", "Undo"), v -> Bridge.gl(() -> Bridge.controls().actionUndo()));
         redoBtn = Ui.iconButton(c, R.drawable.ic_lumina_redo, Tr.t("redo", "Redo"), v -> Bridge.gl(() -> Bridge.controls().actionRedo()));
@@ -735,8 +728,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LinearLayout buildModeBar(Context c) {
         LinearLayout bar = Ui.row(c);
         bar.setBackgroundColor(0xF0181A1E);
-        bar.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 2));
-        bar.setMinimumHeight(Ui.dp(c, 36));
+        bar.setPadding(Ui.dp(c, 3), Ui.dp(c, 1), Ui.dp(c, 3), Ui.dp(c, 1));
+        bar.setMinimumHeight(Ui.dp(c, 30));
         bar.setClickable(true);
 
         LinearLayout row = Ui.row(c);
@@ -777,17 +770,17 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LinearLayout barButton(Context c, int icon, String label, View.OnClickListener click) {
         LinearLayout b = Ui.row(c);
         b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(Ui.dp(c, 8), 0, Ui.dp(c, 8), 0);
-        b.setMinimumHeight(Ui.dp(c, 30));
+        b.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), 0);
+        b.setMinimumHeight(Ui.dp(c, 26));
         b.setBackground(Ui.toggleBg(c));
         b.setClickable(true);
         b.setOnClickListener(click);
-        b.addView(Ui.smallIcon(c, icon, Ui.TEXT_2, 16));
-        TextView text = Ui.text(c, label, 11, Ui.TEXT_2);
+        b.addView(Ui.smallIcon(c, icon, Ui.TEXT_2, 13));
+        TextView text = Ui.text(c, label, 10.5f, Ui.TEXT_2);
         text.setMaxLines(1);
-        text.setPadding(Ui.dp(c, 5), 0, 0, 0);
+        text.setPadding(Ui.dp(c, 4), 0, 0, 0);
         b.addView(text);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 30));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 26));
         lp.setMargins(0, 0, Ui.dp(c, 2), 0);
         b.setLayoutParams(lp);
         return b;
@@ -795,8 +788,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     private ImageView runButton(Context c, int icon, String label, View.OnClickListener click) {
         ImageView b = Ui.iconButton(c, icon, label, click);
-        int size = Ui.dp(c, 32);
-        int glyph = Ui.dp(c, 18);
+        int size = Ui.dp(c, 30);
+        int glyph = Ui.dp(c, 16);
         int pad = Math.max(0, (size - glyph) / 2);
         b.setPadding(pad, pad, pad, pad);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
@@ -1098,8 +1091,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LinearLayout buildWorkspaceBar(Context c, boolean land) {
         LinearLayout b = Ui.row(c);
         b.setBackgroundColor(Ui.SURFACE_2);
-        b.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 2));
-        b.setMinimumHeight(Ui.dp(c, 34));
+        b.setPadding(Ui.dp(c, 3), Ui.dp(c, 1), Ui.dp(c, 3), Ui.dp(c, 1));
+        b.setMinimumHeight(Ui.dp(c, 30));
         b.setClickable(true);
 
         leftDockBtn = Ui.iconButton(c, R.drawable.ic_lumina_layers, Tr.t("ui_left_panel", "Left panel"), v -> {

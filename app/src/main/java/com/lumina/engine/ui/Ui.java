@@ -64,7 +64,7 @@ public final class Ui {
 
     /** "small" | "medium" | "large" */
     public static String iconSize(Context c) {
-        return prefs(c).getString(PREF_ICON_SIZE, "medium");
+        return prefs(c).getString(PREF_ICON_SIZE, "small");
     }
 
     /** Icon glyph size in dp for the current icon-size setting. */

@@ -47,8 +47,8 @@ public class DockHost extends LinearLayout {
 
         LinearLayout header = Ui.row(c);
         header.setBackgroundColor(Ui.SURFACE_2);
-        header.setPadding(Ui.dp(c, 4), Ui.dp(c, 1), Ui.dp(c, 4), Ui.dp(c, 1));
-        header.setMinimumHeight(Ui.dp(c, 34));
+        header.setPadding(Ui.dp(c, 3), 0, Ui.dp(c, 3), 0);
+        header.setMinimumHeight(Ui.dp(c, 27));
 
         scroll = new HorizontalScrollView(c);
         scroll.setHorizontalScrollBarEnabled(false);
@@ -57,7 +57,7 @@ public class DockHost extends LinearLayout {
         header.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         collapseBtn = Ui.iconButton(c, com.lumina.engine.R.drawable.ic_lumina_chevron_right, Tr.t("ui_collapse", "Collapse panel"), v -> toggleCollapsed());
         collapseBtn.setScaleX(right ? 1f : -1f);
-        header.addView(collapseBtn, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 28)));
+        header.addView(collapseBtn, new LinearLayout.LayoutParams(Ui.dp(c, 26), Ui.dp(c, 24)));
         addView(header, Ui.matchWrap());
 
         View line = new View(c);
@@ -87,15 +87,15 @@ public class DockHost extends LinearLayout {
 
         LinearLayout tab = Ui.row(c);
         tab.setGravity(Gravity.CENTER);
-        tab.setPadding(Ui.dp(c, 8), Ui.dp(c, 5), Ui.dp(c, 8), Ui.dp(c, 5));
+        tab.setPadding(Ui.dp(c, 6), Ui.dp(c, 3), Ui.dp(c, 7), Ui.dp(c, 3));
         tab.setBackground(Ui.toggleBg(c));
         tab.setClickable(true);
         tab.setContentDescription(p.title());
-        ImageView icon = Ui.smallIcon(c, p.icon() == 0 ? com.lumina.engine.R.drawable.ic_lumina_info : p.icon(), Ui.TEXT_2, 16);
+        ImageView icon = Ui.smallIcon(c, p.icon() == 0 ? com.lumina.engine.R.drawable.ic_lumina_info : p.icon(), Ui.TEXT_2, 14);
         tab.addView(icon);
-        TextView label = Ui.text(c, p.title(), 11.5f, Ui.TEXT_2);
+        TextView label = Ui.text(c, p.title(), 10.5f, Ui.TEXT_2);
         label.setMaxLines(1);
-        label.setPadding(Ui.dp(c, 5), 0, 0, 0);
+        label.setPadding(Ui.dp(c, 4), 0, 0, 0);
         tab.addView(label);
         tab.setOnClickListener(v -> {
             if (!collapsed && current == p) {
@@ -108,7 +108,7 @@ public class DockHost extends LinearLayout {
         tab.setOnLongClickListener(v -> { tabMenu(p, v); return true; });
         Tut.tag(tab, "rail:" + p.getClass().getSimpleName().replace("Panel", "").toLowerCase());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(Ui.dp(c, 1), 0, Ui.dp(c, 1), 0);
+        lp.setMargins(0, 0, Ui.dp(c, 1), 0);
         tabRow.addView(tab, lp);
         tabs.add(tab);
 
@@ -117,8 +117,8 @@ public class DockHost extends LinearLayout {
             show(p);
         });
         rail.setOnLongClickListener(v -> { tabMenu(p, v); return true; });
-        rail.setPadding(Ui.dp(c, 6), Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8));
-        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 40));
+        rail.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
+        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32));
         railLp.setMargins(Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1));
         collapsedRail.addView(rail, railLp);
         railIcons.add(rail);
@@ -239,12 +239,12 @@ public class DockHost extends LinearLayout {
         tabRow.removeAllViews();
         for (LinearLayout tab : tabs) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMargins(Ui.dp(c, 1), 0, Ui.dp(c, 1), 0);
+            lp.setMargins(0, 0, Ui.dp(c, 1), 0);
             tabRow.addView(tab, lp);
         }
         collapsedRail.removeAllViews();
         for (ImageView rail : railIcons) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 40));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32));
             lp.setMargins(Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1));
             collapsedRail.addView(rail, lp);
         }

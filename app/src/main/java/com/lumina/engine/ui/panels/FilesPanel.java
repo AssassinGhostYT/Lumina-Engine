@@ -215,8 +215,8 @@ public class FilesPanel implements PanelHost.Panel {
         if (treeOnly) {
             LinearLayout head = Ui.row(c);
             head.setGravity(Gravity.CENTER_VERTICAL);
-            head.setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 6));
-            TextView title = Ui.text(c, "PROJECT EXPLORER", 11, Ui.ACCENT);
+            head.setPadding(Ui.dp(c, 8), Ui.dp(c, 5), Ui.dp(c, 3), Ui.dp(c, 3));
+            TextView title = Ui.text(c, "PROJECT EXPLORER", 10, Ui.ACCENT);
             title.setTypeface(Typeface.DEFAULT_BOLD);
             title.setLetterSpacing(0.06f);
             head.addView(title, Ui.weight(1));
@@ -252,7 +252,7 @@ public class FilesPanel implements PanelHost.Panel {
         tree.setPadding(0, 0, Ui.dp(c, 4), 0);
         treeScroll.addView(tree);
         if (!treeOnly) {
-            body.addView(treeScroll, new LinearLayout.LayoutParams(Ui.dp(c, 170), ViewGroup.LayoutParams.MATCH_PARENT));
+            body.addView(treeScroll, new LinearLayout.LayoutParams(Ui.dp(c, 148), ViewGroup.LayoutParams.MATCH_PARENT));
             LinearLayout right = Ui.column(c);
             empty = Ui.text(c, Tr.t("ui_empty_folder", "This folder is empty. Use Import to add images, sounds and more."), 13, Ui.TEXT_3);
             empty.setGravity(Gravity.CENTER);
@@ -362,9 +362,9 @@ public class FilesPanel implements PanelHost.Panel {
         }
         for (int i = 0; i < chain.size(); i++) {
             File f = chain.get(i);
-            TextView t = Ui.text(c, i == 0 ? (logsMode ? "logs" : Tr.t("ui_project", "Project")) : f.getName(), 13.5f, i == chain.size() - 1 ? Ui.TEXT : Ui.ACCENT);
+            TextView t = Ui.text(c, i == 0 ? (logsMode ? "logs" : Tr.t("ui_project", "Project")) : f.getName(), 12, i == chain.size() - 1 ? Ui.TEXT : Ui.ACCENT);
             t.setTypeface(i == chain.size() - 1 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            t.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
+            t.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
             t.setOnClickListener(v -> { dir = f; expandTo(f); reload(); });
             crumbs.addView(t);
             if (i < chain.size() - 1) crumbs.addView(Ui.text(c, "›", 14, Ui.TEXT_3));
@@ -395,32 +395,32 @@ public class FilesPanel implements PanelHost.Panel {
 
         LinearLayout row = Ui.row(c);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Ui.dp(c, 6 + depth * 16), 0, Ui.dp(c, 6), 0);
+        row.setPadding(Ui.dp(c, 5 + depth * 13), 0, Ui.dp(c, 5), 0);
         row.setBackground(current
                 ? Ui.rounded(Ui.ACCENT_SOFT, Ui.dp(c, 8), Ui.ACCENT_DARK, Ui.dp(c, 1))
                 : Ui.ripple(0, Ui.dp(c, 8)));
         row.setClickable(true);
 
         if (isDir) {
-            ImageView caret = Ui.smallIcon(c, R.drawable.ic_lumina_chevron_right, Ui.TEXT_3, 14);
+            ImageView caret = Ui.smallIcon(c, R.drawable.ic_lumina_chevron_right, Ui.TEXT_3, 12);
             caret.setRotation(open ? 90 : 0);
             LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams) caret.getLayoutParams();
-            clp.setMarginEnd(Ui.dp(c, 4));
+            clp.setMarginEnd(Ui.dp(c, 3));
             row.addView(caret, clp);
-            ImageView icon = Ui.smallIcon(c, open ? R.drawable.ic_lumina_folder_open : R.drawable.ic_lumina_folder, folderColor(f.getName()), 18);
+            ImageView icon = Ui.smallIcon(c, open ? R.drawable.ic_lumina_folder_open : R.drawable.ic_lumina_folder, folderColor(f.getName()), 15);
             row.addView(icon);
         } else {
-            row.addView(new View(c), new LinearLayout.LayoutParams(Ui.dp(c, 18), 1));
-            ImageView icon = Ui.smallIcon(c, fileIcon(f), fileColor(f), 18);
+            row.addView(new View(c), new LinearLayout.LayoutParams(Ui.dp(c, 15), 1));
+            ImageView icon = Ui.smallIcon(c, fileIcon(f), fileColor(f), 15);
             row.addView(icon);
         }
 
         String label = depth == 0 ? (logsMode ? "logs" : rootDir.getName()) : f.getName();
-        TextView t = Ui.text(c, label, 13.5f, current ? Ui.TEXT : (isDir ? Ui.TEXT : Ui.TEXT_2));
+        TextView t = Ui.text(c, label, 12, current ? Ui.TEXT : (isDir ? Ui.TEXT : Ui.TEXT_2));
         if (depth == 0) t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setMaxLines(1);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setPadding(Ui.dp(c, 8), 0, 0, 0);
+        t.setPadding(Ui.dp(c, 6), 0, 0, 0);
         row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         row.setOnClickListener(v -> {
@@ -440,7 +440,7 @@ public class FilesPanel implements PanelHost.Panel {
             menu(c, v, f);
             return true;
         });
-        tree.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 40)));
+        tree.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 33)));
 
         if (isDir && open) {
             File[] children = f.listFiles(x -> !hideJavaBackend(x));
@@ -1128,20 +1128,20 @@ public class FilesPanel implements PanelHost.Panel {
             Context c = p.getContext();
             LinearLayout cell = type == 1 ? Ui.column(c) : Ui.row(c);
             cell.setGravity(type == 1 ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
-            cell.setPadding(Ui.dp(c, 6), Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8));
+            cell.setPadding(Ui.dp(c, 4), Ui.dp(c, 5), Ui.dp(c, 4), Ui.dp(c, 5));
             cell.setBackground(Ui.ripple(0, Ui.dp(c, 8)));
             ImageView iv = new ImageView(c);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            int s = Ui.dp(c, type == 1 ? 54 : 30);
+            int s = Ui.dp(c, type == 1 ? 44 : 26);
             cell.addView(iv, new LinearLayout.LayoutParams(s, s));
             LinearLayout texts = Ui.column(c);
-            TextView name = Ui.text(c, "", type == 1 ? 11.5f : 14, Ui.TEXT);
+            TextView name = Ui.text(c, "", type == 1 ? 10.5f : 12.5f, Ui.TEXT);
             name.setMaxLines(2);
             name.setGravity(type == 1 ? Gravity.CENTER : Gravity.START);
-            TextView sub = Ui.text(c, "", 11, Ui.TEXT_3);
+            TextView sub = Ui.text(c, "", 10, Ui.TEXT_3);
             texts.addView(name);
             if (type == 0) texts.addView(sub);
-            texts.setPadding(type == 1 ? 0 : Ui.dp(c, 10), type == 1 ? Ui.dp(c, 4) : 0, 0, 0);
+            texts.setPadding(type == 1 ? 0 : Ui.dp(c, 7), type == 1 ? Ui.dp(c, 3) : 0, 0, 0);
             cell.addView(texts, type == 1 ? new LinearLayout.LayoutParams(-1, -2) : Ui.weight(1));
             ImageView grip = Ui.smallIcon(c, R.drawable.ic_lumina_drag, Ui.TEXT_3, 16);
             grip.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 2));
