@@ -65,10 +65,13 @@ public class FilesPanel implements PanelHost.Panel {
     private ScrollView treeScroll;
     private RecyclerView grid;
     private GridLayoutManager gridLayout;
-    private TextView empty;
+    private TextView empty, resPath;
     private EditText search;
+    private ImageView filterBtn;
     private File rootDir, dir;
     private boolean gridMode = true, logsMode = false;
+    private String typeFilter = "";
+    private final Set<String> favorites = new HashSet<>();
     private final boolean treeOnly;
     private int lastLayoutWidth = -1;
     private int lastAdapterType = -1;
@@ -89,45 +92,119 @@ public class FilesPanel implements PanelHost.Panel {
         this.shell = shell;
         this.treeOnly = treeOnly;
         gridMode = Ui.prefs(shell.activity()).getBoolean("files_grid", true);
+        favorites.addAll(loadFavorites(shell.activity()));
     }
 
-    @Override public String title() { return logsMode ? Tr.t("ui_logs", "Logs") : Tr.t("ui_files", "Files"); }
+    @Override public String title() {
+        if (logsMode) return Tr.t("ui_logs", "Logs");
+        return treeOnly ? Tr.t("ui_files", "Files") : Tr.t("ui_import_tab", "Import");
+    }
     @Override public int icon() { return R.drawable.ic_lumina_folder; }
 
     @Override
     public View[] headerActions(Context c) {
-        ImageView view = Ui.iconButton(c, gridMode ? R.drawable.ic_lumina_view_list : R.drawable.ic_lumina_view_grid, Tr.t("ui_view", "Grid / list"), null);
-        view.setOnClickListener(v -> {
-            gridMode = !gridMode;
-            Ui.prefs(c).edit().putBoolean("files_grid", gridMode).apply();
-            view.setImageResource(gridMode ? R.drawable.ic_lumina_view_list : R.drawable.ic_lumina_view_grid);
-            applyLayout(c);
+        return new View[0];
+    }
+
+    private ImageView toolButton(Context c, int icon, String tooltip) {
+        ImageView b = Ui.iconButton(c, icon, tooltip, null);
+        int size = Ui.dp(c, 26);
+        b.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        int pad = Ui.dp(c, 5);
+        b.setPadding(pad, pad, pad, pad);
+        return b;
+    }
+
+    private void toggleView(Context c, ImageView view) {
+        gridMode = !gridMode;
+        Ui.prefs(c).edit().putBoolean("files_grid", gridMode).apply();
+        view.setImageResource(gridMode ? R.drawable.ic_lumina_view_list : R.drawable.ic_lumina_view_grid);
+        applyLayout(c);
+    }
+
+    private void importFiles() {
+        if (dir == null) return;
+        final File target = dir;
+        shell.host().importFiles(target.getAbsolutePath(), () -> {
+            String targetPath = target.getAbsolutePath().replace('\\', '/');
+            if (target.isDirectory() && (targetPath.endsWith("/models") || targetPath.contains("/models/"))
+                    && com.lumina.engine.runtime.d3.ModelImporter.hasRaw(target)) {
+                new Thread(() -> {
+                    final int n = com.lumina.engine.runtime.d3.ModelImporter.convertAll(target);
+                    Ui.ui(() -> {
+                        reload();
+                        if (n > 0) Ui.toast(shell.activity(), Tr.t("s3_import_done", "Imported") + ": " + n);
+                    });
+                }, "lumina-model-convert").start();
+            } else reload();
         });
-        ImageView create = Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("create", "Create"), null);
-        create.setOnClickListener(v -> createMenu(c, create));
-        ImageView imp = Ui.iconButton(c, R.drawable.ic_lumina_upload, Tr.t("import", "Import"), v -> {
-            if (dir == null) return;
-            final File target = dir;
-            shell.host().importFiles(target.getAbsolutePath(), () -> {
-                String targetPath = target.getAbsolutePath().replace('\\', '/');
-                if (target.isDirectory() && (targetPath.endsWith("/models") || targetPath.contains("/models/"))
-                        && com.lumina.engine.runtime.d3.ModelImporter.hasRaw(target)) {
-                    new Thread(() -> {
-                        final int n = com.lumina.engine.runtime.d3.ModelImporter.convertAll(target);
-                        Ui.ui(() -> {
-                            reload();
-                            if (n > 0) Ui.toast(shell.activity(), Tr.t("s3_import_done", "Imported") + ": " + n);
-                        });
-                    }, "lumina-model-convert").start();
-                } else reload();
-            });
-        });
-        com.lumina.engine.ui.tutorial.Tut.tag(imp, "files:import");
-        ImageView col = Ui.iconButton(c, R.drawable.ic_lumina_collections, Tr.t("ui_collections", "Collections (free assets)"), v -> {
+    }
+
+    private void toggleFavorite(Context c) {
+        if (dir == null) return;
+        String path = dir.getAbsolutePath();
+        boolean removed = favorites.remove(path);
+        if (!removed) favorites.add(path);
+        saveFavorites(c);
+        Ui.toast(c, Tr.t(removed ? "ui_favorite_removed" : "ui_favorite_added",
+                removed ? "Removed from favorites" : "Added to favorites"));
+        reload();
+    }
+
+    private void setTypeFilter(String filter) {
+        typeFilter = filter == null ? "" : filter;
+        if (filterBtn != null)
+            filterBtn.setImageTintList(ColorStateList.valueOf(typeFilter.isEmpty() ? Ui.TEXT : Ui.ACCENT));
+        reload();
+    }
+
+    private void showFileFilter(Context c, ImageView anchor) {
+        com.lumina.engine.ui.IconMenu m = new com.lumina.engine.ui.IconMenu(c);
+        m.add(R.drawable.ic_lumina_file, Tr.t("ui_filter_all", "All files"), () -> setTypeFilter(""));
+        m.add(R.drawable.ic_lumina_image, Tr.t("ui_filter_images", "Images"), () -> setTypeFilter("images"));
+        m.add(R.drawable.ic_lumina_cube, Tr.t("ui_filter_models", "3D models"), () -> setTypeFilter("models"));
+        m.add(R.drawable.ic_lumina_sound, Tr.t("ui_filter_sounds", "Sounds"), () -> setTypeFilter("sounds"));
+        m.add(R.drawable.ic_lumina_code, Tr.t("ui_filter_scripts", "Scripts"), () -> setTypeFilter("scripts"));
+        m.add(R.drawable.ic_lumina_scenes, Tr.t("ui_filter_scenes", "Scenes"), () -> setTypeFilter("scenes"));
+        m.add(com.lumina.engine.ui.PrefabUi.ICON, Tr.t("ui_filter_prefabs", "Prefabs"), () -> setTypeFilter("prefabs"));
+        m.show(anchor);
+    }
+
+    private void showFilesMore(Context c, ImageView anchor) {
+        com.lumina.engine.ui.IconMenu m = new com.lumina.engine.ui.IconMenu(c);
+        m.add(R.drawable.ic_lumina_collections, Tr.t("ui_collections", "Collections (free assets)"), () -> {
             if (projectPath != null) com.lumina.engine.ui.CollectionsDialog.show(shell.activity(), new File(projectPath), this::reload);
         });
-        com.lumina.engine.ui.tutorial.Tut.tag(col, "files:collections");
-        return new View[]{col, imp, create, view};
+        m.add(R.drawable.ic_lumina_refresh, Tr.t("ui_refresh_list", "Refresh"), this::reload);
+        m.divider();
+        m.add(R.drawable.ic_lumina_folder, Tr.t("ui_go_project", "Go to project folder"), () -> {
+            if (rootDir == null) return;
+            logsMode = false;
+            dir = rootDir;
+            expandTo(rootDir);
+            reload();
+        });
+        m.add(R.drawable.ic_lumina_check, Tr.t(favorites.contains(dir == null ? "" : dir.getAbsolutePath())
+                ? "ui_remove_favorite" : "ui_add_favorite",
+                favorites.contains(dir == null ? "" : dir.getAbsolutePath()) ? "Remove from favorites" : "Add to favorites"),
+                () -> toggleFavorite(c));
+        m.show(anchor);
+    }
+
+    private Set<String> loadFavorites(Context c) {
+        Set<String> out = new HashSet<>();
+        String raw = Ui.prefs(c).getString("files_favorites", "");
+        for (String s : raw.split("\n")) if (!s.trim().isEmpty()) out.add(s);
+        return out;
+    }
+
+    private void saveFavorites(Context c) {
+        StringBuilder b = new StringBuilder();
+        for (String s : favorites) {
+            if (b.length() > 0) b.append('\n');
+            b.append(s);
+        }
+        Ui.prefs(c).edit().putString("files_favorites", b.toString()).apply();
     }
 
     public void onEditorChanged() {
@@ -225,6 +302,14 @@ public class FilesPanel implements PanelHost.Panel {
             root.addView(head, Ui.matchWrap());
             root.addView(Ui.divider(c), Ui.matchWrap());
         } else {
+            LinearLayout fsHead = Ui.row(c);
+            fsHead.setPadding(Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2), 0);
+            TextView fsTitle = Ui.text(c, Tr.t("ui_file_system", "File System").toUpperCase(Locale.ROOT), 10, Ui.ACCENT);
+            fsTitle.setTypeface(Typeface.DEFAULT_BOLD);
+            fsTitle.setLetterSpacing(0.06f);
+            fsHead.addView(fsTitle, Ui.weight(1));
+            root.addView(fsHead, Ui.matchWrap());
+
             LinearLayout bar = Ui.row(c);
             ImageView up = Ui.iconButton(c, R.drawable.ic_lumina_arrow_back, Tr.t("back", "Up"), v -> goUp());
             up.setScaleX(Ui.isRtl(c) ? -1 : 1);
@@ -235,6 +320,37 @@ public class FilesPanel implements PanelHost.Panel {
             hs.addView(crumbs);
             bar.addView(hs, Ui.weight(1));
             root.addView(bar, Ui.matchWrap());
+
+            resPath = Ui.text(c, "res://", 11, Ui.ACCENT);
+            resPath.setSingleLine(true);
+            resPath.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            resPath.setPadding(Ui.dp(c, 3), 0, Ui.dp(c, 3), Ui.dp(c, 1));
+            root.addView(resPath, Ui.matchWrap());
+
+            LinearLayout tools = Ui.row(c);
+            tools.setPadding(0, 0, 0, Ui.dp(c, 2));
+            ImageView createBtn = toolButton(c, R.drawable.ic_lumina_add, Tr.t("create", "Create"));
+            createBtn.setOnClickListener(v -> createMenu(c, createBtn));
+            ImageView impBtn = toolButton(c, R.drawable.ic_lumina_upload, Tr.t("import", "Import"));
+            impBtn.setOnClickListener(v -> importFiles());
+            com.lumina.engine.ui.tutorial.Tut.tag(impBtn, "files:import");
+            ImageView favBtn = toolButton(c, R.drawable.ic_lumina_check, Tr.t("ui_favorites", "Favorites"));
+            favBtn.setOnClickListener(v -> toggleFavorite(c));
+            filterBtn = toolButton(c, R.drawable.ic_lumina_sort, Tr.t("ui_filter_files", "Filter files"));
+            filterBtn.setOnClickListener(v -> showFileFilter(c, filterBtn));
+            ImageView viewBtn = toolButton(c, gridMode ? R.drawable.ic_lumina_view_list : R.drawable.ic_lumina_view_grid,
+                    Tr.t("ui_view", "Grid / list"));
+            viewBtn.setOnClickListener(v -> toggleView(c, viewBtn));
+            ImageView moreBtn = toolButton(c, R.drawable.ic_lumina_more, Tr.t("ui_menu_main", "Main menu"));
+            moreBtn.setOnClickListener(v -> showFilesMore(c, moreBtn));
+            tools.addView(createBtn);
+            tools.addView(impBtn);
+            tools.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
+            tools.addView(favBtn);
+            tools.addView(filterBtn);
+            tools.addView(viewBtn);
+            tools.addView(moreBtn);
+            root.addView(tools, Ui.matchWrap());
 
             search = Ui.input(c, "", Tr.t("ui_search", "Search..."));
             search.addTextChangedListener(new TextWatcher() {
@@ -344,11 +460,20 @@ public class FilesPanel implements PanelHost.Panel {
         items.clear();
         if (q.isEmpty()) {
             File[] l = dir.listFiles();
-            if (l != null) for (File f : l) if (!hideJavaBackend(f)) items.add(f);
+            if (l != null) for (File f : l)
+                if (!hideJavaBackend(f) && (f.isDirectory() || matchesType(f))) items.add(f);
         } else collect(dir, q, items, 0);
         java.util.Collections.sort(items, (a, b) -> a.isDirectory() != b.isDirectory() ? (a.isDirectory() ? -1 : 1) : a.getName().compareToIgnoreCase(b.getName()));
         if (!treeOnly) adapter.notifyDataSetChanged();
         if (empty != null) empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+        if (resPath != null) {
+            String base = rootDir.getAbsolutePath();
+            String abs = dir.getAbsolutePath();
+            String rel = abs.startsWith(base) ? abs.substring(base.length()) : abs;
+            rel = rel.replace('\\', '/');
+            if (!rel.startsWith("/")) rel = "/" + rel;
+            resPath.setText((logsMode ? "logs://" : "res://") + (rel.equals("/") ? "" : rel));
+        }
         // breadcrumb
         if (crumbs == null) {
             buildTree(c);
@@ -362,7 +487,7 @@ public class FilesPanel implements PanelHost.Panel {
         }
         for (int i = 0; i < chain.size(); i++) {
             File f = chain.get(i);
-            TextView t = Ui.text(c, i == 0 ? (logsMode ? "logs" : Tr.t("ui_project", "Project")) : f.getName(), 12, i == chain.size() - 1 ? Ui.TEXT : Ui.ACCENT);
+            TextView t = Ui.text(c, i == 0 ? (logsMode ? "logs://" : "res://") : f.getName(), 12, i == chain.size() - 1 ? Ui.TEXT : Ui.ACCENT);
             t.setTypeface(i == chain.size() - 1 ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             t.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
             t.setOnClickListener(v -> { dir = f; expandTo(f); reload(); });
@@ -376,15 +501,85 @@ public class FilesPanel implements PanelHost.Panel {
         File[] l = d.listFiles();
         if (l == null || depth > 6 || out.size() > 300) return;
         for (File f : l) {
-            if (!hideJavaBackend(f) && f.getName().toLowerCase(Locale.ROOT).contains(q)) out.add(f);
+            if (!hideJavaBackend(f) && matchesType(f) && f.getName().toLowerCase(Locale.ROOT).contains(q)) out.add(f);
             if (f.isDirectory()) collect(f, q, out, depth + 1);
         }
+    }
+
+    private boolean matchesType(File f) {
+        if (typeFilter.isEmpty() || f.isDirectory()) return true;
+        String n = f.getName().toLowerCase(Locale.ROOT);
+        switch (typeFilter) {
+            case "images":
+                return FilePickerDialog.isImage(n) || n.endsWith(".svg");
+            case "models":
+                return FilePickerDialog.isModel(n);
+            case "sounds":
+                return isSound(n);
+            case "scripts":
+                return n.endsWith(".java") || n.endsWith(".cpp") || n.endsWith(".cc") || n.endsWith(".cxx")
+                        || n.endsWith(".h") || n.endsWith(".hpp") || n.endsWith(".cs")
+                        || n.endsWith(".code") || n.endsWith(".visual");
+            case "scenes":
+                File parent = f.getParentFile();
+                return n.endsWith(".scene") || (n.endsWith(".json") && parent != null && "configs".equals(parent.getName()));
+            case "prefabs":
+                return n.endsWith(".prefab");
+        }
+        return true;
     }
 
     private void buildTree(Context c) {
         if (tree == null || rootDir == null) return;
         tree.removeAllViews();
+        if (!favorites.isEmpty()) {
+            TextView title = Ui.text(c, Tr.t("ui_favorites", "Favorites").toUpperCase(Locale.ROOT), 9.5f, Ui.ACCENT);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            title.setLetterSpacing(0.06f);
+            title.setPadding(Ui.dp(c, 6), Ui.dp(c, 3), 0, Ui.dp(c, 1));
+            tree.addView(title, Ui.matchWrap());
+            for (String path : favorites) {
+                File fav = new File(path);
+                if (fav.exists() && isUnderRoot(fav)) addFavoriteNode(c, fav);
+            }
+            tree.addView(Ui.divider(c), Ui.margins(Ui.matchWrap(), c, 4, 4, 4, 4));
+        }
         addTreeNode(c, rootDir, 0);
+    }
+
+    private boolean isUnderRoot(File f) {
+        if (rootDir == null || f == null) return false;
+        String base = rootDir.getAbsolutePath();
+        String path = f.getAbsolutePath();
+        return path.equals(base) || path.startsWith(base + File.separator);
+    }
+
+    private void addFavoriteNode(Context c, File f) {
+        final boolean current = dir != null && dir.equals(f);
+        LinearLayout row = Ui.row(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 5), 0);
+        row.setBackground(current
+                ? Ui.rounded(Ui.ACCENT_SOFT, Ui.dp(c, 8), Ui.ACCENT_DARK, Ui.dp(c, 1))
+                : Ui.ripple(0, Ui.dp(c, 8)));
+        ImageView star = Ui.smallIcon(c, R.drawable.ic_lumina_check, 0xFFFFC107, 14);
+        row.addView(star);
+        TextView t = Ui.text(c, f.getName(), 12, current ? Ui.TEXT : Ui.TEXT_2);
+        t.setMaxLines(1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setPadding(Ui.dp(c, 6), 0, 0, 0);
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.setOnClickListener(v -> {
+            if (f.isDirectory()) {
+                dir = f;
+                expandTo(f);
+                reload();
+            } else {
+                open(c, f);
+            }
+        });
+        row.setOnLongClickListener(v -> { menu(c, v, f); return true; });
+        tree.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 33)));
     }
 
     private void addTreeNode(Context c, File f, int depth) {
@@ -415,7 +610,7 @@ public class FilesPanel implements PanelHost.Panel {
             row.addView(icon);
         }
 
-        String label = depth == 0 ? (logsMode ? "logs" : rootDir.getName()) : f.getName();
+        String label = depth == 0 ? (logsMode ? "logs" : Tr.t("ui_project_folder", "Project folder") + " · " + rootDir.getName()) : f.getName();
         TextView t = Ui.text(c, label, 12, current ? Ui.TEXT : (isDir ? Ui.TEXT : Ui.TEXT_2));
         if (depth == 0) t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setMaxLines(1);
@@ -473,6 +668,7 @@ public class FilesPanel implements PanelHost.Panel {
         String n = f.getName().toLowerCase(Locale.ROOT);
         if (f.isDirectory()) return R.drawable.ic_lumina_folder;
         if (n.endsWith(".prefab")) return com.lumina.engine.ui.PrefabUi.ICON;
+        if (n.endsWith(".svg")) return R.drawable.ic_lumina_image;
         if (FilePickerDialog.isImage(n)) return R.drawable.ic_lumina_image;
         if (FilePickerDialog.isModel(n)) return R.drawable.ic_lumina_cube;
         if (n.endsWith(".java") || n.endsWith(".cpp") || n.endsWith(".cc") || n.endsWith(".cxx") || n.endsWith(".h") || n.endsWith(".hpp") || n.endsWith(".code") || n.endsWith(".json") || n.endsWith(".cs") || n.endsWith(".visual") || n.endsWith(".xml")) return R.drawable.ic_lumina_code;
@@ -491,6 +687,7 @@ public class FilesPanel implements PanelHost.Panel {
         int i = fileIcon(f);
         if (i == com.lumina.engine.ui.PrefabUi.ICON) return com.lumina.engine.ui.PrefabUi.COLOR;
         if (i == R.drawable.ic_lumina_code) return 0xFF42A5F5;
+        if (i == R.drawable.ic_lumina_image && f.getName().toLowerCase(Locale.ROOT).endsWith(".svg")) return 0xFF66BB6A;
         if (i == R.drawable.ic_lumina_cube) return 0xFF42A5F5;
         if (i == R.drawable.ic_lumina_sound) return 0xFFFFA726;
         if (i == R.drawable.ic_lumina_stop && isSound(f.getName().toLowerCase(Locale.ROOT))) return 0xFF66BB6A;
