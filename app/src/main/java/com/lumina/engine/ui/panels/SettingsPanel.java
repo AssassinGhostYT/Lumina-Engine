@@ -232,6 +232,10 @@ public class SettingsPanel implements PanelHost.Panel {
             shell.activity().startActivity(test);
         }), new LinearLayout.LayoutParams(-2, Ui.dp(c, 38)));
 
+        col.addView(Ui.sectionLabel(c, Tr.t("ui_signing", "Signing")));
+        col.addView(Ui.button(c, R.drawable.ic_lumina_key, Tr.t("ui_signing_manage", "Upload key"), false,
+                v -> com.lumina.engine.ui.SigningDialog.show(c)), new LinearLayout.LayoutParams(-2, Ui.dp(c, 38)));
+
         col.addView(Ui.sectionLabel(c, Tr.t("ui_help", "Help")));
         col.addView(Ui.button(c, R.drawable.ic_lumina_help, Tr.t("ui_quick_guide", "Quick guide"), false, v -> com.lumina.engine.ui.Help.show(c)),
                 new LinearLayout.LayoutParams(-2, Ui.dp(c, 38)));

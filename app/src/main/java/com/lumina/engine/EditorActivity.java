@@ -198,6 +198,9 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 		ExportDialog.setGalleryLauncher(registerForActivityResult(
 			new ActivityResultContracts.GetContent(),
 			uri -> { if(uri != null) ExportDialog.onGalleryResult(EditorActivity.this,uri); }));
+		com.lumina.engine.ui.SigningDialog.setImportLauncher(registerForActivityResult(
+			new ActivityResultContracts.OpenDocument(),
+			uri -> { if(uri != null) com.lumina.engine.ui.SigningDialog.onImportResult(EditorActivity.this, uri); }));
 		/*
 		new ANRWatchDog().setANRListener(new ANRWatchDog.ANRListener() {
     		@Override
