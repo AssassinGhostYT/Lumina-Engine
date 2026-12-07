@@ -142,10 +142,8 @@ public final class SigningManager {
                 subject, serial, new Date(now - 86400000L), new Date(now + 30L * 365 * 86400000L), subject, kp.getPublic());
         b.addExtension(Extension.basicConstraints, true, new BasicConstraints(false));
         b.addExtension(Extension.keyUsage, true, new KeyUsage(KeyUsage.digitalSignature | KeyUsage.keyEncipherment));
-        ContentSigner cs = new JcaContentSignerBuilder("SHA256withRSA")
-                .setProvider(BouncyCastleProvider.PROVIDER_NAME).build(kp.getPrivate());
-        X509Certificate cert = new JcaX509CertificateConverter()
-                .setProvider(BouncyCastleProvider.PROVIDER_NAME).getCertificate(b.build(cs));
+        ContentSigner cs = new JcaContentSignerBuilder("SHA256withRSA").build(kp.getPrivate());
+        X509Certificate cert = new JcaX509CertificateConverter().getCertificate(b.build(cs));
         cert.checkValidity(new Date());
         cert.verify(kp.getPublic());
 

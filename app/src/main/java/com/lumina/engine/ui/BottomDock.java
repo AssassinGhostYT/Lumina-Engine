@@ -48,10 +48,10 @@ public class BottomDock extends LinearLayout {
         LinearLayout gripRow = Ui.row(c);
         grip = gripRow;
         gripRow.setGravity(Gravity.CENTER);
-        gripRow.setMinimumHeight(Ui.dp(c, 10));
+        gripRow.setMinimumHeight(Ui.dp(c, 8));
         View bar = new View(c);
         bar.setBackground(Ui.rounded(Ui.TEXT_3, Ui.dp(c, 2)));
-        gripRow.addView(bar, new LinearLayout.LayoutParams(Ui.dp(c, 36), Ui.dp(c, 3)));
+        gripRow.addView(bar, new LinearLayout.LayoutParams(Ui.dp(c, 28), Ui.dp(c, 2)));
         gripRow.setOnTouchListener((v, e) -> {
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
@@ -80,39 +80,39 @@ public class BottomDock extends LinearLayout {
         LinearLayout head = Ui.row(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setBackgroundColor(Ui.SURFACE_2);
-        head.setPadding(Ui.dp(c, 6), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 2));
-        head.setMinimumHeight(Ui.dp(c, 34));
+        head.setPadding(Ui.dp(c, 5), Ui.dp(c, 1), Ui.dp(c, 3), Ui.dp(c, 1));
+        head.setMinimumHeight(Ui.dp(c, 28));
 
-        errorsTab = Ui.text(c, "", 12.5f, Ui.TEXT_2);
+        errorsTab = Ui.text(c, "", 11.5f, Ui.TEXT_2);
         errorsTab.setTypeface(Typeface.DEFAULT_BOLD);
         errorsTab.setGravity(Gravity.CENTER);
-        errorsTab.setPadding(Ui.dp(c, 8), Ui.dp(c, 5), Ui.dp(c, 10), Ui.dp(c, 5));
-        errorsIcon = Ui.smallIcon(c, R.drawable.ic_lumina_bug, Ui.TEXT_2, 16);
+        errorsTab.setPadding(Ui.dp(c, 6), Ui.dp(c, 3), Ui.dp(c, 8), Ui.dp(c, 3));
+        errorsIcon = Ui.smallIcon(c, R.drawable.ic_lumina_bug, Ui.TEXT_2, 14);
         LinearLayout err = tab(c, errorsIcon, errorsTab);
         err.setOnClickListener(v -> toggleErrors());
         head.addView(err, Ui.margins(new LinearLayout.LayoutParams(-2, -2), c, 0, 0, 4, 0));
 
-        logcatTab = Ui.text(c, Tr.t("logcat_title", "Logcat"), 12.5f, Ui.TEXT_2);
+        logcatTab = Ui.text(c, Tr.t("logcat_title", "Logcat"), 11.5f, Ui.TEXT_2);
         logcatTab.setTypeface(Typeface.DEFAULT_BOLD);
         logcatTab.setGravity(Gravity.CENTER);
-        logcatTab.setPadding(Ui.dp(c, 8), Ui.dp(c, 5), Ui.dp(c, 10), Ui.dp(c, 5));
-        logcatIcon = Ui.smallIcon(c, R.drawable.ic_lumina_terminal, Ui.TEXT_2, 16);
+        logcatTab.setPadding(Ui.dp(c, 6), Ui.dp(c, 3), Ui.dp(c, 8), Ui.dp(c, 3));
+        logcatIcon = Ui.smallIcon(c, R.drawable.ic_lumina_terminal, Ui.TEXT_2, 14);
         LinearLayout log = tab(c, logcatIcon, logcatTab);
         log.setOnClickListener(v -> toggleLogcat());
         head.addView(log, new LinearLayout.LayoutParams(-2, -2));
 
-        profilerTab = Ui.text(c, Tr.t("profiler_title", "Profiler"), 12.5f, Ui.TEXT_2);
+        profilerTab = Ui.text(c, Tr.t("profiler_title", "Profiler"), 11.5f, Ui.TEXT_2);
         profilerTab.setTypeface(Typeface.DEFAULT_BOLD);
         profilerTab.setGravity(Gravity.CENTER);
-        profilerTab.setPadding(Ui.dp(c, 8), Ui.dp(c, 5), Ui.dp(c, 10), Ui.dp(c, 5));
-        profilerIcon = Ui.smallIcon(c, R.drawable.ic_lumina_bug, Ui.TEXT_2, 16);
+        profilerTab.setPadding(Ui.dp(c, 6), Ui.dp(c, 3), Ui.dp(c, 8), Ui.dp(c, 3));
+        profilerIcon = Ui.smallIcon(c, R.drawable.ic_lumina_bug, Ui.TEXT_2, 14);
         LinearLayout prof = tab(c, profilerIcon, profilerTab);
         prof.setOnClickListener(v -> toggleProfiler());
         head.addView(prof, Ui.margins(new LinearLayout.LayoutParams(-2, -2), c, 0, 0, 4, 0));
 
         head.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
         expandBtn = Ui.iconButton(c, R.drawable.ic_lumina_expand_less, Tr.t("ui_collapse", "Collapse panel"), v -> toggleExpanded());
-        head.addView(expandBtn, new LinearLayout.LayoutParams(Ui.dp(c, 32), Ui.dp(c, 28)));
+        head.addView(expandBtn, new LinearLayout.LayoutParams(Ui.dp(c, 26), Ui.dp(c, 22)));
         addView(head, Ui.matchWrap());
 
         View line = new View(c);
@@ -139,7 +139,7 @@ public class BottomDock extends LinearLayout {
     private LinearLayout tab(Context c, ImageView icon, TextView label) {
         LinearLayout row = Ui.row(c);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Ui.dp(c, 8), Ui.dp(c, 3), Ui.dp(c, 10), Ui.dp(c, 3));
+        row.setPadding(Ui.dp(c, 6), Ui.dp(c, 2), Ui.dp(c, 8), Ui.dp(c, 2));
         row.setBackground(Ui.toggleBg(c));
         row.setClickable(true);
         row.addView(icon);
