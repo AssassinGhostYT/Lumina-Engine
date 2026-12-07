@@ -21,8 +21,10 @@ import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.lumina.engine.R;
 import com.lumina.engine.editor.LibgdxEditor;
 import com.lumina.engine.editor.ui.ItemActions;
+import com.lumina.engine.prefab.PrefabOps;
 import com.lumina.engine.ui.Bridge;
 import com.lumina.engine.ui.EditorShell;
+import com.lumina.engine.ui.PrefabUi;
 import com.lumina.engine.ui.Tr;
 import com.lumina.engine.ui.Ui;
 
@@ -34,7 +36,7 @@ import java.util.Locale;
 public final class NodeCreateDialog {
     private NodeCreateDialog() {}
 
-    private static final int BODY = 0, LIGHT = 1, NODE_3D = 2, CAMERA_VIEW = 3, SCENE = 4;
+    private static final int BODY = 0, LIGHT = 1, NODE_3D = 2, CAMERA_VIEW = 3, SCENE = 4, PREFAB = 5;
     private static final String FAVORITES = "node_favorites";
     private static final String RECENT = "node_recent";
 
@@ -88,7 +90,7 @@ public final class NodeCreateDialog {
             } else {
                 section(c, list, Tr.t("ui_recent", "Recent"), recent(c, nodes), selected, dialog, shell, render);
                 section(c, list, Tr.t("ui_favorites", "Favorites"), favorites(c, nodes), selected, dialog, shell, render);
-                String[] cats = {"Scenes", "2D", "2.5D", "3D", "UI", "Lights", "Cameras", "Other"};
+                String[] cats = {"Scenes", "Prefabs", "2D", "2.5D", "3D", "UI", "Lights", "Cameras", "Other"};
                 for (String cat : cats) {
                     ArrayList<NodeType> catNodes = new ArrayList<>();
                     for (NodeType n : nodes) if (n.category.equals(cat)) catNodes.add(n);
@@ -113,7 +115,7 @@ public final class NodeCreateDialog {
                 NodeType n = selected[0];
                 if (n == null) return;
                 dialog.dismiss();
-                create(shell, n, c);
+                create(shell, n, c, parentName[0]);
             });
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
             Bridge.query(Bridge::items, items -> {
@@ -197,6 +199,7 @@ public final class NodeCreateDialog {
 
     private static String categoryName(String cat) {
         if (cat.equals("Scenes")) return Tr.t("ui_scenes", "Scenes");
+        if (cat.equals("Prefabs")) return Tr.t("prefabs", "Prefabs");
         if (cat.equals("2D")) return Tr.t("ui_2d_nodes", "2D");
         if (cat.equals("2.5D")) return Tr.t("ui_25d_nodes", "2.5D");
         if (cat.equals("3D")) return Tr.t("ui_3d_nodes", "3D");
@@ -206,16 +209,20 @@ public final class NodeCreateDialog {
         return Tr.t("ui_other_nodes", "Other");
     }
 
-    private static void create(EditorShell shell, NodeType n, Context c) {
+    private static void create(EditorShell shell, NodeType n, Context c, String parent) {
         if (n.action == SCENE) {
             shell.newSceneOfType(n.kind);
             return;
         }
+        if (n.action == PREFAB) {
+            final String into = parent == null ? "" : parent;
+            PrefabUi.pickPrefab(shell, Tr.t("ui_instance_prefab", "Instance Prefab"), path -> addPrefab(shell, path, into, c));
+            return;
+        }
+        final String parentName = parent == null ? "" : parent;
         Bridge.gl(() -> {
             LibgdxEditor ed = Bridge.editor();
             if (ed == null) return;
-            Actor before = ed.getSelectedActor();
-            String parentName = before == null ? "" : com.lumina.engine.Helpers.PropertySet.getPropertySet(before).getString("name");
             if (n.action == BODY) Bridge.controls().actionAddBody(n.index);
             else if (n.action == LIGHT) Bridge.controls().actionAddLight(n.index);
             else if (n.action == CAMERA_VIEW) Bridge.controls().actionAddCameraView();
@@ -226,6 +233,19 @@ public final class NodeCreateDialog {
         });
         Ui.toast(c, Tr.t("ui_added", "Added") + ": " + n.name);
         remember(c, n.key);
+    }
+
+    private static void addPrefab(EditorShell shell, String path, String parent, Context c) {
+        PrefabUi.run(shell, Tr.t("prefab_adding", "Adding prefab…"), () -> {
+            LibgdxEditor ed = Bridge.editor();
+            if (ed == null) return null;
+            float x = ed.getCamera().position.x, y = ed.getCamera().position.y;
+            return PrefabOps.instantiate(ed.getProject(), ed.getScene(), path, x, y, null, parent);
+        }, r -> {
+            if (r == null) return;
+            Ui.toast(c, Tr.t("ui_added", "Added") + ": " + PrefabUi.shortName(path));
+            PrefabUi.selectWhenReady(r.root, 40);
+        });
     }
 
     // ---------------------------------------------------------------- library
@@ -241,6 +261,11 @@ public final class NodeCreateDialog {
             addScene("SCENE2D", Tr.t("ui_new_scene_2d", "2D Scene"), Tr.t("ui_new_scene_2d_desc", "New scene with 2D elements."), "2D");
             addScene("SCENE25D", Tr.t("ui_new_scene_25d", "2.5D Scene"), Tr.t("ui_new_scene_25d_desc", "New 3D scene with sprites."), "2.5D");
             addScene("SCENE3D", Tr.t("ui_new_scene_3d", "3D Scene"), Tr.t("ui_new_scene_3d_desc", "New scene with 3D elements."), "3D");
+
+            NodeType prefab = new NodeType("prefab_instance", Tr.t("ui_instance_prefab", "Instance Prefab"),
+                    Tr.t("ui_instance_prefab_desc", "Instance a saved prefab as a child of the selected node."), "Prefabs", "Group");
+            prefab.action(PREFAB, 0);
+            all.add(prefab);
 
             for (int i = 0; i < AddItemPanel.BODIES.length; i++) {
                 String[] it = AddItemPanel.BODIES[i];
