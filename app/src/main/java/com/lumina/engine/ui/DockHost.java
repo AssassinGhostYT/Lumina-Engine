@@ -118,7 +118,7 @@ public class DockHost extends LinearLayout {
         });
         rail.setOnLongClickListener(v -> { tabMenu(p, v); return true; });
         rail.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
-        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32));
+        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 30));
         railLp.setMargins(Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1));
         collapsedRail.addView(rail, railLp);
         railIcons.add(rail);
@@ -181,7 +181,7 @@ public class DockHost extends LinearLayout {
         body.setVisibility(on ? GONE : VISIBLE);
         collapsedRail.setVisibility(on ? VISIBLE : GONE);
         setVisibility(VISIBLE);
-        int width = on ? Ui.dp(c, 40) : expandedWidth;
+        int width = on ? Ui.dp(c, 32) : expandedWidth;
         ViewGroup.LayoutParams raw = getLayoutParams();
         if (raw instanceof LinearLayout.LayoutParams) {
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) raw;
@@ -244,7 +244,7 @@ public class DockHost extends LinearLayout {
         }
         collapsedRail.removeAllViews();
         for (ImageView rail : railIcons) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 30));
             lp.setMargins(Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1));
             collapsedRail.addView(rail, lp);
         }

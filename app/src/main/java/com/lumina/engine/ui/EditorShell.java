@@ -338,28 +338,39 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftColumnWidth = leftWidth;
             leftCollapsedRail = Ui.column(c);
             leftCollapsedRail.setGravity(Gravity.CENTER_HORIZONTAL);
-            leftCollapsedRail.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 4));
+            leftCollapsedRail.setPadding(0, Ui.dp(c, 2), 0, Ui.dp(c, 2));
             leftCollapsedRail.setBackgroundColor(Ui.SURFACE_2);
+            ImageView expandRail = Ui.iconButton(c, R.drawable.ic_lumina_chevron_right,
+                    Tr.t("ui_expand", "Expand panel"), v -> {
+                        if (leftDock != null) leftDock.setCollapsed(false);
+                        if (filesDock != null) filesDock.setCollapsed(false);
+                    });
+            expandRail.setImageTintList(ColorStateList.valueOf(Ui.ACCENT));
+            expandRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
+            leftCollapsedRail.addView(expandRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32)));
+            View railDivider = new View(c);
+            railDivider.setBackgroundColor(Ui.BORDER);
+            leftCollapsedRail.addView(railDivider, Ui.margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 0.7f))), c, 4, 2, 4, 2));
             ImageView sceneRail = Ui.iconButton(c, R.drawable.ic_lumina_layers, Tr.t("ui_scene_tab", "Scene"), v -> {
                 leftDock.setCollapsed(false);
                 leftDock.show(elements);
             });
-            sceneRail.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
-            leftCollapsedRail.addView(sceneRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 38)));
+            sceneRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
+            leftCollapsedRail.addView(sceneRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32)));
             ImageView filesRail = Ui.iconButton(c, R.drawable.ic_lumina_folder, Tr.t("ui_import_tab", "Import"), v -> {
                 filesDock.setCollapsed(false);
                 filesDock.show(files);
             });
-            filesRail.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
-            leftCollapsedRail.addView(filesRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 38)));
+            filesRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
+            leftCollapsedRail.addView(filesRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32)));
             ImageView modelsRail = Ui.iconButton(c, R.drawable.ic_lumina_view3d, Tr.t("ui_model_studio", "Model Studio"), v -> {
                 filesDock.setCollapsed(false);
                 filesDock.show(modelStudio);
             });
-            modelsRail.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
-            leftCollapsedRail.addView(modelsRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 38)));
+            modelsRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
+            leftCollapsedRail.addView(modelsRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32)));
             leftCollapsedRail.setVisibility(GONE);
-            leftColumn.addView(leftCollapsedRail, new LinearLayout.LayoutParams(Ui.dp(c, 40), ViewGroup.LayoutParams.MATCH_PARENT));
+            leftColumn.addView(leftCollapsedRail, new LinearLayout.LayoutParams(Ui.dp(c, 32), ViewGroup.LayoutParams.MATCH_PARENT));
             leftDocks = Ui.column(c);
             leftDocks.setBackgroundColor(Ui.SURFACE);
             leftDocks.addView(leftDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f));
@@ -440,7 +451,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         LinearLayout.LayoutParams lp = leftColumn.getLayoutParams() instanceof LinearLayout.LayoutParams
                 ? (LinearLayout.LayoutParams) leftColumn.getLayoutParams() : null;
         if (lp != null) {
-            int rail = Ui.dp(getContext(), 40);
+            int rail = Ui.dp(getContext(), 32);
             int dockWidth = leftColumnWidth > 0 ? leftColumnWidth : Ui.dp(getContext(), 200);
             int width = allCollapsed ? rail : dockWidth + (showRail ? rail : 0);
             if (lp.width != width) {
@@ -592,7 +603,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     int dx = Math.round(e.getRawX()) - start[0];
                     int total = Math.max(min, Math.min(max, start[1] + dx));
                     int rail = leftCollapsedRail != null && leftCollapsedRail.getVisibility() == VISIBLE
-                            ? Ui.dp(c, 40) : 0;
+                            ? Ui.dp(c, 32) : 0;
                     int width = Math.max(min, total - rail);
                     LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) leftColumn.getLayoutParams();
                     lp.width = width + rail;
@@ -606,7 +617,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 case android.view.MotionEvent.ACTION_UP:
                 case android.view.MotionEvent.ACTION_CANCEL: {
                     int rail = leftCollapsedRail != null && leftCollapsedRail.getVisibility() == VISIBLE
-                            ? Ui.dp(c, 40) : 0;
+                            ? Ui.dp(c, 32) : 0;
                     int width = Math.max(min, ((LinearLayout.LayoutParams) leftColumn.getLayoutParams()).width - rail);
                     leftColumnWidth = width;
                     Ui.prefs(c).edit().putInt("editor_dock_left_dp",
@@ -696,8 +707,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LinearLayout bar(Context c) {
         LinearLayout b = Ui.row(c);
         b.setBackgroundColor(0xF0181A1E);
-        b.setPadding(Ui.dp(c, 3), Ui.dp(c, 2), Ui.dp(c, 3), Ui.dp(c, 2));
-        b.setMinimumHeight(Ui.dp(c, 38));
+        b.setPadding(Ui.dp(c, 3), Ui.dp(c, 1), Ui.dp(c, 3), Ui.dp(c, 1));
+        b.setMinimumHeight(Ui.dp(c, 32));
         b.setClickable(true);
         return b;
     }
@@ -712,7 +723,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
         ImageView brandIcon = new ImageView(c);
         brandIcon.setImageResource(R.mipmap.ic_launcher);
-        brandIcon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 18), Ui.dp(c, 18)));
+        brandIcon.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 16), Ui.dp(c, 16)));
         top.addView(brandIcon);
 
         LinearLayout titleBox = Ui.column(c);
@@ -737,12 +748,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             LinearLayout branch = Ui.row(c);
             branch.setGravity(Gravity.CENTER_VERTICAL);
             branch.setBackground(Ui.rounded(Ui.SURFACE_2, Ui.dp(c, 14), Ui.BORDER, Ui.dp(c, 1)));
-            branch.setPadding(Ui.dp(c, 8), Ui.dp(c, 3), Ui.dp(c, 9), Ui.dp(c, 3));
+            branch.setPadding(Ui.dp(c, 7), Ui.dp(c, 2), Ui.dp(c, 8), Ui.dp(c, 2));
             branch.addView(Ui.smallIcon(c, R.drawable.ic_lumina_git, Ui.ACCENT, 14));
             TextView branchName = Ui.text(c, "main", 11, Ui.TEXT_2);
             branchName.setPadding(Ui.dp(c, 5), 0, 0, 0);
             branch.addView(branchName);
-            top.addView(branch, Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 22)), c, 0, 0, 4, 0));
+            top.addView(branch, Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 20)), c, 0, 0, 4, 0));
         }
         if (!pm) {
             // scene / editor tools live with the logo and branch instead of a second row that shrank the viewport
@@ -756,7 +767,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             }
             View quickScroll = wrapScroll(c, quick, false);
             quickScroll.setMinimumWidth(0);
-            top.addView(quickScroll, new LinearLayout.LayoutParams(0, Ui.dp(c, 34), 1f));
+            top.addView(quickScroll, new LinearLayout.LayoutParams(0, Ui.dp(c, 30), 1f));
         }
         undoBtn = Ui.iconButton(c, R.drawable.ic_lumina_undo, Tr.t("undo", "Undo"), v -> Bridge.gl(() -> Bridge.controls().actionUndo()));
         redoBtn = Ui.iconButton(c, R.drawable.ic_lumina_redo, Tr.t("redo", "Redo"), v -> Bridge.gl(() -> Bridge.controls().actionRedo()));
@@ -770,9 +781,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         }
         if (pm) {
             top.addView(Ui.button(c, R.drawable.ic_lumina_close, Tr.t("cancel", "Cancel"), false, v -> cancelPrefab()),
-                    Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 38)), c, 4, 0, 2, 0));
+                    Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 32)), c, 4, 0, 2, 0));
             top.addView(Ui.button(c, R.drawable.ic_lumina_check, Tr.t("save", "Save"), true, v -> savePrefab()),
-                    Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 38)), c, 2, 0, 4, 0));
+                    Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 32)), c, 2, 0, 4, 0));
             return top;
         }
         ImageView save = Ui.iconButton(c, R.drawable.ic_lumina_save, Tr.t("save", "Save"), v -> save());
@@ -787,7 +798,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         LinearLayout bar = Ui.row(c);
         bar.setBackgroundColor(0xF0181A1E);
         bar.setPadding(Ui.dp(c, 3), Ui.dp(c, 1), Ui.dp(c, 3), Ui.dp(c, 1));
-        bar.setMinimumHeight(Ui.dp(c, 30));
+        bar.setMinimumHeight(Ui.dp(c, 26));
         bar.setClickable(true);
 
         LinearLayout row = Ui.row(c);
@@ -1150,7 +1161,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         LinearLayout b = Ui.row(c);
         b.setBackgroundColor(Ui.SURFACE_2);
         b.setPadding(Ui.dp(c, 3), Ui.dp(c, 1), Ui.dp(c, 3), Ui.dp(c, 1));
-        b.setMinimumHeight(Ui.dp(c, 30));
+        b.setMinimumHeight(Ui.dp(c, 28));
         b.setClickable(true);
 
         leftDockBtn = Ui.iconButton(c, R.drawable.ic_lumina_layers, Tr.t("ui_left_panel", "Left panel"), v -> {
