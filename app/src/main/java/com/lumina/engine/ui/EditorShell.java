@@ -42,6 +42,7 @@ import com.lumina.engine.ui.panels.SettingsPanel;
 import com.lumina.engine.ui.panels.TeamPanel;
 import com.lumina.engine.ui.panels.VariablesPanel;
 
+import java.io.File;
 import java.util.ArrayList;
 
 /**
@@ -829,6 +830,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         LinearLayout row = Ui.row(c);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(barButton(c, R.drawable.ic_lumina_menu, Tr.t("ui_menu_main", "Menú"), this::showMainMenu));
+        row.addView(barButton(c, R.drawable.ic_lumina_search, Tr.t("ui_quick_open", "Buscar"), v -> showCommandPalette()));
         mode2DBtn = barButton(c, R.drawable.ic_lumina_layer2d, Tr.t("ui_mode_2d", "2D"), v -> setEditorLayer(true));
         mode3DBtn = barButton(c, R.drawable.ic_lumina_cube, Tr.t("ui_mode_3d", "3D"), v -> setEditorLayer(false));
         row.addView(mode2DBtn);
@@ -976,6 +978,74 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 .add(R.drawable.ic_lumina_settings, 0xFF90CAF9, Tr.t("ui_project_settings", "Project Settings"), () -> showPanel(projectSettings))
                 .add(R.drawable.ic_lumina_help, Ui.TEXT_2, Tr.t("ui_help", "Ayuda"), () -> com.lumina.engine.ui.Help.show(activity))
                 .show(anchor);
+    }
+
+    /** Godot-style quick open and command palette (search field + scene/file/command results). */
+    public void showCommandPalette() {
+        final java.util.ArrayList<CommandPalette.Item> items = new java.util.ArrayList<>();
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_save, Ui.TEXT_2, Tr.t("save", "Guardar"), Tr.t("ui_command", "Comando"), this::save));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_play, Ui.SUCCESS, Tr.t("ui_run_game", "Ejecutar juego"), Tr.t("ui_command", "Comando"), this::play));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_stop, 0xFFFF8A80, Tr.t("ui_stop", "Detener"), Tr.t("ui_command", "Comando"), this::stopGame));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_refresh, Ui.TEXT_2, Tr.t("ui_restart", "Reiniciar"), Tr.t("ui_command", "Comando"), this::restartGame));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_undo, Ui.TEXT_2, Tr.t("undo", "Deshacer"), Tr.t("ui_command", "Comando"), () -> Bridge.gl(() -> Bridge.controls().actionUndo())));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_redo, Ui.TEXT_2, Tr.t("redo", "Rehacer"), Tr.t("ui_command", "Comando"), () -> Bridge.gl(() -> Bridge.controls().actionRedo())));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_export, 0xFFFFB74D, Tr.t("ui_export", "Exportar APK/AAB"), Tr.t("ui_command", "Comando"), this::exportCurrentProject));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_settings, Ui.TEXT_2, Tr.t("settings", "Ajustes"), Tr.t("ui_panel", "Panel"), () -> showPanel(settings)));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_settings, 0xFF90CAF9, Tr.t("ui_project_settings", "Ajustes del proyecto"), Tr.t("ui_panel", "Panel"), () -> showPanel(projectSettings)));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_widgets, 0xFF4DD0E1, Tr.t("ui_plugins", "Plugins"), Tr.t("ui_panel", "Panel"), () -> showPanel(plugins)));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_folder, 0xFF64B5F6, Tr.t("ui_code", "Código y archivos"), Tr.t("ui_panel", "Panel"), () -> showPanel(files)));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_logs, Ui.SUCCESS, Tr.t("ui_logs", "Logs"), Tr.t("ui_panel", "Panel"), () -> { files.openLogs(); showPanel(files); }));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_scenes, 0xFF64B5F6, Tr.t("scenes", "Escenas"), Tr.t("ui_panel", "Panel"), () -> showScenesMenu(this)));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_history, Ui.TEXT_2, Tr.t("ui_history", "Historial"), Tr.t("ui_panel", "Panel"), () -> showPanel(history)));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_layer2d, Ui.TEXT_2, Tr.t("ui_mode_2d", "Modo 2D"), Tr.t("ui_command", "Comando"), () -> setEditorLayer(true)));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_cube, Ui.TEXT_2, Tr.t("ui_mode_3d", "Modo 3D"), Tr.t("ui_command", "Comando"), () -> setEditorLayer(false)));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_help, Ui.TEXT_2, Tr.t("ui_help", "Ayuda"), Tr.t("ui_command", "Comando"), () -> Help.show(activity)));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_home, Ui.TEXT_2, Tr.t("ui_home_projects", "Inicio / Proyectos"), Tr.t("ui_command", "Comando"), this::exitProject));
+        if (!Bridge.ready()) {
+            CommandPalette.show(activity, items);
+            return;
+        }
+        Bridge.query(() -> new Object[]{Bridge.controls().listScenes(), Bridge.editor().getProject().getPath()}, data -> {
+            if (data == null) { CommandPalette.show(activity, items); return; }
+            @SuppressWarnings("unchecked")
+            java.util.ArrayList<String> scenes = (java.util.ArrayList<String>) data[0];
+            if (scenes != null) for (String scene : scenes) {
+                final String name = scene;
+                items.add(new CommandPalette.Item(R.drawable.ic_lumina_scenes, 0xFF64B5F6,
+                        Tr.t("openScene", "Abrir") + ": " + name, Tr.t("ui_quick_open_scene", "Escena"),
+                        () -> Bridge.gl(() -> Bridge.controls().actionOpenScene(name))));
+            }
+            addQuickFiles(items, new File((String) data[1]), new File((String) data[1]), 0);
+            CommandPalette.show(activity, items);
+        });
+    }
+
+    private void addQuickFiles(java.util.ArrayList<CommandPalette.Item> items, File dir, File root, int depth) {
+        if (dir == null || depth > 7 || items.size() > 260) return;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        java.util.Arrays.sort(files, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File f : files) {
+            if (items.size() > 260) return;
+            if (f.isDirectory()) {
+                String n = f.getName();
+                if (n.startsWith(".") || n.equals("build") || n.equals("icon") || n.equals("images")
+                        || n.equals("sounds") || n.equals("anims") || n.equals("node_modules")) continue;
+                addQuickFiles(items, f, root, depth + 1);
+                continue;
+            }
+            String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+            if (!(n.endsWith(".java") || n.endsWith(".cpp") || n.endsWith(".cc") || n.endsWith(".cxx")
+                    || n.endsWith(".h") || n.endsWith(".hpp") || n.endsWith(".cs") || n.endsWith(".json")
+                    || n.endsWith(".txt") || n.endsWith(".md") || n.endsWith(".xml") || n.endsWith(".glsl")
+                    || n.endsWith(".frag") || n.endsWith(".vert") || n.endsWith(".properties") || n.endsWith(".sh")
+                    || n.endsWith(".py") || n.endsWith(".js") || n.endsWith(".ts"))) continue;
+            String rel;
+            try { rel = root.toURI().relativize(f.toURI()).getPath(); }
+            catch (Throwable t) { rel = f.getName(); }
+            final String path = f.getAbsolutePath();
+            items.add(new CommandPalette.Item(R.drawable.ic_lumina_code, Ui.TEXT_2, rel, Tr.t("ui_quick_open_file", "Archivo"), () -> host.openJava(path)));
+        }
     }
 
     private void showGameMenu(View anchor) {
