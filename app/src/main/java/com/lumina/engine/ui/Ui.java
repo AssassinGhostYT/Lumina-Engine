@@ -70,18 +70,18 @@ public final class Ui {
     /** Icon glyph size in dp for the current icon-size setting. */
     public static int iconDp(Context c) {
         switch (iconSize(c)) {
-            case "small": return 19;
-            case "large": return 28;
-            default: return 23;
+            case "small": return 16;
+            case "large": return 25;
+            default: return 20;
         }
     }
 
     /** Touch target size in dp for toolbar buttons. */
     public static int buttonDp(Context c) {
         switch (iconSize(c)) {
-            case "small": return 36;
-            case "large": return 52;
-            default: return 44;
+            case "small": return 30;
+            case "large": return 48;
+            default: return 38;
         }
     }
 
