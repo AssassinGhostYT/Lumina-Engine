@@ -103,7 +103,20 @@ public class FilesPanel implements PanelHost.Panel {
 
     @Override
     public View[] headerActions(Context c) {
-        return new View[0];
+        ImageView view = Ui.iconButton(c, gridMode ? R.drawable.ic_lumina_view_list : R.drawable.ic_lumina_view_grid,
+                Tr.t("ui_view", "Grid / list"), null);
+        view.setOnClickListener(v -> toggleView(c, view));
+        ImageView create = Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("create", "Create"), null);
+        create.setOnClickListener(v -> createMenu(c, create));
+        ImageView imp = Ui.iconButton(c, R.drawable.ic_lumina_upload, Tr.t("import", "Import"), v -> importFiles());
+        com.lumina.engine.ui.tutorial.Tut.tag(imp, "files:import");
+        ImageView col = Ui.iconButton(c, R.drawable.ic_lumina_collections,
+                Tr.t("ui_collections", "Collections (free assets)"), v -> {
+                    if (projectPath != null)
+                        com.lumina.engine.ui.CollectionsDialog.show(shell.activity(), new File(projectPath), this::reload);
+                });
+        com.lumina.engine.ui.tutorial.Tut.tag(col, "files:collections");
+        return new View[]{col, imp, create, view};
     }
 
     private ImageView toolButton(Context c, int icon, String tooltip) {
@@ -359,6 +372,8 @@ public class FilesPanel implements PanelHost.Panel {
                 @Override public void afterTextChanged(Editable s) { reload(); }
             });
             root.addView(search, Ui.margins(Ui.matchWrap(), c, 2, 2, 2, 6));
+            root.removeView(tools);
+            root.addView(tools, 0);
         }
 
         LinearLayout body = Ui.row(c);
