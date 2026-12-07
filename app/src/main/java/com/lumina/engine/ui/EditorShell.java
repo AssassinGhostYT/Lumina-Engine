@@ -1564,6 +1564,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         });
     }
 
+    /** Opens the new-scene dialog with a preselected scene type ("2D", "2.5D" or "3D"). */
+    public void newSceneOfType(String type) {
+        newSceneDialog("Scene", type);
+    }
+
     /** New scene: name + 2D / 2.5D / 3D choice in one dialog. */
     private void newSceneDialog(String initial, boolean threeD) {
         newSceneDialog(initial, threeD ? "3D" : "2D");

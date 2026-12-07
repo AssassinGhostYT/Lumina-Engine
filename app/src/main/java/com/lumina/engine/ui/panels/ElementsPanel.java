@@ -70,28 +70,105 @@ public class ElementsPanel implements PanelHost.Panel {
         this.shell = shell;
     }
 
-    @Override public String title() { return Tr.t("bodiesList", "Elements"); }
+    @Override public String title() { return Tr.t("ui_scene_tab", "Scene"); }
     @Override public int icon() { return R.drawable.ic_lumina_layers; }
 
     @Override
     public View[] headerActions(Context c) {
-        multiBtn = Ui.iconButton(c, R.drawable.ic_lumina_select_all, Tr.t("ui_multi_select", "Multi-select"), v -> {
-            multiMode = !multiMode;
-            if (!multiMode) { multi.clear(); syncMulti(); }
-            paintMulti();
-            adapter.notifyDataSetChanged();
-        });
-        multiBtn.setOnLongClickListener(v -> {
-            if (!multiMode) return false;
-            multi.clear();
-            for (Bridge.ItemInfo i : all) multi.add(i.name);
-            syncMulti(); paintMulti(); adapter.notifyDataSetChanged();
-            Ui.toast(c, multi.size() + " " + Tr.t("ui_selected", "selected"));
-            return true;
-        });
-        ImageView add = Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("ui_add_element", "Add element"), v -> shell.showPanel(shell.addItem));
+        return new View[0];
+    }
+
+    private ImageView toolButton(Context c, int icon, String tooltip) {
+        ImageView b = Ui.iconButton(c, icon, tooltip, null);
+        int size = Ui.dp(c, 30);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        b.setLayoutParams(lp);
+        int pad = Ui.dp(c, 6);
+        b.setPadding(pad, pad, pad, pad);
+        return b;
+    }
+
+    private void showAddNodeMenu(View anchor) {
+        Context c = anchor.getContext();
+        com.lumina.engine.ui.IconMenu m = new com.lumina.engine.ui.IconMenu(c);
+        m.add(R.drawable.ic_lumina_container, 0xFFFFC107, Tr.t("ui_create_root_node", "Create Root Node"),
+                () -> Bridge.gl(() -> Bridge.controls().actionAddBody(9)));
+        m.divider();
+        m.add(R.drawable.ic_lumina_scenes, Ui.ACCENT, Tr.t("ui_new_scene_2d", "2D Scene"),
+                () -> shell.newSceneOfType("2D"));
+        m.add(R.drawable.ic_lumina_view3d, 0xFF42A5F5, Tr.t("ui_new_scene_3d", "3D Scene"),
+                () -> shell.newSceneOfType("3D"));
+        m.add(R.drawable.ic_lumina_widgets, 0xFFFF9800, Tr.t("ui_user_interface", "User Interface"),
+                () -> Bridge.gl(() -> Bridge.controls().actionAddBody(10)));
+        m.divider();
+        m.add(R.drawable.ic_lumina_add, Tr.t("ui_other_node", "Other Node"), () -> shell.showPanel(shell.addItem));
+        m.show(anchor);
+    }
+
+    private String currentScene() {
+        for (Bridge.ItemInfo i : all)
+            if (i.scene != null && !i.scene.isEmpty()) return i.scene;
+        return "";
+    }
+
+    private void expandAll() {
+        String scene = currentScene();
+        java.util.HashSet<String> set = expandedOf(scene);
+        for (Bridge.ItemInfo i : all)
+            if (i.children > 0 && scene.equals(i.scene)) set.add(i.name);
+    }
+
+    private void toggleMultiMode() {
+        multiMode = !multiMode;
+        if (!multiMode) { multi.clear(); syncMulti(); }
         paintMulti();
-        return new View[]{multiBtn, add};
+        adapter.notifyDataSetChanged();
+        Context c = root == null ? shell.activity() : root.getContext();
+        Ui.toast(c, Tr.t(multiMode ? "ui_multi_select_on" : "ui_multi_select_off",
+                multiMode ? "Multi-select: on" : "Multi-select: off"));
+    }
+
+    private void focusFilter() {
+        if (search == null) return;
+        search.requestFocus();
+        search.setSelection(search.getText().length());
+        android.view.inputmethod.InputMethodManager imm =
+                (android.view.inputmethod.InputMethodManager) search.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(search, 0);
+    }
+
+    private void linkChild(View anchor) {
+        Bridge.query(Bridge::items, items -> {
+            String selected = null;
+            for (Bridge.ItemInfo i : items) if (i.selected) { selected = i.name; break; }
+            if (selected == null) {
+                Ui.toast(anchor.getContext(), Tr.t("ui_select_element_first", "Select an element first"));
+                return;
+            }
+            shell.addItem.pendingParent = selected;
+            shell.showPanel(shell.addItem);
+        });
+    }
+
+    private void showMoreMenu(View anchor) {
+        Context c = anchor.getContext();
+        com.lumina.engine.ui.IconMenu m = new com.lumina.engine.ui.IconMenu(c);
+        m.add(R.drawable.ic_lumina_select_all, multiMode ? Ui.ACCENT : Ui.TEXT_2,
+                Tr.t(multiMode ? "ui_multi_select_on" : "ui_multi_select_off",
+                        multiMode ? "Multi-select: on" : "Multi-select: off"), this::toggleMultiMode);
+        m.divider();
+        m.add(R.drawable.ic_lumina_expand_less, Tr.t("ui_collapse_all", "Collapse all"), () -> {
+            expandedOf(currentScene()).clear();
+            filter();
+        });
+        m.add(R.drawable.ic_lumina_expand_more, Tr.t("ui_expand_all", "Expand all"), () -> {
+            expandAll();
+            filter();
+        });
+        m.divider();
+        m.add(R.drawable.ic_lumina_link, Tr.t("ui_link_child", "Add child to selected"), () -> linkChild(anchor));
+        m.add(R.drawable.ic_lumina_add, Tr.t("ui_other_node", "Other Node"), () -> shell.showPanel(shell.addItem));
+        m.show(anchor);
     }
 
     private void paintMulti() {
@@ -140,6 +217,22 @@ public class ElementsPanel implements PanelHost.Panel {
         if (root != null) return root;
         LinearLayout col = Ui.column(c);
         col.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), 0);
+        LinearLayout tools = Ui.row(c);
+        tools.setPadding(0, 0, 0, Ui.dp(c, 2));
+        ImageView addBtn = toolButton(c, R.drawable.ic_lumina_add, Tr.t("ui_add_element", "Add element"));
+        addBtn.setOnClickListener(v -> showAddNodeMenu(addBtn));
+        ImageView linkBtn = toolButton(c, R.drawable.ic_lumina_link, Tr.t("ui_link_child", "Add child to selected"));
+        linkBtn.setOnClickListener(v -> linkChild(linkBtn));
+        ImageView filterBtn = toolButton(c, R.drawable.ic_lumina_search, Tr.t("ui_filter_nodes", "Filter nodes"));
+        filterBtn.setOnClickListener(v -> focusFilter());
+        ImageView moreBtn = toolButton(c, R.drawable.ic_lumina_more, Tr.t("ui_node_menu", "Node options"));
+        moreBtn.setOnClickListener(v -> showMoreMenu(moreBtn));
+        tools.addView(addBtn);
+        tools.addView(linkBtn);
+        tools.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
+        tools.addView(filterBtn);
+        tools.addView(moreBtn);
+        col.addView(tools, Ui.matchWrap());
         search = Ui.input(c, "", Tr.t("ui_search", "Search..."));
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) {}
