@@ -91,8 +91,8 @@ public class ElementsPanel implements PanelHost.Panel {
     private void showAddNodeMenu(View anchor) {
         Context c = anchor.getContext();
         com.lumina.engine.ui.IconMenu m = new com.lumina.engine.ui.IconMenu(c);
-        m.add(R.drawable.ic_lumina_container, 0xFFFFC107, Tr.t("ui_create_root_node", "Create Root Node"),
-                () -> Bridge.gl(() -> Bridge.controls().actionAddBody(9)));
+        m.add(R.drawable.ic_lumina_add, Ui.ACCENT, Tr.t("ui_create_new_node", "Create New Node"),
+                () -> NodeCreateDialog.show(shell));
         m.divider();
         m.add(R.drawable.ic_lumina_scenes, Ui.ACCENT, Tr.t("ui_new_scene_2d", "2D Scene"),
                 () -> shell.newSceneOfType("2D"));
@@ -101,7 +101,7 @@ public class ElementsPanel implements PanelHost.Panel {
         m.add(R.drawable.ic_lumina_widgets, 0xFFFF9800, Tr.t("ui_user_interface", "User Interface"),
                 () -> Bridge.gl(() -> Bridge.controls().actionAddBody(10)));
         m.divider();
-        m.add(R.drawable.ic_lumina_add, Tr.t("ui_other_node", "Other Node"), () -> shell.showPanel(shell.addItem));
+        m.add(R.drawable.ic_lumina_add, Tr.t("ui_other_node", "Other Node"), () -> NodeCreateDialog.show(shell));
         m.show(anchor);
     }
 
@@ -145,8 +145,7 @@ public class ElementsPanel implements PanelHost.Panel {
                 Ui.toast(anchor.getContext(), Tr.t("ui_select_element_first", "Select an element first"));
                 return;
             }
-            shell.addItem.pendingParent = selected;
-            shell.showPanel(shell.addItem);
+            NodeCreateDialog.show(shell);
         });
     }
 
@@ -167,7 +166,7 @@ public class ElementsPanel implements PanelHost.Panel {
         });
         m.divider();
         m.add(R.drawable.ic_lumina_link, Tr.t("ui_link_child", "Add child to selected"), () -> linkChild(anchor));
-        m.add(R.drawable.ic_lumina_add, Tr.t("ui_other_node", "Other Node"), () -> shell.showPanel(shell.addItem));
+        m.add(R.drawable.ic_lumina_add, Tr.t("ui_other_node", "Other Node"), () -> NodeCreateDialog.show(shell));
         m.show(anchor);
     }
 
@@ -525,10 +524,11 @@ public class ElementsPanel implements PanelHost.Panel {
         }
         m.add(R.drawable.ic_lumina_properties, Ui.ACCENT, Tr.t("properties", "Properties"), () -> { select(info.name); shell.showPanel(shell.properties); });
         m.add(R.drawable.ic_lumina_add, 0xFF66BB6A, Tr.t("ui_add_child", "Add child"), () -> {
-            shell.addItem.pendingParent = info.name;
-            shell.showPanel(shell.addItem);
+            select(info.name);
+            NodeCreateDialog.show(shell);
         });
         m.add(R.drawable.ic_lumina_code, 0xFFAB47BC, Tr.t("events", "Events"), () -> { select(info.name); shell.showPanel(shell.events); });
+        m.add(R.drawable.ic_lumina_group, 0xFF42A5F5, Tr.t("ui_groups", "Groups"), () -> { select(info.name); shell.showPanel(shell.groups); });
         m.add(R.drawable.ic_lumina_edit, 0xFFFFB74D, Tr.t("rename", "Rename"), () ->
                 Dialogs.input(c, Tr.t("rename", "Rename"), Tr.t("name", "Name"), info.name, Dialogs::checkName, v ->
                         Bridge.query(() -> {

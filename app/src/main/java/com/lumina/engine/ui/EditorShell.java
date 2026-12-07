@@ -30,6 +30,7 @@ import com.lumina.engine.ui.panels.AiPanel;
 import com.lumina.engine.ui.panels.ElementsPanel;
 import com.lumina.engine.ui.panels.EventsPanel;
 import com.lumina.engine.ui.panels.FilesPanel;
+import com.lumina.engine.ui.panels.GroupsPanel;
 import com.lumina.engine.ui.panels.HistoryPanel;
 import com.lumina.engine.ui.panels.JointsPanel;
 import com.lumina.engine.ui.panels.ModelStudioPanel;
@@ -68,9 +69,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public final ElementsPanel elements;
     public final PropertiesPanel properties;
     public final EventsPanel events;
+    public final GroupsPanel groups;
     public final JointsPanel joints;
     public final VariablesPanel variables;
     public final FilesPanel files;
+    public final FilesPanel fileSystem;
     public final ModelStudioPanel modelStudio;
     public final HistoryPanel history;
     public final AiPanel ai;
@@ -148,9 +151,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         elements = new ElementsPanel(this);
         properties = new PropertiesPanel(this);
         events = new EventsPanel(this);
+        groups = new GroupsPanel(this);
         joints = new JointsPanel(this);
         variables = new VariablesPanel(this);
         files = new FilesPanel(this);
+        fileSystem = new FilesPanel(this, true);
         modelStudio = new ModelStudioPanel(this);
         history = new HistoryPanel(this);
         ai = new AiPanel(this);
@@ -161,7 +166,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         aiHub = new com.lumina.engine.ui.panels.AiHubPanel(this, remote, ai);
         team = new TeamPanel(this);
         com.lumina.engine.team.TeamSceneSync.install();
-        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, joints, variables, files, modelStudio, aiHub, git, team, settings),
+        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, groups, joints, variables, files, fileSystem, modelStudio, aiHub, git, team, settings),
                 p -> { if (com.lumina.engine.remote.RemoteSession.isLocked() && p != files && p != aiHub) togglePanel(p); else showPanel(p); });
         com.lumina.engine.remote.RemoteSession.addListener(sessionListener);
         com.lumina.engine.remote.RemoteClient.get().addListener((st, d) -> applyRemoteLock());
@@ -328,6 +333,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             filesDock.setStacked(true);
             filesDock.setPrefKey("editor_dock_files_open_v2");
             filesDock.add(files);
+            filesDock.add(fileSystem);
             filesDock.add(modelStudio);
             filesDock.setExpandedWidth(leftWidth);
             filesDock.setOnSizeChanged(leftSize);
@@ -386,9 +392,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftDock = new DockHost(c, false);
             leftDock.add(elements);
             leftDock.add(files);
+            leftDock.add(fileSystem);
             leftDock.add(modelStudio);
             leftDock.add(properties);
             leftDock.add(events);
+            leftDock.add(groups);
             leftDock.add(variables);
             leftDock.add(joints);
             leftDock.add(history);
@@ -408,6 +416,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDock = new DockHost(c, true);
             rightDock.add(properties);
             rightDock.add(events);
+            rightDock.add(groups);
             rightDock.add(variables);
             rightDock.add(joints);
             rightDock.add(history);
@@ -1131,6 +1140,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         addRail(c, rail, properties);
         addRail(c, rail, history);
         addRail(c, rail, events);
+        addRail(c, rail, groups);
         if (inPrefabMode()) {
             // a prefab has no joints / variables of its own, and no AI or git while it is being edited
             addRail(c, rail, files);
@@ -1139,6 +1149,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         addRail(c, rail, joints);
         addRail(c, rail, variables);
         addRail(c, rail, files);
+        addRail(c, rail, fileSystem);
         addRail(c, rail, aiHub);
         addRail(c, rail, git);
         addRail(c, rail, team);
@@ -2160,6 +2171,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             elements.onEditorChanged();
             properties.onSelectionChanged();
             events.onSelectionChanged();
+            groups.onSelectionChanged();
             Bridge.query(() -> {
                 com.badlogic.gdx.scenes.scene2d.Actor a = Bridge.editor().getSelectedActor();
                 return a != null && "true".equals(com.lumina.engine.Helpers.PropertySet.getPropertySet(a).getString("lock"));
@@ -2270,9 +2282,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         elements.onEditorChanged();
         properties.onSelectionChanged();
         events.onSelectionChanged();
+        groups.onSelectionChanged();
         joints.refresh();
         variables.refresh();
         files.onEditorChanged();
+        fileSystem.onEditorChanged();
         modelStudio.onEditorChanged();
     }
 
@@ -2290,6 +2304,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             if (!open) {
                 try {
                     files.refreshList(); // the tool may have created / changed files
+                    fileSystem.refreshList();
                 } catch (Throwable ignored) {
                 }
             }
