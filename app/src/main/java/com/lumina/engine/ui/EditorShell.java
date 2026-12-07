@@ -36,6 +36,7 @@ import com.lumina.engine.ui.panels.HistoryPanel;
 import com.lumina.engine.ui.panels.JointsPanel;
 import com.lumina.engine.ui.panels.ModelStudioPanel;
 import com.lumina.engine.ui.panels.PluginsPanel;
+import com.lumina.engine.ui.panels.ProjectSettingsPanel;
 import com.lumina.engine.ui.panels.PropertiesPanel;
 import com.lumina.engine.ui.panels.SettingsPanel;
 import com.lumina.engine.ui.panels.TeamPanel;
@@ -83,6 +84,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public final com.lumina.engine.ui.panels.GitPanel git;
     public final SettingsPanel settings;
     public final PluginsPanel plugins;
+    public final ProjectSettingsPanel projectSettings;
     public final AddItemPanel addItem;
     public final com.lumina.engine.ui.panels.RemotePanel remote;
     public final com.lumina.engine.ui.panels.AiHubPanel aiHub;
@@ -167,12 +169,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         git = new com.lumina.engine.ui.panels.GitPanel(this);
         settings = new SettingsPanel(this);
         plugins = new PluginsPanel(this);
+        projectSettings = new ProjectSettingsPanel(this);
         addItem = new AddItemPanel(this);
         remote = new com.lumina.engine.ui.panels.RemotePanel(this);
         aiHub = new com.lumina.engine.ui.panels.AiHubPanel(this, remote, ai);
         team = new TeamPanel(this);
         com.lumina.engine.team.TeamSceneSync.install();
-        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, groups, animation, joints, variables, files, fileSystem, modelStudio, aiHub, git, team, plugins, settings),
+        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, groups, animation, joints, variables, files, fileSystem, modelStudio, aiHub, git, team, plugins, projectSettings, settings),
                 p -> { if (com.lumina.engine.remote.RemoteSession.isLocked() && p != files && p != aiHub) togglePanel(p); else showPanel(p); });
         com.lumina.engine.remote.RemoteSession.addListener(sessionListener);
         com.lumina.engine.remote.RemoteClient.get().addListener((st, d) -> applyRemoteLock());
@@ -410,6 +413,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftDock.add(joints);
             leftDock.add(history);
             leftDock.add(plugins);
+            leftDock.add(projectSettings);
             leftDock.setExpandedWidth(leftWidth);
             leftDock.setOnSizeChanged(leftSize);
             row.addView(leftDock, new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -432,6 +436,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDock.add(joints);
             rightDock.add(history);
             rightDock.add(plugins);
+            rightDock.add(projectSettings);
             rightDock.setExpandedWidth(rightWidth);
             rightDock.setOnSizeChanged(() -> { syncRightDockVisibility(); layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
 
@@ -950,6 +955,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         activity.startActivity(new android.content.Intent(activity, com.lumina.engine.store.StoreActivity.class));
     }
 
+    public void exportProject() { exportCurrentProject(); }
+
     private void exportCurrentProject() {
         if (!(activity instanceof com.lumina.engine.EditorActivity)) return;
         Bridge.query(() -> Bridge.editor() == null ? null : new java.io.File(Bridge.editor().getProject().getPath()), f -> {
@@ -966,6 +973,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 .add(R.drawable.ic_lumina_settings, Ui.TEXT_2, Tr.t("settings", "Ajustes"), () -> showPanel(settings))
                 .add(R.drawable.ic_lumina_collections, 0xFF81C784, Tr.t("ui_asset_store", "Tienda de Assets"), this::openStore)
                 .add(R.drawable.ic_lumina_widgets, 0xFF4DD0E1, Tr.t("ui_plugins", "Plugins"), () -> showPanel(plugins))
+                .add(R.drawable.ic_lumina_settings, 0xFF90CAF9, Tr.t("ui_project_settings", "Project Settings"), () -> showPanel(projectSettings))
                 .add(R.drawable.ic_lumina_help, Ui.TEXT_2, Tr.t("ui_help", "Ayuda"), () -> com.lumina.engine.ui.Help.show(activity))
                 .show(anchor);
     }
@@ -1169,6 +1177,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         addRail(c, rail, git);
         addRail(c, rail, team);
         addRail(c, rail, plugins);
+        addRail(c, rail, projectSettings);
         return rail;
     }
 
@@ -2307,6 +2316,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         fileSystem.onEditorChanged();
         modelStudio.onEditorChanged();
         plugins.onEditorChanged();
+        projectSettings.onEditorChanged();
     }
 
     private void updateVisibility() {
