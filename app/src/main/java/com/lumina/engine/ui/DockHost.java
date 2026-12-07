@@ -47,8 +47,8 @@ public class DockHost extends LinearLayout {
 
         LinearLayout header = Ui.row(c);
         header.setBackgroundColor(Ui.SURFACE_2);
-        header.setPadding(Ui.dp(c, 3), 0, Ui.dp(c, 3), 0);
-        header.setMinimumHeight(Ui.dp(c, 27));
+        header.setPadding(Ui.dp(c, 2), 0, Ui.dp(c, 2), 0);
+        header.setMinimumHeight(Ui.dp(c, 24));
 
         scroll = new HorizontalScrollView(c);
         scroll.setHorizontalScrollBarEnabled(false);
@@ -57,7 +57,7 @@ public class DockHost extends LinearLayout {
         header.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         collapseBtn = Ui.iconButton(c, com.lumina.engine.R.drawable.ic_lumina_chevron_right, Tr.t("ui_collapse", "Collapse panel"), v -> toggleCollapsed());
         collapseBtn.setScaleX(right ? 1f : -1f);
-        header.addView(collapseBtn, new LinearLayout.LayoutParams(Ui.dp(c, 26), Ui.dp(c, 24)));
+        header.addView(collapseBtn, new LinearLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 22)));
         addView(header, Ui.matchWrap());
 
         View line = new View(c);
@@ -71,7 +71,7 @@ public class DockHost extends LinearLayout {
 
         collapsedRail = Ui.column(c);
         collapsedRail.setGravity(Gravity.CENTER_HORIZONTAL);
-        collapsedRail.setPadding(0, Ui.dp(c, 2), 0, Ui.dp(c, 2));
+        collapsedRail.setPadding(0, Ui.dp(c, 1), 0, Ui.dp(c, 1));
         collapsedRail.setVisibility(GONE);
         addView(collapsedRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -117,8 +117,8 @@ public class DockHost extends LinearLayout {
             show(p);
         });
         rail.setOnLongClickListener(v -> { tabMenu(p, v); return true; });
-        rail.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
-        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 30));
+        rail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
+        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 28));
         railLp.setMargins(Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1));
         collapsedRail.addView(rail, railLp);
         railIcons.add(rail);
@@ -181,7 +181,7 @@ public class DockHost extends LinearLayout {
         body.setVisibility(on ? GONE : VISIBLE);
         collapsedRail.setVisibility(on ? VISIBLE : GONE);
         setVisibility(VISIBLE);
-        int width = on ? Ui.dp(c, 32) : expandedWidth;
+        int width = on ? Ui.dp(c, 28) : expandedWidth;
         ViewGroup.LayoutParams raw = getLayoutParams();
         if (raw instanceof LinearLayout.LayoutParams) {
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) raw;
@@ -244,7 +244,7 @@ public class DockHost extends LinearLayout {
         }
         collapsedRail.removeAllViews();
         for (ImageView rail : railIcons) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 30));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 28));
             lp.setMargins(Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1), Ui.dp(c, 1));
             collapsedRail.addView(rail, lp);
         }

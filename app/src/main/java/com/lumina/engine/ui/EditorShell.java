@@ -269,7 +269,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             middle.addView(wrapScroll(c, rail, true), rlp);
             root.addView(shield(wrapScroll(c, buildTools(c, false), false), true), Ui.matchWrap());
         }
-        root.addView(shield(buildWorkspaceBar(c, land), true), Ui.matchWrap());
 
         indexingChip = Ui.text(c, "  " + Tr.t("indexing", "Indexing files...") + "  ", 12, Ui.TEXT_2);
         indexingChip.setBackground(Ui.rounded(0xCC202328, Ui.dp(c, 12), Ui.BORDER, 1));
@@ -338,7 +337,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftColumnWidth = leftWidth;
             leftCollapsedRail = Ui.column(c);
             leftCollapsedRail.setGravity(Gravity.CENTER_HORIZONTAL);
-            leftCollapsedRail.setPadding(0, Ui.dp(c, 2), 0, Ui.dp(c, 2));
+            leftCollapsedRail.setPadding(0, Ui.dp(c, 1), 0, Ui.dp(c, 1));
             leftCollapsedRail.setBackgroundColor(Ui.SURFACE_2);
             ImageView expandRail = Ui.iconButton(c, R.drawable.ic_lumina_chevron_right,
                     Tr.t("ui_expand", "Expand panel"), v -> {
@@ -347,30 +346,30 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     });
             expandRail.setImageTintList(ColorStateList.valueOf(Ui.ACCENT));
             expandRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
-            leftCollapsedRail.addView(expandRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32)));
+            leftCollapsedRail.addView(expandRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 28)));
             View railDivider = new View(c);
             railDivider.setBackgroundColor(Ui.BORDER);
-            leftCollapsedRail.addView(railDivider, Ui.margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 0.7f))), c, 4, 2, 4, 2));
+            leftCollapsedRail.addView(railDivider, Ui.margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 0.7f))), c, 3, 1, 3, 1));
             ImageView sceneRail = Ui.iconButton(c, R.drawable.ic_lumina_layers, Tr.t("ui_scene_tab", "Scene"), v -> {
                 leftDock.setCollapsed(false);
                 leftDock.show(elements);
             });
             sceneRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
-            leftCollapsedRail.addView(sceneRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32)));
+            leftCollapsedRail.addView(sceneRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 28)));
             ImageView filesRail = Ui.iconButton(c, R.drawable.ic_lumina_folder, Tr.t("ui_import_tab", "Import"), v -> {
                 filesDock.setCollapsed(false);
                 filesDock.show(files);
             });
             filesRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
-            leftCollapsedRail.addView(filesRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32)));
+            leftCollapsedRail.addView(filesRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 28)));
             ImageView modelsRail = Ui.iconButton(c, R.drawable.ic_lumina_view3d, Tr.t("ui_model_studio", "Model Studio"), v -> {
                 filesDock.setCollapsed(false);
                 filesDock.show(modelStudio);
             });
             modelsRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
-            leftCollapsedRail.addView(modelsRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32)));
+            leftCollapsedRail.addView(modelsRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 28)));
             leftCollapsedRail.setVisibility(GONE);
-            leftColumn.addView(leftCollapsedRail, new LinearLayout.LayoutParams(Ui.dp(c, 32), ViewGroup.LayoutParams.MATCH_PARENT));
+            leftColumn.addView(leftCollapsedRail, new LinearLayout.LayoutParams(Ui.dp(c, 28), ViewGroup.LayoutParams.MATCH_PARENT));
             leftDocks = Ui.column(c);
             leftDocks.setBackgroundColor(Ui.SURFACE);
             leftDocks.addView(leftDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f));
@@ -451,7 +450,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         LinearLayout.LayoutParams lp = leftColumn.getLayoutParams() instanceof LinearLayout.LayoutParams
                 ? (LinearLayout.LayoutParams) leftColumn.getLayoutParams() : null;
         if (lp != null) {
-            int rail = Ui.dp(getContext(), 32);
+            int rail = Ui.dp(getContext(), 28);
             int dockWidth = leftColumnWidth > 0 ? leftColumnWidth : Ui.dp(getContext(), 200);
             int width = allCollapsed ? rail : dockWidth + (showRail ? rail : 0);
             if (lp.width != width) {
@@ -603,7 +602,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     int dx = Math.round(e.getRawX()) - start[0];
                     int total = Math.max(min, Math.min(max, start[1] + dx));
                     int rail = leftCollapsedRail != null && leftCollapsedRail.getVisibility() == VISIBLE
-                            ? Ui.dp(c, 32) : 0;
+                            ? Ui.dp(c, 28) : 0;
                     int width = Math.max(min, total - rail);
                     LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) leftColumn.getLayoutParams();
                     lp.width = width + rail;
@@ -617,7 +616,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 case android.view.MotionEvent.ACTION_UP:
                 case android.view.MotionEvent.ACTION_CANCEL: {
                     int rail = leftCollapsedRail != null && leftCollapsedRail.getVisibility() == VISIBLE
-                            ? Ui.dp(c, 32) : 0;
+                            ? Ui.dp(c, 28) : 0;
                     int width = Math.max(min, ((LinearLayout.LayoutParams) leftColumn.getLayoutParams()).width - rail);
                     leftColumnWidth = width;
                     Ui.prefs(c).edit().putInt("editor_dock_left_dp",
