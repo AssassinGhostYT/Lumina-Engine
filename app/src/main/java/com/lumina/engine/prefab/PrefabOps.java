@@ -67,6 +67,12 @@ public final class PrefabOps {
     public static Result instantiate(Project p, String scene, String prefabPath, float x, float y, String wantedName) throws Exception {
         return instantiate(p.getPath(), scene, prefabPath, x, y, wantedName);
     }
+
+    /** Instantiate a prefab directly inside an existing element (Godot's "Instantiate Child Scene"). */
+    public static Result instantiate(Project p, String scene, String prefabPath, float x, float y, String wantedName, String parent) throws Exception {
+        return instantiateInto(p.getPath(), scene, PrefabFiles.readScene(p.getPath(), scene), prefabPath, x, y, wantedName,
+                parent == null ? "" : parent, null, true);
+    }
     public static String extract(Project p, String scene, String elementName, String prefabPath) throws Exception {
         return extract(p.getPath(), scene, elementName, prefabPath);
     }

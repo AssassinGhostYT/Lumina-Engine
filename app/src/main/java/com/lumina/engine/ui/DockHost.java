@@ -10,6 +10,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.lumina.engine.ui.tutorial.Tut;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 public class DockHost extends LinearLayout {
 
     private final LinearLayout tabRow;
+    private final ScrollView collapsedScroll;
     private final LinearLayout collapsedRail;
     private final FrameLayout body;
     private final ArrayList<PanelHost.Panel> panels = new ArrayList<>();
@@ -69,11 +71,15 @@ public class DockHost extends LinearLayout {
         body.setClickable(true);
         addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+        collapsedScroll = new ScrollView(c);
+        collapsedScroll.setFillViewport(true);
+        collapsedScroll.setVerticalScrollBarEnabled(false);
+        collapsedScroll.setVisibility(GONE);
         collapsedRail = Ui.column(c);
         collapsedRail.setGravity(Gravity.CENTER_HORIZONTAL);
         collapsedRail.setPadding(0, Ui.dp(c, 1), 0, Ui.dp(c, 1));
-        collapsedRail.setVisibility(GONE);
-        addView(collapsedRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        collapsedScroll.addView(collapsedRail, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addView(collapsedScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         View edge = new View(c);
         edge.setBackgroundColor(Ui.BORDER);
@@ -99,7 +105,7 @@ public class DockHost extends LinearLayout {
         tab.addView(label);
         tab.setOnClickListener(v -> {
             if (!collapsed && current == p) {
-                if (!stacked) setCollapsed(true);
+                setCollapsed(true);
                 return;
             }
             setCollapsed(false);
@@ -130,6 +136,11 @@ public class DockHost extends LinearLayout {
 
     public PanelHost.Panel current() {
         return getVisibility() == VISIBLE && !collapsed ? current : null;
+    }
+
+    /** The last selected panel, even while the dock is collapsed. */
+    public PanelHost.Panel selected() {
+        return current;
     }
 
     public boolean isShowing(PanelHost.Panel p) {
@@ -169,7 +180,7 @@ public class DockHost extends LinearLayout {
         if (stacked) {
             scroll.setVisibility(on ? GONE : VISIBLE);
             body.setVisibility(on ? GONE : VISIBLE);
-            collapsedRail.setVisibility(GONE);
+            collapsedScroll.setVisibility(GONE);
             setVisibility(on ? GONE : VISIBLE);
             collapseBtn.setScaleX((right ? 1f : -1f) * (on ? -1f : 1f));
             collapseBtn.setContentDescription(Tr.t(on ? "ui_expand" : "ui_collapse", on ? "Expand panel" : "Collapse panel"));
@@ -179,7 +190,7 @@ public class DockHost extends LinearLayout {
         }
         scroll.setVisibility(on ? GONE : VISIBLE);
         body.setVisibility(on ? GONE : VISIBLE);
-        collapsedRail.setVisibility(on ? VISIBLE : GONE);
+        collapsedScroll.setVisibility(on ? VISIBLE : GONE);
         setVisibility(VISIBLE);
         int width = on ? Ui.dp(c, 28) : expandedWidth;
         ViewGroup.LayoutParams raw = getLayoutParams();

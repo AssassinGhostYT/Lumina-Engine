@@ -20,7 +20,9 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.badlogic.gdx.scenes.scene2d.Actor;
+import com.lumina.engine.editor.LibgdxEditor;
 import com.lumina.engine.editor.ui.ItemActions;
+import com.lumina.engine.prefab.PrefabOps;
 import com.lumina.engine.R;
 import com.lumina.engine.ui.Bridge;
 import com.lumina.engine.ui.Dialogs;
@@ -527,8 +529,14 @@ public class ElementsPanel implements PanelHost.Panel {
             select(info.name);
             NodeCreateDialog.show(shell);
         });
+        m.add(com.lumina.engine.ui.PrefabUi.ICON, com.lumina.engine.ui.PrefabUi.COLOR, Tr.t("ui_instance_child_scene", "Instantiate child scene"), () -> {
+            select(info.name);
+            com.lumina.engine.ui.PrefabUi.pickPrefab(shell, Tr.t("ui_instance_child_scene", "Instantiate child scene"),
+                    path -> instanceChild(c, info.name, path));
+        });
         m.add(R.drawable.ic_lumina_code, 0xFFAB47BC, Tr.t("events", "Events"), () -> { select(info.name); shell.showPanel(shell.events); });
         m.add(R.drawable.ic_lumina_group, 0xFF42A5F5, Tr.t("ui_groups", "Groups"), () -> { select(info.name); shell.showPanel(shell.groups); });
+        m.add(R.drawable.ic_lumina_link, Tr.t("ui_copy_node_path", "Copy Node Path"), () -> Dialogs.copy(c, nodePath(info.name)));
         m.add(R.drawable.ic_lumina_edit, 0xFFFFB74D, Tr.t("rename", "Rename"), () ->
                 Dialogs.input(c, Tr.t("rename", "Rename"), Tr.t("name", "Name"), info.name, Dialogs::checkName, v ->
                         Bridge.query(() -> {
@@ -578,6 +586,32 @@ public class ElementsPanel implements PanelHost.Panel {
                             if (a != null) ItemActions.delete(Bridge.app(), a);
                         }); refreshLater(); }));
         m.show(anchor);
+    }
+
+    private void instanceChild(Context c, String parent, String path) {
+        com.lumina.engine.ui.PrefabUi.run(shell, Tr.t("prefab_adding", "Adding prefab…"), () -> {
+            LibgdxEditor ed = Bridge.editor();
+            if (ed == null) return null;
+            float x = ed.getCamera().position.x, y = ed.getCamera().position.y;
+            return PrefabOps.instantiate(ed.getProject(), ed.getScene(), path, x, y, null, parent);
+        }, r -> {
+            if (r == null) return;
+            Ui.toast(c, Tr.t("ui_added", "Added") + ": " + com.lumina.engine.ui.PrefabUi.shortName(path));
+            com.lumina.engine.ui.PrefabUi.selectWhenReady(r.root, 40);
+        });
+    }
+
+    private String nodePath(String name) {
+        java.util.HashMap<String, String> parents = new java.util.HashMap<>();
+        for (Bridge.ItemInfo i : all) parents.put(i.name, i.parent == null ? "" : i.parent);
+        java.util.ArrayList<String> parts = new java.util.ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        String cur = name;
+        while (cur != null && !cur.isEmpty() && seen.add(cur)) {
+            parts.add(0, cur);
+            cur = parents.get(cur);
+        }
+        return String.join("/", parts);
     }
 
     /** Actions that run on the whole multi-selection. */

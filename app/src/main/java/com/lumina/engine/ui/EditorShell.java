@@ -26,6 +26,7 @@ import com.lumina.engine.editor.ui.ControlLayer;
 import com.lumina.engine.R;
 import com.lumina.engine.ui.tutorial.Tut;
 import com.lumina.engine.ui.panels.AddItemPanel;
+import com.lumina.engine.ui.panels.AnimationPanel;
 import com.lumina.engine.ui.panels.AiPanel;
 import com.lumina.engine.ui.panels.ElementsPanel;
 import com.lumina.engine.ui.panels.EventsPanel;
@@ -70,6 +71,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public final PropertiesPanel properties;
     public final EventsPanel events;
     public final GroupsPanel groups;
+    public final AnimationPanel animation;
     public final JointsPanel joints;
     public final VariablesPanel variables;
     public final FilesPanel files;
@@ -152,6 +154,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         properties = new PropertiesPanel(this);
         events = new EventsPanel(this);
         groups = new GroupsPanel(this);
+        animation = new AnimationPanel(this);
         joints = new JointsPanel(this);
         variables = new VariablesPanel(this);
         files = new FilesPanel(this);
@@ -166,7 +169,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         aiHub = new com.lumina.engine.ui.panels.AiHubPanel(this, remote, ai);
         team = new TeamPanel(this);
         com.lumina.engine.team.TeamSceneSync.install();
-        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, groups, joints, variables, files, fileSystem, modelStudio, aiHub, git, team, settings),
+        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, groups, animation, joints, variables, files, fileSystem, modelStudio, aiHub, git, team, settings),
                 p -> { if (com.lumina.engine.remote.RemoteSession.isLocked() && p != files && p != aiHub) togglePanel(p); else showPanel(p); });
         com.lumina.engine.remote.RemoteSession.addListener(sessionListener);
         com.lumina.engine.remote.RemoteClient.get().addListener((st, d) -> applyRemoteLock());
@@ -284,12 +287,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         ilp.topMargin = Ui.dp(c, 8);
         middle.addView(indexingChip, ilp);
 
-        if (bottomDock != null) bottomDock.setBottomInset(Ui.dp(c, land ? 6 : 62));
+        if (bottomDock != null) bottomDock.setBottomInset(Ui.dp(c, land ? 2 : 4));
         layoutConsoles(land);
         middle.post(() -> {
             if (bottomDock == null) return;
             int gap = root.getHeight() - middle.getBottom();
-            if (gap > 0) bottomDock.setBottomInset(gap + Ui.dp(c, 4));
+            bottomDock.setBottomInset(Math.max(0, gap) + Ui.dp(c, 1));
         });
         panels.refreshLayout();
         refreshTabs();
@@ -352,19 +355,21 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     });
             expandRail.setImageTintList(ColorStateList.valueOf(Ui.ACCENT));
             expandRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
-            leftCollapsedRail.addView(expandRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 28)));
+            leftCollapsedRail.addView(expandRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 32)));
             View railDivider = new View(c);
             railDivider.setBackgroundColor(Ui.BORDER);
             leftCollapsedRail.addView(railDivider, Ui.margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 0.7f))), c, 3, 1, 3, 1));
             ImageView sceneRail = Ui.iconButton(c, R.drawable.ic_lumina_layers, Tr.t("ui_scene_tab", "Scene"), v -> {
                 leftDock.setCollapsed(false);
-                leftDock.show(elements);
+                PanelHost.Panel last = leftDock.selected();
+                leftDock.show(last != null ? last : elements);
             });
             sceneRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
             leftCollapsedRail.addView(sceneRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 28)));
             ImageView filesRail = Ui.iconButton(c, R.drawable.ic_lumina_folder, Tr.t("ui_import_tab", "Import"), v -> {
                 filesDock.setCollapsed(false);
-                filesDock.show(files);
+                PanelHost.Panel last = filesDock.selected();
+                filesDock.show(last != null ? last : files);
             });
             filesRail.setPadding(Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
             leftCollapsedRail.addView(filesRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 28)));
@@ -397,6 +402,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftDock.add(properties);
             leftDock.add(events);
             leftDock.add(groups);
+            leftDock.add(animation);
             leftDock.add(variables);
             leftDock.add(joints);
             leftDock.add(history);
@@ -417,6 +423,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDock.add(properties);
             rightDock.add(events);
             rightDock.add(groups);
+            rightDock.add(animation);
             rightDock.add(variables);
             rightDock.add(joints);
             rightDock.add(history);
@@ -1141,6 +1148,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         addRail(c, rail, history);
         addRail(c, rail, events);
         addRail(c, rail, groups);
+        addRail(c, rail, animation);
         if (inPrefabMode()) {
             // a prefab has no joints / variables of its own, and no AI or git while it is being edited
             addRail(c, rail, files);
@@ -2172,6 +2180,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             properties.onSelectionChanged();
             events.onSelectionChanged();
             groups.onSelectionChanged();
+            animation.onSelectionChanged();
             Bridge.query(() -> {
                 com.badlogic.gdx.scenes.scene2d.Actor a = Bridge.editor().getSelectedActor();
                 return a != null && "true".equals(com.lumina.engine.Helpers.PropertySet.getPropertySet(a).getString("lock"));
@@ -2283,6 +2292,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         properties.onSelectionChanged();
         events.onSelectionChanged();
         groups.onSelectionChanged();
+        animation.onEditorChanged();
         joints.refresh();
         variables.refresh();
         files.onEditorChanged();
