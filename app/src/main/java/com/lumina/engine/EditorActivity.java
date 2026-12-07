@@ -353,6 +353,13 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 	}
 
 	@Override
+	public void changeProjectIcon(java.io.File projectDir) {
+		ExportDialog.pickIconFromGallery(this, projectDir.getAbsolutePath(), () -> {
+			if (homeView != null) homeView.refresh();
+		});
+	}
+
+	@Override
 	public void importProject() {
 		filePickerAction = "import";
 		files_picker.launch(new String[] {"application/zip"});
@@ -477,6 +484,22 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 		}
 		super.onDestroy();
 	}
+	@Override
+	public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+		if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && shell != null
+				&& (homeView == null || homeView.getVisibility() != View.VISIBLE)) {
+			int meta = event.getMetaState();
+			boolean ctrl = (meta & (android.view.KeyEvent.META_CTRL_ON
+					| android.view.KeyEvent.META_CTRL_LEFT_ON | android.view.KeyEvent.META_CTRL_RIGHT_ON)) != 0;
+			if (ctrl && (event.getKeyCode() == android.view.KeyEvent.KEYCODE_P
+					|| (event.getKeyCode() == android.view.KeyEvent.KEYCODE_F && event.isShiftPressed()))) {
+				shell.showCommandPalette();
+				return true;
+			}
+		}
+		return super.dispatchKeyEvent(event);
+	}
+
 	@Override
 	public void onBackPressed() {
 		if(shell != null && shell.onBack()) return;

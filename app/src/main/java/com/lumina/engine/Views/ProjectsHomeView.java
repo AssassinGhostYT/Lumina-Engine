@@ -17,6 +17,7 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.Spinner;
@@ -42,6 +43,7 @@ import com.lumina.engine.team.TeamCrdt;
 import com.lumina.engine.team.TeamSession;
 import com.lumina.engine.team.TeamSettings;
 import com.lumina.engine.ui.Dialogs;
+import com.lumina.engine.ui.FilePickerDialog;
 import com.lumina.engine.ui.Ui;
 import android.view.ViewGroup;
 
@@ -73,6 +75,7 @@ public class ProjectsHomeView extends FrameLayout {
         void openProject(File projectDir);
         void exportProject(File projectDir);
         void backupProject(File projectDir);
+        void changeProjectIcon(File projectDir);
         void importProject();
         void openDonate();
     }
@@ -265,9 +268,9 @@ public class ProjectsHomeView extends FrameLayout {
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
         projectsList.removeAllViews();
         SimpleDateFormat format = new SimpleDateFormat("MMM d, yyyy HH:mm", Locale.ENGLISH);
-        LayoutInflater inflater = LayoutInflater.from(activity);
         int shown = 0;
         boolean sharedHeader = false;
+        LinearLayout cardRow = null;
         for (TeamSettings.Membership team : TeamSettings.shared(activity)) {
             if (team == null || team.projectPath == null) continue;
             if (team.ownerId != null && team.ownerId.equals(team.memberId)) continue;
@@ -282,26 +285,37 @@ public class ProjectsHomeView extends FrameLayout {
                 projectsList.addView(header);
                 sharedHeader = true;
             }
-            View row = inflater.inflate(R.layout.home_item_project, projectsList, false);
-            ((TextView) row.findViewById(R.id.project_name)).setText(label);
-            ((TextView) row.findViewById(R.id.project_date)).setText(T("team_shared", "Equipo compartido"));
-            row.setOnClickListener(v -> openProject(dir));
-            View menu = row.findViewById(R.id.project_menu);
-            menu.setOnClickListener(v -> showProjectMenu(dir, menu));
-            projectsList.addView(row);
+            if (cardRow == null) {
+                cardRow = Ui.row(activity);
+                cardRow.setPadding(0, 0, 0, Ui.dp(activity, 8));
+                projectsList.addView(cardRow, Ui.matchWrap());
+            }
+            View card = createProjectCard(dir, label, T("team_shared", "Equipo compartido"));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(Ui.dp(activity, 4), 0, Ui.dp(activity, 4), 0);
+            cardRow.addView(card, lp);
+            if (cardRow.getChildCount() >= 2) cardRow = null;
             shown++;
+        }
+        if (cardRow != null) {
+            if (cardRow.getChildCount() == 1) addCardFiller(cardRow);
+            cardRow = null;
         }
         for (File project : all) {
             if (!project.getName().toLowerCase(Locale.ROOT).contains(query)) continue;
-            View row = inflater.inflate(R.layout.home_item_project, projectsList, false);
-            ((TextView) row.findViewById(R.id.project_name)).setText(project.getName());
-            ((TextView) row.findViewById(R.id.project_date)).setText(format.format(new Date(project.lastModified())));
-            row.setOnClickListener(v -> openProject(project));
-            View menu = row.findViewById(R.id.project_menu);
-            menu.setOnClickListener(v -> showProjectMenu(project, menu));
-            projectsList.addView(row);
+            if (cardRow == null) {
+                cardRow = Ui.row(activity);
+                cardRow.setPadding(0, 0, 0, Ui.dp(activity, 8));
+                projectsList.addView(cardRow, Ui.matchWrap());
+            }
+            View card = createProjectCard(project, project.getName(), format.format(new Date(project.lastModified())));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(Ui.dp(activity, 4), 0, Ui.dp(activity, 4), 0);
+            cardRow.addView(card, lp);
+            if (cardRow.getChildCount() >= 2) cardRow = null;
             shown++;
         }
+        if (cardRow != null && cardRow.getChildCount() == 1) addCardFiller(cardRow);
         projectsEmpty.setText(all.isEmpty() ? T("home_no_projects", "No projects yet") : T("home_no_match", "No matching projects"));
         projectsEmpty.setVisibility(shown == 0 ? VISIBLE : GONE);
     }
@@ -413,13 +427,15 @@ public class ProjectsHomeView extends FrameLayout {
         PopupMenu menu = new PopupMenu(activity, anchor);
         menu.getMenu().add(0, 1, 0, T("open", "Open"));
         menu.getMenu().add(0, 5, 1, T("home_edit_project", "Edit project"));
-        menu.getMenu().add(0, 6, 2, T("ui_duplicate", "Duplicate"));
-        menu.getMenu().add(0, 2, 3, T("home_export", "Export APK"));
-        menu.getMenu().add(0, 3, 4, T("home_download_zip", "Download complete project (.zip)"));
-        menu.getMenu().add(0, 4, 5, T("delete", "Delete"));
+        menu.getMenu().add(0, 7, 2, T("home_change_icon", "Change icon"));
+        menu.getMenu().add(0, 6, 3, T("ui_duplicate", "Duplicate"));
+        menu.getMenu().add(0, 2, 4, T("home_export", "Export APK"));
+        menu.getMenu().add(0, 3, 5, T("home_download_zip", "Download complete project (.zip)"));
+        menu.getMenu().add(0, 4, 6, T("delete", "Delete"));
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 5: ProjectDialogs.edit(activity, project, this::refresh); break;
+                case 7: host.changeProjectIcon(project); break;
                 case 6: ProjectDialogs.duplicate(activity, project, this::refresh); break;
                 case 1: openProject(project); break;
                 case 2: host.exportProject(project); break;
@@ -429,6 +445,85 @@ public class ProjectsHomeView extends FrameLayout {
             return true;
         });
         menu.show();
+    }
+
+    private void addCardFiller(LinearLayout row) {
+        View filler = new View(activity);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1f);
+        lp.setMargins(Ui.dp(activity, 4), 0, Ui.dp(activity, 4), 0);
+        row.addView(filler, lp);
+    }
+
+    private View createProjectCard(File project, String label, String date) {
+        LinearLayout card = Ui.column(activity);
+        card.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 8), Ui.dp(activity, 8), Ui.dp(activity, 8));
+        card.setMinimumHeight(Ui.dp(activity, 138));
+        card.setClickable(true);
+        card.setFocusable(true);
+        android.graphics.drawable.GradientDrawable cardBg = Ui.rounded(Ui.SURFACE_2, Ui.dp(activity, 12), Ui.BORDER, Ui.dp(activity, 1));
+        card.setBackground(new android.graphics.drawable.RippleDrawable(
+                ColorStateList.valueOf(0x33FFFFFF), cardBg, Ui.rounded(0xFFFFFFFF, Ui.dp(activity, 12))));
+
+        FrameLayout top = new FrameLayout(activity);
+        ImageView icon = new ImageView(activity);
+        icon.setPadding(Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 12));
+        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        icon.setBackgroundResource(R.drawable.home_icon_box);
+        FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(Ui.dp(activity, 54), Ui.dp(activity, 54));
+        iconLp.gravity = android.view.Gravity.CENTER;
+        top.addView(icon, iconLp);
+        File custom = projectIcon(project);
+        if (custom != null) {
+            icon.setPadding(0, 0, 0, 0);
+            icon.setImageTintList(null);
+            icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            icon.setClipToOutline(true);
+            FilePickerDialog.thumb(icon, custom, Ui.dp(activity, 54));
+        } else {
+            icon.setImageResource(R.drawable.ic_lumina_folder);
+            icon.setImageTintList(ColorStateList.valueOf(Ui.TEXT_2));
+        }
+
+        TextView menu = Ui.text(activity, "⋮", 20, Ui.TEXT_2);
+        menu.setGravity(android.view.Gravity.CENTER);
+        menu.setTypeface(null, android.graphics.Typeface.BOLD);
+        menu.setBackground(Ui.ripple(0, Ui.dp(activity, 19)));
+        FrameLayout.LayoutParams menuLp = new FrameLayout.LayoutParams(Ui.dp(activity, 38), Ui.dp(activity, 38));
+        menuLp.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
+        top.addView(menu, menuLp);
+        card.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(activity, 68)));
+
+        TextView name = Ui.text(activity, label, 14, Ui.TEXT);
+        name.setTypeface(null, android.graphics.Typeface.BOLD);
+        name.setGravity(android.view.Gravity.CENTER);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nameLp.topMargin = Ui.dp(activity, 6);
+        card.addView(name, nameLp);
+
+        TextView when = Ui.text(activity, date, 11, Ui.TEXT_3);
+        when.setGravity(android.view.Gravity.CENTER);
+        when.setMaxLines(1);
+        when.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams dateLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dateLp.topMargin = Ui.dp(activity, 2);
+        card.addView(when, dateLp);
+
+        card.setOnClickListener(v -> openProject(project));
+        menu.setOnClickListener(v -> showProjectMenu(project, menu));
+        card.setContentDescription(label);
+        return card;
+    }
+
+    private static File projectIcon(File project) {
+        File[] files = new File(project, "icon").listFiles();
+        if (files == null) return null;
+        for (File f : files) {
+            String n = f.getName().toLowerCase(Locale.ROOT);
+            if (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp")) return f;
+        }
+        return null;
     }
 
     private void confirmDelete(File project) {

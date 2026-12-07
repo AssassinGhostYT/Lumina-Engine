@@ -38,9 +38,19 @@ public class ExportDialog {
 	public static boolean pendingAab=false;
 	private static String iconProject="";
 	private static ActivityResultLauncher<String> galleryLauncher;
+	private static Runnable iconDone;
 
 	/** Registered by the activity so the icon card can open the system gallery. */
 	public static void setGalleryLauncher(ActivityResultLauncher<String> launcher){ galleryLauncher = launcher; }
+
+	/** Opens the system gallery and copies the chosen picture into {@code project}/icon. */
+	public static void pickIconFromGallery(Context context,String project,Runnable done){
+		Tr.init(context);
+		iconProject = project;
+		iconDone = done;
+		if(galleryLauncher != null) galleryLauncher.launch("image/*");
+		else Ui.toast(context,t("export_icon_pick","Choose the icon"));
+	}
 
 	/** Copies the image returned by the gallery into project/icon and refreshes the preview. */
 	public static void onGalleryResult(Context context,Uri uri){
@@ -68,6 +78,7 @@ public class ExportDialog {
 			out.flush();
 			imgPath = target.getAbsolutePath();
 			showIcon(iconProject);
+			if(iconDone != null){ Runnable done = iconDone; iconDone = null; done.run(); }
 		} catch(Throwable t){
 			Ui.toast(context,"No se pudo leer la imagen: "+t.getMessage());
 		} finally {
