@@ -35,6 +35,7 @@ import com.lumina.engine.ui.panels.GroupsPanel;
 import com.lumina.engine.ui.panels.HistoryPanel;
 import com.lumina.engine.ui.panels.JointsPanel;
 import com.lumina.engine.ui.panels.ModelStudioPanel;
+import com.lumina.engine.ui.panels.PluginsPanel;
 import com.lumina.engine.ui.panels.PropertiesPanel;
 import com.lumina.engine.ui.panels.SettingsPanel;
 import com.lumina.engine.ui.panels.TeamPanel;
@@ -81,6 +82,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public final AiPanel ai;
     public final com.lumina.engine.ui.panels.GitPanel git;
     public final SettingsPanel settings;
+    public final PluginsPanel plugins;
     public final AddItemPanel addItem;
     public final com.lumina.engine.ui.panels.RemotePanel remote;
     public final com.lumina.engine.ui.panels.AiHubPanel aiHub;
@@ -164,12 +166,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         ai = new AiPanel(this);
         git = new com.lumina.engine.ui.panels.GitPanel(this);
         settings = new SettingsPanel(this);
+        plugins = new PluginsPanel(this);
         addItem = new AddItemPanel(this);
         remote = new com.lumina.engine.ui.panels.RemotePanel(this);
         aiHub = new com.lumina.engine.ui.panels.AiHubPanel(this, remote, ai);
         team = new TeamPanel(this);
         com.lumina.engine.team.TeamSceneSync.install();
-        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, groups, animation, joints, variables, files, fileSystem, modelStudio, aiHub, git, team, settings),
+        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, groups, animation, joints, variables, files, fileSystem, modelStudio, aiHub, git, team, plugins, settings),
                 p -> { if (com.lumina.engine.remote.RemoteSession.isLocked() && p != files && p != aiHub) togglePanel(p); else showPanel(p); });
         com.lumina.engine.remote.RemoteSession.addListener(sessionListener);
         com.lumina.engine.remote.RemoteClient.get().addListener((st, d) -> applyRemoteLock());
@@ -406,6 +409,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftDock.add(variables);
             leftDock.add(joints);
             leftDock.add(history);
+            leftDock.add(plugins);
             leftDock.setExpandedWidth(leftWidth);
             leftDock.setOnSizeChanged(leftSize);
             row.addView(leftDock, new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -427,6 +431,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDock.add(variables);
             rightDock.add(joints);
             rightDock.add(history);
+            rightDock.add(plugins);
             rightDock.setExpandedWidth(rightWidth);
             rightDock.setOnSizeChanged(() -> { syncRightDockVisibility(); layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
 
@@ -960,6 +965,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 .divider()
                 .add(R.drawable.ic_lumina_settings, Ui.TEXT_2, Tr.t("settings", "Ajustes"), () -> showPanel(settings))
                 .add(R.drawable.ic_lumina_collections, 0xFF81C784, Tr.t("ui_asset_store", "Tienda de Assets"), this::openStore)
+                .add(R.drawable.ic_lumina_widgets, 0xFF4DD0E1, Tr.t("ui_plugins", "Plugins"), () -> showPanel(plugins))
                 .add(R.drawable.ic_lumina_help, Ui.TEXT_2, Tr.t("ui_help", "Ayuda"), () -> com.lumina.engine.ui.Help.show(activity))
                 .show(anchor);
     }
@@ -1152,6 +1158,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         if (inPrefabMode()) {
             // a prefab has no joints / variables of its own, and no AI or git while it is being edited
             addRail(c, rail, files);
+            addRail(c, rail, plugins);
             return rail;
         }
         addRail(c, rail, joints);
@@ -1161,6 +1168,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         addRail(c, rail, aiHub);
         addRail(c, rail, git);
         addRail(c, rail, team);
+        addRail(c, rail, plugins);
         return rail;
     }
 
@@ -2298,6 +2306,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         files.onEditorChanged();
         fileSystem.onEditorChanged();
         modelStudio.onEditorChanged();
+        plugins.onEditorChanged();
     }
 
     private void updateVisibility() {
