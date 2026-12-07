@@ -1,0 +1,269 @@
+package com.lumina.engine.ui.panels;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import com.lumina.engine.Helpers.PropertySet;
+import com.lumina.engine.R;
+import com.lumina.engine.Views.ProjectDialogs;
+import com.lumina.engine.editor.LibgdxEditor;
+import com.lumina.engine.editor.ProjectOrientation;
+import com.lumina.engine.ui.Bridge;
+import com.lumina.engine.ui.Dialogs;
+import com.lumina.engine.ui.EditorShell;
+import com.lumina.engine.ui.PanelHost;
+import com.lumina.engine.ui.Tr;
+import com.lumina.engine.ui.Ui;
+
+import java.io.File;
+import java.util.Arrays;
+
+/** Godot-style Project Settings dock: application, display and export values. */
+public class ProjectSettingsPanel implements PanelHost.Panel {
+    private final EditorShell shell;
+    private LinearLayout root;
+    private LinearLayout list;
+    private TextView header;
+    private EditText width, height;
+    private String path = "";
+
+    public ProjectSettingsPanel(EditorShell shell) {
+        this.shell = shell;
+    }
+
+    @Override public String title() { return Tr.t("ui_project_settings", "Project Settings"); }
+    @Override public int icon() { return R.drawable.ic_lumina_settings; }
+
+    @Override
+    public View[] headerActions(Context c) {
+        View edit = Ui.iconButton(c, R.drawable.ic_lumina_edit, Tr.t("home_edit_project", "Edit project"), v -> editProject(c));
+        View refresh = Ui.iconButton(c, R.drawable.ic_lumina_refresh, Tr.t("ui_refresh", "Refresh"), v -> refresh());
+        return new View[]{edit, refresh};
+    }
+
+    @Override
+    public View view(Context c) {
+        if (root != null) return root;
+        LinearLayout col = Ui.column(c);
+        col.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), 0);
+        header = Ui.text(c, Tr.t("ui_no_selection", "No selection"), 13, Ui.TEXT_2);
+        header.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 4));
+        col.addView(header, Ui.matchWrap());
+        ScrollView scroll = new ScrollView(c);
+        list = Ui.column(c);
+        list.setPadding(Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 16));
+        scroll.addView(list);
+        col.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root = col;
+        return root;
+    }
+
+    @Override public void onShown() { refresh(); }
+
+    public void onEditorChanged() {
+        if (shell.isPanelShowing(this)) refresh();
+    }
+
+    private void refresh() {
+        if (root == null) return;
+        Bridge.query(() -> {
+            LibgdxEditor ed = Bridge.editor();
+            if (ed == null) return null;
+            String p = ed.getProject().getPath();
+            ProjectOrientation.Info info = ProjectOrientation.read(ed.getProject(), null);
+            File scenes = new File(p, "scenes");
+            String[] sceneFiles = scenes.list();
+            int count = 0;
+            if (sceneFiles != null) for (String s : sceneFiles) if (s.endsWith(".json") && !s.startsWith("__")) count++;
+            String language = "";
+            String compiler = "";
+            try {
+                File cfg = new File(p, "configs/project.json");
+                if (cfg.isFile()) {
+                    String raw = com.lumina.engine.Helpers.FileUtil.readFile(cfg.getAbsolutePath());
+                    language = between(raw, "\"language\"", "\"", "\"");
+                    compiler = between(raw, "\"compiler\"", "\"", "\"");
+                }
+            } catch (Throwable ignored) {}
+            long size = size(new File(p));
+            return new Object[]{p, info, count, language, compiler, size};
+        }, r -> render(r));
+    }
+
+    private void render(Object[] r) {
+        if (list == null) return;
+        list.removeAllViews();
+        if (r == null) {
+            header.setText(Tr.t("ui_no_project", "No project open"));
+            return;
+        }
+        path = (String) r[0];
+        ProjectOrientation.Info info = (ProjectOrientation.Info) r[1];
+        int scenes = (Integer) r[2];
+        String language = (String) r[3], compiler = (String) r[4];
+        long size = (Long) r[5];
+        String name = new File(path).getName();
+        header.setText(Tr.t("ui_project_name", "Project") + ": " + name);
+
+        // ---- application
+        list.addView(section(Tr.t("ui_application", "Application"), R.drawable.ic_lumina_gamepad));
+        list.addView(row(Tr.t("name", "Name"), name));
+        list.addView(row(Tr.t("ui_path", "Path"), path));
+        list.addView(row(Tr.t("ui_scenes", "Scenes"), String.valueOf(scenes)));
+        list.addView(row(Tr.t("ui_project_size", "Size"), human(size)));
+        if (!language.isEmpty()) list.addView(row(Tr.t("ui_language", "Language"), language + (compiler.isEmpty() ? "" : " · " + compiler)));
+        list.addView(Ui.button(list.getContext(), R.drawable.ic_lumina_edit, Tr.t("home_edit_project", "Edit project"), true,
+                v -> editProject(list.getContext())), Ui.margins(Ui.matchWrap(), list.getContext(), 0, 6, 0, 4));
+
+        // ---- display
+        list.addView(section(Tr.t("ui_display", "Display"), R.drawable.ic_lumina_screen_rotation));
+        list.addView(row(Tr.t("ui_orientation", "Orientation"),
+                info.landscape ? Tr.t("ui_landscape", "Landscape") : Tr.t("ui_portrait", "Portrait")));
+        LinearLayout wh = Ui.row(list.getContext());
+        wh.setGravity(Gravity.CENTER_VERTICAL);
+        wh.setPadding(Ui.dp(list.getContext(), 6), Ui.dp(list.getContext(), 4), Ui.dp(list.getContext(), 6), Ui.dp(list.getContext(), 4));
+        width = Ui.input(list.getContext(), "", "W");
+        height = Ui.input(list.getContext(), "", "H");
+        int num = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL;
+        width.setInputType(num);
+        height.setInputType(num);
+        width.setText(trim(info.longSide));
+        height.setText(trim(info.shortSide));
+        wh.addView(width, Ui.weight(1));
+        LinearLayout.LayoutParams hl = Ui.weight(1);
+        hl.setMarginStart(Ui.dp(list.getContext(), 6));
+        wh.addView(height, hl);
+        wh.addView(Ui.button(list.getContext(), R.drawable.ic_lumina_check, Tr.t("ui_apply", "Apply"), true, v -> applySize()),
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(list.getContext(), 38)));
+        list.addView(wh, Ui.matchWrap());
+        TextView hint = Ui.text(list.getContext(), Tr.t("ui_logic_hint", "Game screen size in world units (the red frame on the canvas)."), 11.5f, Ui.TEXT_3);
+        hint.setPadding(Ui.dp(list.getContext(), 6), 0, Ui.dp(list.getContext(), 6), Ui.dp(list.getContext(), 4));
+        list.addView(hint, Ui.matchWrap());
+        list.addView(Ui.button(list.getContext(), R.drawable.ic_lumina_screen_rotation,
+                Tr.t("changeOrienation", "Switch portrait / landscape"), false, v -> changeOrientation()),
+                Ui.margins(Ui.matchWrap(), list.getContext(), 0, 2, 0, 4));
+
+        // ---- export identity
+        list.addView(section(Tr.t("ui_export", "Export"), R.drawable.ic_lumina_export));
+        SharedPreferences ex = shell.activity().getSharedPreferences("export", Context.MODE_PRIVATE);
+        String pkg = ex.getString(path + R.id.package_name, "");
+        String version = ex.getString(path + R.id.version_name, "");
+        String appName = ex.getString(path + R.id.name, "");
+        list.addView(row(Tr.t("export_name", "App name"), appName.isEmpty() ? name : appName));
+        list.addView(row(Tr.t("export_package", "Package name"), pkg.isEmpty() ? "—" : pkg));
+        list.addView(row(Tr.t("export_version_name", "Version"), version.isEmpty() ? "1.0" : version));
+        list.addView(Ui.button(list.getContext(), R.drawable.ic_lumina_export, Tr.t("ui_export", "Export APK/AAB"), false,
+                v -> shell.exportProject()), Ui.margins(Ui.matchWrap(), list.getContext(), 0, 6, 0, 4));
+
+        // ---- tools
+        list.addView(section(Tr.t("ui_editor", "Editor"), R.drawable.ic_lumina_widgets));
+        list.addView(Ui.button(list.getContext(), R.drawable.ic_lumina_settings, Tr.t("settings", "Settings"), false,
+                v -> shell.showPanel(shell.settings)), Ui.margins(Ui.matchWrap(), list.getContext(), 0, 4, 0, 4));
+    }
+
+    private View section(String title, int icon) {
+        Context c = list.getContext();
+        LinearLayout head = Ui.row(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(Ui.dp(c, 6), Ui.dp(c, 12), Ui.dp(c, 6), Ui.dp(c, 4));
+        head.addView(Ui.smallIcon(c, icon, Ui.ACCENT, 15), new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22)));
+        TextView t = Ui.text(c, title.toUpperCase(java.util.Locale.ROOT), 10.5f, Ui.TEXT_3);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLetterSpacing(0.06f);
+        t.setPadding(Ui.dp(c, 6), 0, 0, 0);
+        head.addView(t);
+        return head;
+    }
+
+    private View row(String label, String value) {
+        Context c = list.getContext();
+        LinearLayout r = Ui.column(c);
+        r.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), Ui.dp(c, 4));
+        TextView l = Ui.text(c, label, 11.5f, Ui.TEXT_3);
+        r.addView(l);
+        TextView v = Ui.text(c, value == null ? "" : value, 13, Ui.TEXT);
+        v.setMaxLines(2);
+        r.addView(v);
+        return r;
+    }
+
+    private void applySize() {
+        Context c = list.getContext();
+        try {
+            float a = Float.parseFloat(width.getText().toString()), b = Float.parseFloat(height.getText().toString());
+            final float fw = Math.max(a, b), fh = Math.min(a, b);
+            width.setText(trim(fw));
+            height.setText(trim(fh));
+            Bridge.gl(() -> {
+                Bridge.editor().setLogicalWH(fw, fh);
+                Bridge.editor().saveConfig();
+            });
+            Ui.toast(c, Tr.t("saved", "Saved"));
+        } catch (Exception e) {
+            Ui.toast(c, Tr.t("ui_number", "Enter a number"));
+        }
+    }
+
+    private void changeOrientation() {
+        Dialogs.confirm(shell.activity(), Tr.t("changeOrienation", "Change orientation"),
+                Tr.t("editorRestartNote", "The scenes will be saved and reopened."), null,
+                () -> Bridge.gl(() -> Bridge.controls().actionToggleOrientation()));
+    }
+
+    private void editProject(Context c) {
+        if (path == null || path.isEmpty()) {
+            Bridge.query(() -> Bridge.editor() == null ? "" : Bridge.editor().getProject().getPath(), p -> {
+                if (p == null || p.isEmpty()) return;
+                openEdit(c, p);
+            });
+            return;
+        }
+        openEdit(c, path);
+    }
+
+    private void openEdit(Context c, String p) {
+        ProjectDialogs.edit(shell.activity(), new File(p), () -> {
+            shell.refreshAll();
+            refresh();
+        });
+    }
+
+    private static String trim(float v) {
+        if (v == Math.rint(v)) return String.valueOf((long) v);
+        return String.valueOf(v);
+    }
+
+    private static String between(String s, String key, String a, String b) {
+        int i = s.indexOf(key);
+        if (i < 0) return "";
+        i = s.indexOf(a, i + key.length());
+        if (i < 0) return "";
+        int j = s.indexOf(b, i + a.length());
+        return j < 0 ? "" : s.substring(i + a.length(), j);
+    }
+
+    private static long size(File f) {
+        if (f == null || !f.exists()) return 0;
+        if (f.isFile()) return f.length();
+        File[] fs = f.listFiles();
+        if (fs == null) return 0;
+        long n = 0;
+        for (File x : fs) n += size(x);
+        return n;
+    }
+
+    private static String human(long n) {
+        if (n < 1024) return n + " B";
+        if (n < 1024 * 1024) return String.format(java.util.Locale.US, "%.1f KB", n / 1024.0);
+        return String.format(java.util.Locale.US, "%.1f MB", n / (1024.0 * 1024.0));
+    }
+}
