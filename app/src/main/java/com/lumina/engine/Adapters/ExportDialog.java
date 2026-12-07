@@ -209,6 +209,8 @@ public class ExportDialog {
 			com.lumina.engine.Helpers.SigningManager.Info si = com.lumina.engine.Helpers.SigningManager.ensure(context);
 			TextView sign = Ui.text(context,t("export_signature","Signature")+" · SHA-256 "+si.sha256,10.5f,Ui.TEXT_3);
 			sign.setPadding(Ui.dp(context,4),Ui.dp(context,8),Ui.dp(context,4),0);
+			sign.setContentDescription(t("export_signature_manage","Tap to manage the upload key"));
+			sign.setOnClickListener(v -> com.lumina.engine.ui.SigningDialog.show(context));
 			form.addView(sign,Ui.matchWrap());
 		} catch(Throwable ignored){}
 

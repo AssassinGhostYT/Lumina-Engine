@@ -1,0 +1,360 @@
+package com.lumina.engine.ui.panels;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Typeface;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.util.LruCache;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.lumina.engine.R;
+import com.lumina.engine.ui.Bridge;
+import com.lumina.engine.ui.Dialogs;
+import com.lumina.engine.ui.EditorShell;
+import com.lumina.engine.ui.IconMenu;
+import com.lumina.engine.ui.ModelPreviewGl;
+import com.lumina.engine.ui.PanelHost;
+import com.lumina.engine.ui.Tr;
+import com.lumina.engine.ui.Ui;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+/** Model Studio: browse the project models, preview them and add them to the current 3D scene. */
+public class ModelStudioPanel implements PanelHost.Panel {
+    private final EditorShell shell;
+    private View root;
+    private RecyclerView list;
+    private TextView empty;
+    private EditText search;
+    private String projectPath = "";
+    private File modelsDir;
+    private boolean pending;
+    private final ArrayList<File> all = new ArrayList<>();
+    private final ArrayList<File> shown = new ArrayList<>();
+    private final Adapter adapter = new Adapter();
+    private static final LruCache<String, Bitmap> THUMBS = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
+    };
+    private static final Set<String> LOADING = new HashSet<>();
+
+    public ModelStudioPanel(EditorShell shell) {
+        this.shell = shell;
+    }
+
+    @Override public String title() { return Tr.t("ui_model_studio", "Model Studio"); }
+    @Override public int icon() { return R.drawable.ic_lumina_view3d; }
+
+    private ImageView toolButton(Context c, int icon, String tooltip) {
+        ImageView b = Ui.iconButton(c, icon, tooltip, null);
+        int size = Ui.dp(c, 28);
+        b.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        int pad = Ui.dp(c, 5);
+        b.setPadding(pad, pad, pad, pad);
+        return b;
+    }
+
+    @Override
+    public View view(Context c) {
+        if (root != null) return root;
+        LinearLayout col = Ui.column(c);
+        col.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), 0);
+
+        LinearLayout head = Ui.row(c);
+        TextView title = Ui.text(c, Tr.t("ui_model_studio", "Model Studio").toUpperCase(Locale.ROOT), 10, Ui.ACCENT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setLetterSpacing(0.06f);
+        head.addView(title, Ui.weight(1));
+        ImageView refresh = toolButton(c, R.drawable.ic_lumina_refresh, Tr.t("ui_model_refresh", "Refresh models"));
+        refresh.setOnClickListener(v -> refresh());
+        ImageView imp = toolButton(c, R.drawable.ic_lumina_upload, Tr.t("ui_import_models", "Import models"));
+        imp.setOnClickListener(v -> importModels());
+        head.addView(refresh);
+        head.addView(imp);
+        col.addView(head, Ui.matchWrap());
+
+        search = Ui.input(c, "", Tr.t("ui_search", "Search..."));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int d) {}
+            @Override public void afterTextChanged(Editable s) { filter(); }
+        });
+        col.addView(search, Ui.margins(Ui.matchWrap(), c, 2, 2, 2, 6));
+
+        empty = Ui.text(c, Tr.t("ui_models_empty", "No 3D models yet. Import .glb, .gltf, .fbx, .obj..."), 12, Ui.TEXT_3);
+        empty.setGravity(Gravity.CENTER);
+        empty.setPadding(0, Ui.dp(c, 24), 0, 0);
+        col.addView(empty, Ui.matchWrap());
+
+        list = new RecyclerView(c);
+        list.setLayoutManager(new LinearLayoutManager(c));
+        list.setAdapter(adapter);
+        list.setItemAnimator(null);
+        col.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root = col;
+        return root;
+    }
+
+    @Override public void onShown() { refresh(); }
+
+    public void onEditorChanged() {
+        if (shell.isPanelShowing(this)) refresh();
+    }
+
+    public void refresh() {
+        if (!Bridge.ready() || pending) return;
+        pending = true;
+        Bridge.query(() -> Bridge.editor().getProject().getPath(), p -> {
+            pending = false;
+            projectPath = p == null ? "" : p;
+            modelsDir = projectPath.isEmpty() ? null : new File(projectPath, "models");
+            all.clear();
+            collect(modelsDir, all, 0);
+            Collections.sort(all, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+            filter();
+        });
+    }
+
+    private void collect(File dir, ArrayList<File> out, int depth) {
+        if (dir == null || depth > 5 || out.size() > 300) return;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isDirectory()) collect(f, out, depth + 1);
+            else if (com.lumina.engine.runtime.d3.ModelFormats.isModel(f.getName())) out.add(f);
+        }
+    }
+
+    private void filter() {
+        if (list == null) return;
+        String q = search == null ? "" : search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        shown.clear();
+        for (File f : all)
+            if (q.isEmpty() || f.getName().toLowerCase(Locale.ROOT).contains(q)) shown.add(f);
+        adapter.notifyDataSetChanged();
+        if (empty != null) empty.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private String modelPath(File f) {
+        if (modelsDir == null) return f.getAbsolutePath();
+        String base = modelsDir.getAbsolutePath();
+        String path = f.getAbsolutePath();
+        if (path.startsWith(base + File.separator))
+            return "/" + path.substring(base.length() + 1).replace(File.separatorChar, '/');
+        return "/" + f.getName();
+    }
+
+    private String relative(File f) {
+        if (modelsDir == null) return f.getAbsolutePath();
+        String base = modelsDir.getAbsolutePath();
+        String path = f.getAbsolutePath();
+        return path.startsWith(base) ? path.substring(base.length()) : path;
+    }
+
+    private static String size(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return String.format(Locale.US, "%.1f KB", bytes / 1024f);
+        return String.format(Locale.US, "%.1f MB", bytes / (1024f * 1024f));
+    }
+
+    private void importModels() {
+        if (modelsDir == null) {
+            Ui.toast(shell.activity(), Tr.t("ui_editor_not_ready", "The editor is not ready yet"));
+            return;
+        }
+        modelsDir.mkdirs();
+        shell.host().importFiles(modelsDir.getAbsolutePath(), () -> new Thread(() -> {
+            try {
+                if (com.lumina.engine.runtime.d3.ModelImporter.hasRaw(modelsDir))
+                    com.lumina.engine.runtime.d3.ModelImporter.convertAll(modelsDir);
+            } catch (Throwable ignored) {
+            }
+            Ui.ui(this::refresh);
+        }, "lumina-model-studio-import").start());
+    }
+
+    private void addToScene(Context c, File f) {
+        shell.files.addModelToScene(c, f);
+    }
+
+    private void menu(Context c, View anchor, File f) {
+        IconMenu m = new IconMenu(c);
+        m.add(R.drawable.ic_lumina_add, 0xFF66BB6A, Tr.t("ui_model_add", "Add to scene"), () -> addToScene(c, f));
+        m.add(R.drawable.ic_lumina_view3d, Ui.ACCENT, Tr.t("ui_model_preview", "Preview"), () -> preview(c, f));
+        m.add(R.drawable.ic_lumina_copy, Tr.t("ui_model_copy_path", "Copy model path"), () -> Dialogs.copy(c, modelPath(f)));
+        m.divider();
+        m.add(R.drawable.ic_lumina_folder, Tr.t("ui_model_open_folder", "Open models folder"), () -> {
+            shell.files.openFolder("models");
+            shell.showPanel(shell.files);
+        });
+        m.add(R.drawable.ic_lumina_refresh, Tr.t("ui_model_refresh", "Refresh models"), this::refresh);
+        m.show(anchor);
+    }
+
+    private void preview(Context c, File f) {
+        LinearLayout col = Ui.column(c);
+        col.setPadding(Ui.dp(c, 16), Ui.dp(c, 8), Ui.dp(c, 16), 0);
+        ImageView iv = new ImageView(c);
+        iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        iv.setBackground(Ui.rounded(0xFF101214, Ui.dp(c, 8)));
+        iv.setImageResource(R.drawable.ic_lumina_cube);
+        iv.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF42A5F5));
+        int px = Math.min(Ui.dp(c, 300), c.getResources().getDisplayMetrics().widthPixels - Ui.dp(c, 64));
+        col.addView(iv, new LinearLayout.LayoutParams(-1, px));
+        TextView info = Ui.text(c, Tr.t("s3_model", "3D model") + " · " + size(f.length()) + "\n" + relative(f), 12.5f, Ui.TEXT_2);
+        info.setPadding(0, Ui.dp(c, 8), 0, 0);
+        col.addView(info);
+        TextView status = Ui.text(c, "", 12f, 0xFFFF6B6B);
+        status.setPadding(0, Ui.dp(c, 8), 0, 0);
+        status.setVisibility(View.GONE);
+        col.addView(status);
+        AlertDialog d = new AlertDialog.Builder(c)
+                .setTitle(f.getName())
+                .setView(col)
+                .setPositiveButton(Tr.t("s3_add_to_scene", "Add to scene"), (x, w) -> addToScene(c, f))
+                .setNeutralButton(Tr.t("ui_more", "More"), (x, w) -> menu(c, list, f))
+                .setNegativeButton(Tr.t("close", "Close"), null)
+                .create();
+        d.show();
+        modelThumb(iv, f, Math.max(Ui.dp(c, 128), px), true, error -> {
+            status.setVisibility(View.VISIBLE);
+            status.setText(Tr.t("s3_model_error", "The model could not be loaded") + ": " + error);
+            iv.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFF6B6B));
+            iv.setImageResource(R.drawable.ic_lumina_cube);
+        });
+    }
+
+    private void modelThumb(ImageView iv, File f, int px) {
+        modelThumb(iv, f, px, false, null);
+    }
+
+    private void modelThumb(ImageView iv, File f, int px, boolean retry, java.util.function.Consumer<String> onError) {
+        String key = f.getAbsolutePath() + "@" + f.lastModified() + ":" + px;
+        iv.setTag(key);
+        Bitmap b = THUMBS.get(key);
+        if (b != null) {
+            iv.setImageTintList(null);
+            iv.setImageBitmap(b);
+            return;
+        }
+        if (!Bridge.ready() || !LOADING.add(key)) return;
+        final String project = projectPath;
+        final String path = modelPath(f);
+        Bridge.query(() -> ModelPreviewGl.renderResult(project, path, px, 0xFF101214, retry), result -> {
+            LOADING.remove(key);
+            if (result == null || result.pixels == null) {
+                if (onError != null) onError.accept(result == null ? "unknown error" : result.error);
+                return;
+            }
+            try {
+                Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+                bm.setPixels(result.pixels, 0, px, 0, 0, px, px);
+                THUMBS.put(key, bm);
+                if (key.equals(iv.getTag())) {
+                    iv.setImageTintList(null);
+                    iv.setImageBitmap(bm);
+                }
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    private class Holder extends RecyclerView.ViewHolder {
+        final LinearLayout row;
+        final ImageView thumb;
+        final TextView name, info;
+        final ImageView add, more;
+
+        Holder(LinearLayout row, ImageView thumb, TextView name, TextView info, ImageView add, ImageView more) {
+            super(row);
+            this.row = row;
+            this.thumb = thumb;
+            this.name = name;
+            this.info = info;
+            this.add = add;
+            this.more = more;
+        }
+    }
+
+    private class Adapter extends RecyclerView.Adapter<Holder> {
+        @NonNull
+        @Override
+        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            Context c = parent.getContext();
+            LinearLayout row = Ui.row(c);
+            row.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 4), Ui.dp(c, 4));
+            row.setMinimumHeight(Ui.dp(c, 76));
+            row.setBackground(Ui.ripple(0, Ui.dp(c, 8)));
+
+            ImageView thumb = new ImageView(c);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            thumb.setBackground(Ui.rounded(0xFF101214, Ui.dp(c, 8)));
+            thumb.setImageResource(R.drawable.ic_lumina_cube);
+            thumb.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF42A5F5));
+            thumb.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 64), Ui.dp(c, 64)));
+            row.addView(thumb);
+
+            LinearLayout texts = Ui.column(c);
+            texts.setPadding(Ui.dp(c, 8), 0, Ui.dp(c, 4), 0);
+            TextView name = Ui.text(c, "", 13, Ui.TEXT);
+            name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setMaxLines(1);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            TextView info = Ui.text(c, "", 10.5f, Ui.TEXT_3);
+            info.setMaxLines(1);
+            info.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            texts.addView(name);
+            texts.addView(info);
+            row.addView(texts, Ui.weight(1));
+
+            ImageView add = Ui.smallIcon(c, R.drawable.ic_lumina_add, 0xFF66BB6A, 18);
+            add.setBackground(Ui.ripple(0, Ui.dp(c, 14)));
+            add.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
+            add.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
+            ImageView more = Ui.smallIcon(c, R.drawable.ic_lumina_more, Ui.TEXT_2, 18);
+            more.setBackground(Ui.ripple(0, Ui.dp(c, 14)));
+            more.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
+            more.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
+            row.addView(add);
+            row.addView(more);
+            return new Holder(row, thumb, name, info, add, more);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull Holder h, int position) {
+            File f = shown.get(position);
+            Context c = h.row.getContext();
+            h.name.setText(f.getName());
+            h.info.setText(relative(f) + " · " + size(f.length()));
+            h.thumb.setTag(null);
+            h.thumb.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF42A5F5));
+            h.thumb.setImageResource(R.drawable.ic_lumina_cube);
+            modelThumb(h.thumb, f, Ui.dp(c, 64));
+            h.row.setOnClickListener(v -> preview(c, f));
+            h.row.setOnLongClickListener(v -> { menu(c, h.more, f); return true; });
+            h.add.setOnClickListener(v -> addToScene(c, f));
+            h.more.setOnClickListener(v -> menu(c, h.more, f));
+        }
+
+        @Override
+        public int getItemCount() {
+            return shown.size();
+        }
+    }
+}

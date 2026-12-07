@@ -32,6 +32,7 @@ import com.lumina.engine.ui.panels.EventsPanel;
 import com.lumina.engine.ui.panels.FilesPanel;
 import com.lumina.engine.ui.panels.HistoryPanel;
 import com.lumina.engine.ui.panels.JointsPanel;
+import com.lumina.engine.ui.panels.ModelStudioPanel;
 import com.lumina.engine.ui.panels.PropertiesPanel;
 import com.lumina.engine.ui.panels.SettingsPanel;
 import com.lumina.engine.ui.panels.TeamPanel;
@@ -70,6 +71,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public final JointsPanel joints;
     public final VariablesPanel variables;
     public final FilesPanel files;
+    public final ModelStudioPanel modelStudio;
     public final HistoryPanel history;
     public final AiPanel ai;
     public final com.lumina.engine.ui.panels.GitPanel git;
@@ -148,6 +150,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         joints = new JointsPanel(this);
         variables = new VariablesPanel(this);
         files = new FilesPanel(this);
+        modelStudio = new ModelStudioPanel(this);
         history = new HistoryPanel(this);
         ai = new AiPanel(this);
         git = new com.lumina.engine.ui.panels.GitPanel(this);
@@ -157,7 +160,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         aiHub = new com.lumina.engine.ui.panels.AiHubPanel(this, remote, ai);
         team = new TeamPanel(this);
         com.lumina.engine.team.TeamSceneSync.install();
-        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, joints, variables, files, aiHub, git, team, settings),
+        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, joints, variables, files, modelStudio, aiHub, git, team, settings),
                 p -> { if (com.lumina.engine.remote.RemoteSession.isLocked() && p != files && p != aiHub) togglePanel(p); else showPanel(p); });
         com.lumina.engine.remote.RemoteSession.addListener(sessionListener);
         com.lumina.engine.remote.RemoteClient.get().addListener((st, d) -> applyRemoteLock());
@@ -325,6 +328,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             filesDock.setStacked(true);
             filesDock.setPrefKey("editor_dock_files_open_v2");
             filesDock.add(files);
+            filesDock.add(modelStudio);
             filesDock.setExpandedWidth(leftWidth);
             filesDock.setOnSizeChanged(leftSize);
 
@@ -343,6 +347,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftDock = new DockHost(c, false);
             leftDock.add(elements);
             leftDock.add(files);
+            leftDock.add(modelStudio);
             leftDock.add(properties);
             leftDock.add(events);
             leftDock.add(variables);
@@ -2205,6 +2210,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         joints.refresh();
         variables.refresh();
         files.onEditorChanged();
+        modelStudio.onEditorChanged();
     }
 
     private void updateVisibility() {
