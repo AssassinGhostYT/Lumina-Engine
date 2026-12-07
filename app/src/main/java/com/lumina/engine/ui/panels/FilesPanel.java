@@ -99,7 +99,7 @@ public class FilesPanel implements PanelHost.Panel {
         if (logsMode) return Tr.t("ui_logs", "Logs");
         return treeOnly ? Tr.t("ui_files", "Files") : Tr.t("ui_import_tab", "Import");
     }
-    @Override public int icon() { return R.drawable.ic_lumina_folder; }
+    @Override public int icon() { return treeOnly ? R.drawable.ic_lumina_file : R.drawable.ic_lumina_folder; }
 
     @Override
     public View[] headerActions(Context c) {
@@ -230,7 +230,7 @@ public class FilesPanel implements PanelHost.Panel {
             dir = rootDir;
             expanded.clear();
             expandTo(rootDir);
-            if (treeOnly || shell.isPanelShowing(this)) reload();
+            if (shell.isPanelShowing(this)) reload();
         });
     }
 

@@ -87,7 +87,7 @@ public class PropertiesPanel implements PanelHost.Panel {
         this.shell = shell;
     }
 
-    @Override public String title() { return Tr.t("properties", "Properties"); }
+    @Override public String title() { return Tr.t("ui_inspector", "Inspector"); }
     @Override public int icon() { return R.drawable.ic_lumina_properties; }
 
     private static void loadSchema(Context c) {

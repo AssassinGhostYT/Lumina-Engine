@@ -60,7 +60,7 @@ public class EventsPanel implements PanelHost.Panel {
         this.shell = shell;
     }
 
-    @Override public String title() { return Tr.t("events", "Events"); }
+    @Override public String title() { return Tr.t("ui_signals", "Signals"); }
     @Override public int icon() { return R.drawable.ic_lumina_events; }
 
     @Override

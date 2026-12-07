@@ -45,7 +45,7 @@ public class AddItemPanel implements PanelHost.Panel {
     @Override public int icon() { return R.drawable.ic_lumina_add; }
 
     // {translation key, english name, type for icon, english description, arabic description}
-    private static final String[][] BODIES = {
+    static final String[][] BODIES = {
             {"boxBody", "Box", "Box", "A rectangle with physics. Players, walls, platforms.", "مستطيل بفيزياء: لاعب، جدار، منصة."},
             {"circleBody", "Circle", "Circle", "A round body: balls, wheels, coins.", "جسم دائري: كرة، عجلة، عملة."},
             {"textItem", "Text", "Text", "Show text: score, titles, messages.", "عرض نص: النقاط، العناوين، الرسائل."},
@@ -58,14 +58,14 @@ public class AddItemPanel implements PanelHost.Panel {
             {"groupItem", "Group", "Group", "Empty container: move, rotate, hide or delete several elements together.", "حاوية فارغة: حرّك أو دوّر أو أخفِ أو احذف عدة عناصر معاً."},
             {"uiHolder", "UI Holder", "UIHolder", "Shows a screen made in the UI Maker (menus, HUD, dialogs) as one element.", "يعرض واجهة صنعتها في UI Maker (قوائم، HUD، نوافذ) كعنصر واحد."},
     };
-    private static final String[][] LIGHTS = {
+    static final String[][] LIGHTS = {
             {"pointLight", "Point light", "Light", "Light that shines in all directions.", "ضوء ينير في كل الاتجاهات."},
             {"directionalLight", "Directional light", "Light", "Sun-like light from one direction.", "ضوء كالشمس من اتجاه واحد."},
             {"coneLight", "Cone light", "Light", "Flashlight / spotlight cone.", "ضوء مخروطي كالكشاف."},
     };
 
     // 3D scenes: {translation key, english, icon type, english description, arabic description, kind, preset}
-    private static final String[][] SHAPES_3D = {
+    static final String[][] SHAPES_3D = {
             {"s3_cube", "Cube", "Cube", "Box: walls, crates, floors, buildings.", "مكعب: جدران، صناديق، أرضيات، مبانٍ.", "OBJ3D", "CUBE"},
             {"s3_sphere", "Sphere", "Sphere", "Balls, planets, heads.", "كرات، كواكب، رؤوس.", "OBJ3D", "SPHERE"},
             {"s3_cylinder", "Cylinder", "Cylinder", "Pillars, barrels, wheels.", "أعمدة، براميل، عجلات.", "OBJ3D", "CYLINDER"},
@@ -81,23 +81,23 @@ public class AddItemPanel implements PanelHost.Panel {
             {"s3_quad", "Quad", "Cube", "Flat picture (signs, decals, billboards).", "صورة مسطحة (لافتات، ملصقات).", "OBJ3D", "QUAD"},
             {"s3_disc", "Disc", "Sphere", "Round flat plate.", "قرص مسطح دائري.", "OBJ3D", "DISC"},
     };
-    private static final String[][] SPECIAL_3D = {
+    static final String[][] SPECIAL_3D = {
             {"s3_model", "3D model", "Model", "Import a model or Unity package (with animations and textures).", "استورد نموذجاً أو حزمة Unity (مع الحركات والصور).", "OBJ3D", "MODEL"},
             {"s3_terrain", "Terrain", "Terrain", "Hills and valleys (noise or height image).", "تلال ووديان (ضوضاء أو صورة ارتفاعات).", "OBJ3D", "TERRAIN"},
             {"s3_water", "Water", "Water", "Animated water with waves; things can float.", "ماء متحرك بأمواج، والأشياء تطفو عليه.", "OBJ3D", "WATER"},
             {"s3_empty", "Empty", "Cube", "Invisible point: parent, spawn point, target.", "نقطة غير مرئية: أب، نقطة ظهور، هدف.", "OBJ3D", "EMPTY"},
     };
-    private static final String[][] LIGHTS_3D = {
+    static final String[][] LIGHTS_3D = {
             {"s3_point", "Point light", "LIGHT3D", "Bulb: lights all around it.", "مصباح: يضيء ما حوله.", "LIGHT3D", "POINT"},
             {"s3_spot", "Spot light", "LIGHT3D", "Flashlight, street lamp cone.", "كشاف، مخروط ضوء عمود الإنارة.", "LIGHT3D", "SPOT"},
             {"s3_sun", "Directional light", "LIGHT3D", "Extra sun / moon light.", "ضوء شمس / قمر إضافي.", "LIGHT3D", "DIRECTIONAL"},
     };
-    private static final String[][] CAMERAS_3D = {
+    static final String[][] CAMERAS_3D = {
             {"s3_camera", "Camera 3D", "CAMERA3D", "What the player sees; follow, orbit, first person.", "ما يراه اللاعب: تتبع، دوران، منظور أول.", "CAMERA3D", ""},
             {"s3_cameraview", "Camera view", "CAMERAVIEW", "Shows a camera live on screen (mirror, minimap).", "يعرض كاميرا مباشرة على الشاشة (مرآة، خريطة مصغرة).", "CAMERAVIEW", ""},
     };
     /** 2.5D: a textured quad that always faces the camera. */
-    private static final String[][] SPRITES_25D = {
+    static final String[][] SPRITES_25D = {
             {"s25_sprite", "Sprite", "Cube", "Textured quad for characters, props and parallax layers. Set its Texture in Properties.", "مستطيل بصورته للشخصيات والأغراض وطبقات الخلفية. اختر Texture في الخصائص.", "OBJ3D", "SPRITE"},
     };
     /** 2D layer of a 3D scene: indexes of BODIES that make sense on top of 3D. */
