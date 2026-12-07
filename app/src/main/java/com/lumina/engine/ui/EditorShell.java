@@ -101,7 +101,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private boolean playing = false, projectOpen = false;
     /** Landscape  docks (left: scene/files, right: inspector/events/...). */
     private DockHost leftDock, rightDock, filesDock;
-    private LinearLayout leftColumn, leftCollapsedRail;
+    private LinearLayout leftColumn, leftDocks, leftCollapsedRail;
     private View leftResizer, rightResizer, leftSplit;
     private int leftColumnWidth;
     /** A full-screen LibGDX tool (the font editor) is open: the whole shell is hidden meanwhile, closer = what the Back key calls. */
@@ -333,14 +333,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             filesDock.setExpandedWidth(leftWidth);
             filesDock.setOnSizeChanged(leftSize);
 
-            leftColumn = Ui.column(c);
+            leftColumn = Ui.row(c);
             leftColumn.setBackgroundColor(Ui.SURFACE);
             leftColumnWidth = leftWidth;
-            leftColumn.addView(leftDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f));
-            leftSplit = new View(c);
-            leftSplit.setBackgroundColor(Ui.BORDER);
-            leftColumn.addView(leftSplit, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 0.7f))));
-            leftColumn.addView(filesDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2f));
             leftCollapsedRail = Ui.column(c);
             leftCollapsedRail.setGravity(Gravity.CENTER_HORIZONTAL);
             leftCollapsedRail.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 4));
@@ -364,7 +359,15 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             modelsRail.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
             leftCollapsedRail.addView(modelsRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 38)));
             leftCollapsedRail.setVisibility(GONE);
-            leftColumn.addView(leftCollapsedRail, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            leftColumn.addView(leftCollapsedRail, new LinearLayout.LayoutParams(Ui.dp(c, 40), ViewGroup.LayoutParams.MATCH_PARENT));
+            leftDocks = Ui.column(c);
+            leftDocks.setBackgroundColor(Ui.SURFACE);
+            leftDocks.addView(leftDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f));
+            leftSplit = new View(c);
+            leftSplit.setBackgroundColor(Ui.BORDER);
+            leftDocks.addView(leftSplit, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 0.7f))));
+            leftDocks.addView(filesDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2f));
+            leftColumn.addView(leftDocks, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             row.addView(leftColumn, new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT));
 
             leftResizer = leftColumnResizer(c, minLeft, screen - rightWidth - minViewport);
@@ -421,22 +424,25 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         post(this::syncGizmoInset);
     }
 
-    /** Collapses both left docks into a compact icon rail so there is always a way to reopen them. */
+    /** Shows a compact icon rail whenever a left dock is collapsed, so it can always be reopened. */
     private void syncLeftColumnVisibility() {
         if (leftColumn == null) return;
-        boolean collapsed = (leftDock == null || leftDock.isCollapsed())
-                && (filesDock == null || filesDock.isCollapsed());
+        boolean leftCollapsed = leftDock == null || leftDock.isCollapsed();
+        boolean filesCollapsed = filesDock == null || filesDock.isCollapsed();
+        boolean allCollapsed = leftCollapsed && filesCollapsed;
+        boolean showRail = leftCollapsed || filesCollapsed;
         leftColumn.setVisibility(VISIBLE);
-        boolean showSplit = !collapsed && leftDock != null && !leftDock.isCollapsed()
-                && filesDock != null && !filesDock.isCollapsed();
+        if (leftDocks != null) leftDocks.setVisibility(allCollapsed ? GONE : VISIBLE);
+        boolean showSplit = !leftCollapsed && !filesCollapsed;
         if (leftSplit != null) leftSplit.setVisibility(showSplit ? VISIBLE : GONE);
-        if (leftCollapsedRail != null) leftCollapsedRail.setVisibility(collapsed ? VISIBLE : GONE);
-        if (leftResizer != null) leftResizer.setVisibility(collapsed ? GONE : VISIBLE);
+        if (leftCollapsedRail != null) leftCollapsedRail.setVisibility(showRail ? VISIBLE : GONE);
+        if (leftResizer != null) leftResizer.setVisibility(allCollapsed ? GONE : VISIBLE);
         LinearLayout.LayoutParams lp = leftColumn.getLayoutParams() instanceof LinearLayout.LayoutParams
                 ? (LinearLayout.LayoutParams) leftColumn.getLayoutParams() : null;
         if (lp != null) {
-            int width = collapsed ? Ui.dp(getContext(), 40)
-                    : (leftColumnWidth > 0 ? leftColumnWidth : Ui.dp(getContext(), 200));
+            int rail = Ui.dp(getContext(), 40);
+            int dockWidth = leftColumnWidth > 0 ? leftColumnWidth : Ui.dp(getContext(), 200);
+            int width = allCollapsed ? rail : dockWidth + (showRail ? rail : 0);
             if (lp.width != width) {
                 lp.width = width;
                 leftColumn.setLayoutParams(lp);
@@ -584,9 +590,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     return true;
                 case android.view.MotionEvent.ACTION_MOVE: {
                     int dx = Math.round(e.getRawX()) - start[0];
-                    int width = Math.max(min, Math.min(max, start[1] + dx));
+                    int total = Math.max(min, Math.min(max, start[1] + dx));
+                    int rail = leftCollapsedRail != null && leftCollapsedRail.getVisibility() == VISIBLE
+                            ? Ui.dp(c, 40) : 0;
+                    int width = Math.max(min, total - rail);
                     LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) leftColumn.getLayoutParams();
-                    lp.width = width;
+                    lp.width = width + rail;
                     leftColumn.setLayoutParams(lp);
                     leftColumnWidth = width;
                     leftDock.setExpandedWidth(width);
@@ -596,7 +605,9 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 }
                 case android.view.MotionEvent.ACTION_UP:
                 case android.view.MotionEvent.ACTION_CANCEL: {
-                    int width = ((LinearLayout.LayoutParams) leftColumn.getLayoutParams()).width;
+                    int rail = leftCollapsedRail != null && leftCollapsedRail.getVisibility() == VISIBLE
+                            ? Ui.dp(c, 40) : 0;
+                    int width = Math.max(min, ((LinearLayout.LayoutParams) leftColumn.getLayoutParams()).width - rail);
                     leftColumnWidth = width;
                     Ui.prefs(c).edit().putInt("editor_dock_left_dp",
                             Math.round(width / c.getResources().getDisplayMetrics().density)).apply();
