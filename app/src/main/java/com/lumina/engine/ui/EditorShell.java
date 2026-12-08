@@ -268,7 +268,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         chrome.addView(root, Ui.match());
 
         root.addView(shield(buildTopBar(c, land), true), Ui.matchWrap());
-        root.addView(shield(buildModeBar(c), true), Ui.matchWrap());
 
         // middle: the LibGDX canvas remains visible through the transparent centre
         FrameLayout middle = new FrameLayout(c);
@@ -285,13 +284,19 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             root.addView(shield(wrapScroll(c, buildTools(c, false), false), true), Ui.matchWrap());
         }
 
+        View runBar = shield(buildRunBar(c), false);
+        FrameLayout.LayoutParams runLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        runLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        runLp.topMargin = Ui.dp(c, 7);
+        middle.addView(runBar, runLp);
+
         indexingChip = Ui.text(c, "  " + Tr.t("indexing", "Indexing files...") + "  ", 12, Ui.TEXT_2);
         indexingChip.setBackground(Ui.rounded(0xCC202328, Ui.dp(c, 12), Ui.BORDER, 1));
         indexingChip.setPadding(Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8), Ui.dp(c, 4));
         indexingChip.setVisibility(GONE);
         FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ilp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        ilp.topMargin = Ui.dp(c, 8);
+        ilp.topMargin = Ui.dp(c, 48);
         middle.addView(indexingChip, ilp);
 
         if (bottomDock != null) bottomDock.setBottomInset(Ui.dp(c, land ? 2 : 4));
@@ -795,6 +800,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             quickScroll.setMinimumWidth(0);
             top.addView(quickScroll, new LinearLayout.LayoutParams(0, Ui.dp(c, 30), 1f));
         }
+        top.addView(Ui.iconButton(c, R.drawable.ic_lumina_search, Tr.t("ui_quick_open", "Buscar"), v -> showCommandPalette()));
         undoBtn = Ui.iconButton(c, R.drawable.ic_lumina_undo, Tr.t("undo", "Undo"), v -> Bridge.gl(() -> Bridge.controls().actionUndo()));
         redoBtn = Ui.iconButton(c, R.drawable.ic_lumina_redo, Tr.t("redo", "Redo"), v -> Bridge.gl(() -> Bridge.controls().actionRedo()));
         Tut.tag(undoBtn, "top:undo");
@@ -820,33 +826,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     // =============================================================== workspace bar
 
-    private LinearLayout buildModeBar(Context c) {
+    /** Compact floating run controls, centered over the viewport (no full-width bar). */
+    private LinearLayout buildRunBar(Context c) {
         LinearLayout bar = Ui.row(c);
-        bar.setBackgroundColor(0xF0181A1E);
-        bar.setPadding(Ui.dp(c, 3), Ui.dp(c, 1), Ui.dp(c, 3), Ui.dp(c, 1));
-        bar.setMinimumHeight(Ui.dp(c, 26));
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(Ui.rounded(0xE61A1D22, Ui.dp(c, 17), Ui.BORDER, 1));
+        bar.setPadding(Ui.dp(c, 5), Ui.dp(c, 3), Ui.dp(c, 5), Ui.dp(c, 3));
         bar.setClickable(true);
-
-        LinearLayout row = Ui.row(c);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(barButton(c, R.drawable.ic_lumina_menu, Tr.t("ui_menu_main", "Menú"), this::showMainMenu));
-        row.addView(barButton(c, R.drawable.ic_lumina_search, Tr.t("ui_quick_open", "Buscar"), v -> showCommandPalette()));
-        mode2DBtn = barButton(c, R.drawable.ic_lumina_layer2d, Tr.t("ui_mode_2d", "2D"), v -> setEditorLayer(true));
-        mode3DBtn = barButton(c, R.drawable.ic_lumina_cube, Tr.t("ui_mode_3d", "3D"), v -> setEditorLayer(false));
-        row.addView(mode2DBtn);
-        row.addView(mode3DBtn);
-        row.addView(barButton(c, R.drawable.ic_lumina_script, Tr.t("ui_mode_script", "Script"), v -> openScript()));
-        row.addView(barButton(c, R.drawable.ic_lumina_gamepad, Tr.t("ui_mode_game", "Juego"), this::showGameMenu));
-        row.addView(barButton(c, R.drawable.ic_lumina_collections, Tr.t("ui_asset_store", "Tienda"), v -> openStore()));
-
-        View scroll = wrapScroll(c, row, false);
-        bar.addView(scroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        View gap = new View(c);
-        gap.setBackgroundColor(Ui.BORDER);
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), Ui.dp(c, 22));
-        glp.setMargins(Ui.dp(c, 4), 0, Ui.dp(c, 4), 0);
-        bar.addView(gap, glp);
 
         runPlayBtn = runButton(c, R.drawable.ic_lumina_play, Tr.t("ui_play", "Ejecutar"), v -> runPlay());
         runPauseBtn = runButton(c, R.drawable.ic_lumina_pause, Tr.t("ui_pause", "Pausar"), v -> togglePause());
@@ -858,7 +844,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         bar.addView(runStopBtn);
         bar.addView(runRestartBtn);
 
-        refreshModeButtons();
         refreshRunButtons();
         return bar;
     }
