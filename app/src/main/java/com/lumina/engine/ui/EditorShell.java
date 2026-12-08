@@ -41,6 +41,7 @@ import com.lumina.engine.ui.panels.PropertiesPanel;
 import com.lumina.engine.ui.panels.SettingsPanel;
 import com.lumina.engine.ui.panels.TeamPanel;
 import com.lumina.engine.ui.panels.TileMapPanel;
+import com.lumina.engine.ui.panels.TimelinePanel;
 import com.lumina.engine.ui.panels.VariablesPanel;
 
 import java.io.File;
@@ -88,6 +89,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public final PluginsPanel plugins;
     public final ProjectSettingsPanel projectSettings;
     public final TileMapPanel tileMap;
+    public final TimelinePanel timeline;
     public final AddItemPanel addItem;
     public final com.lumina.engine.ui.panels.RemotePanel remote;
     public final com.lumina.engine.ui.panels.AiHubPanel aiHub;
@@ -174,12 +176,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         plugins = new PluginsPanel(this);
         projectSettings = new ProjectSettingsPanel(this);
         tileMap = new TileMapPanel(this);
+        timeline = new TimelinePanel(this);
         addItem = new AddItemPanel(this);
         remote = new com.lumina.engine.ui.panels.RemotePanel(this);
         aiHub = new com.lumina.engine.ui.panels.AiHubPanel(this, remote, ai);
         team = new TeamPanel(this);
         com.lumina.engine.team.TeamSceneSync.install();
-        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, groups, animation, joints, variables, files, fileSystem, modelStudio, tileMap, aiHub, git, team, plugins, projectSettings, settings),
+        panels.setNavigator(java.util.Arrays.asList(elements, properties, history, events, groups, animation, timeline, joints, variables, files, fileSystem, modelStudio, tileMap, aiHub, git, team, plugins, projectSettings, settings),
                 p -> { if (com.lumina.engine.remote.RemoteSession.isLocked() && p != files && p != aiHub) togglePanel(p); else showPanel(p); });
         com.lumina.engine.remote.RemoteSession.addListener(sessionListener);
         com.lumina.engine.remote.RemoteClient.get().addListener((st, d) -> applyRemoteLock());
@@ -419,11 +422,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftDock.add(events);
             leftDock.add(groups);
             leftDock.add(animation);
+            leftDock.add(timeline);
             leftDock.add(variables);
             leftDock.add(joints);
             leftDock.add(history);
             leftDock.add(plugins);
-            leftDock.add(tileMap);
             leftDock.add(projectSettings);
             leftDock.setExpandedWidth(leftWidth);
             leftDock.setOnSizeChanged(leftSize);
@@ -443,6 +446,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDock.add(events);
             rightDock.add(groups);
             rightDock.add(animation);
+            rightDock.add(timeline);
             rightDock.add(variables);
             rightDock.add(joints);
             rightDock.add(history);
@@ -2278,6 +2282,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             events.onSelectionChanged();
             groups.onSelectionChanged();
             animation.onSelectionChanged();
+            timeline.onSelectionChanged();
             Bridge.query(() -> {
                 com.badlogic.gdx.scenes.scene2d.Actor a = Bridge.editor().getSelectedActor();
                 return a != null && "true".equals(com.lumina.engine.Helpers.PropertySet.getPropertySet(a).getString("lock"));
@@ -2390,6 +2395,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         events.onSelectionChanged();
         groups.onSelectionChanged();
         animation.onEditorChanged();
+        timeline.onEditorChanged();
         joints.refresh();
         variables.refresh();
         files.onEditorChanged();
