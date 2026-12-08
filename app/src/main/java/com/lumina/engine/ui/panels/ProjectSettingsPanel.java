@@ -12,6 +12,11 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.badlogic.gdx.Input;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.lumina.engine.Helpers.ProjectConfig;
 import com.lumina.engine.R;
 import com.lumina.engine.Views.ProjectDialogs;
 import com.lumina.engine.editor.LibgdxEditor;
@@ -22,6 +27,7 @@ import com.lumina.engine.ui.EditorShell;
 import com.lumina.engine.ui.PanelHost;
 import com.lumina.engine.ui.Tr;
 import com.lumina.engine.ui.Ui;
+import com.lumina.engine.runtime.InputMap;
 
 import java.io.File;
 
@@ -152,6 +158,9 @@ public class ProjectSettingsPanel implements PanelHost.Panel {
                 Tr.t("changeOrienation", "Switch portrait / landscape"), false, v -> changeOrientation()),
                 Ui.margins(Ui.matchWrap(), list.getContext(), 0, 2, 0, 4));
 
+        // ---- input map
+        renderInputMap();
+
         // ---- export identity
         list.addView(section(Tr.t("ui_export_info", "Export info"), R.drawable.ic_lumina_export));
         SharedPreferences ex = shell.activity().getSharedPreferences("export", Context.MODE_PRIVATE);
@@ -187,6 +196,158 @@ public class ProjectSettingsPanel implements PanelHost.Panel {
         v.setMaxLines(2);
         r.addView(v);
         return r;
+    }
+
+    private void renderInputMap() {
+        Context c = list.getContext();
+        list.addView(section(Tr.t("ui_input_map", "Input Map"), R.drawable.ic_lumina_gamepad));
+        JsonObject actions = inputActions();
+        for (String name : actions.keySet()) {
+            JsonArray keys = actions.get(name).isJsonArray() ? actions.getAsJsonArray(name) : new JsonArray();
+            LinearLayout row = Ui.column(c);
+            row.setPadding(Ui.dp(c, 6), Ui.dp(c, 5), Ui.dp(c, 6), Ui.dp(c, 5));
+            row.setBackground(Ui.ripple(0, Ui.dp(c, 8)));
+            TextView n = Ui.text(c, name, 13, Ui.TEXT);
+            TextView k = Ui.text(c, keyList(keys), 11.5f, Ui.TEXT_3);
+            row.addView(n);
+            row.addView(k);
+            row.setOnClickListener(v -> editInputAction(name, keys.deepCopy()));
+            row.setOnLongClickListener(v -> {
+                Dialogs.confirm(c, Tr.t("ui_input_delete", "Delete action"),
+                        Tr.t("ui_input_delete_msg", "Remove this action from the Input Map?") + "\n" + name, null,
+                        () -> {
+                            JsonObject all = inputActions();
+                            all.remove(name);
+                            writeInputActions(all);
+                            refresh();
+                        });
+                return true;
+            });
+            list.addView(row, Ui.matchWrap());
+        }
+        if (actions.size() == 0) {
+            TextView hint = Ui.text(c, Tr.t("ui_input_empty", "No actions. Add one and choose its keys."), 11.5f, Ui.TEXT_3);
+            hint.setPadding(Ui.dp(c, 6), Ui.dp(c, 2), Ui.dp(c, 6), Ui.dp(c, 4));
+            list.addView(hint, Ui.matchWrap());
+        }
+        list.addView(Ui.button(c, R.drawable.ic_lumina_add, Tr.t("ui_input_add", "Add action"), false,
+                v -> Dialogs.input(c, Tr.t("ui_input_add", "Add action"), Tr.t("ui_input_name", "Action name"), "",
+                        Dialogs::checkName, name -> {
+                            JsonObject all = inputActions();
+                            if (all.has(name)) {
+                                Ui.toast(c, Tr.t("ui_input_exists", "That action already exists"));
+                                return;
+                            }
+                            all.add(name, new JsonArray());
+                            writeInputActions(all);
+                            editInputAction(name, new JsonArray());
+                        })),
+                Ui.margins(Ui.matchWrap(), c, 0, 4, 0, 4));
+        TextView usage = Ui.text(c, Tr.t("ui_input_usage", "In scripts: actionPressed(\"jump\") / actionJustPressed(\"jump\")."), 11, Ui.TEXT_3);
+        usage.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), Ui.dp(c, 4));
+        list.addView(usage, Ui.matchWrap());
+    }
+
+    private void editInputAction(String name, JsonArray keys) {
+        Context c = list.getContext();
+        LinearLayout content = Ui.column(c);
+        content.setPadding(Ui.dp(c, 16), Ui.dp(c, 8), Ui.dp(c, 16), Ui.dp(c, 4));
+        final Runnable[] paint = new Runnable[1];
+        paint[0] = () -> {
+            content.removeAllViews();
+            if (keys.size() == 0) {
+                TextView empty = Ui.text(c, Tr.t("ui_input_no_keys", "No keys yet"), 12.5f, Ui.TEXT_3);
+                empty.setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 6));
+                content.addView(empty);
+            }
+            for (int i = 0; i < keys.size(); i++) {
+                final int pos = i;
+                int code;
+                try { code = keys.get(i).getAsInt(); } catch (Throwable t) { continue; }
+                LinearLayout row = Ui.row(c);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(Ui.dp(c, 8), Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8));
+                row.setBackground(Ui.ripple(0, Ui.dp(c, 8)));
+                row.addView(Ui.smallIcon(c, R.drawable.ic_lumina_close, Ui.TEXT_3, 15), new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22)));
+                TextView key = Ui.text(c, InputMap.keyName(code), 14, Ui.TEXT);
+                key.setPadding(Ui.dp(c, 8), 0, 0, 0);
+                row.addView(key, Ui.weight(1));
+                row.setOnClickListener(v -> {
+                    keys.remove(pos);
+                    paint[0].run();
+                });
+                content.addView(row, Ui.matchWrap());
+            }
+            content.addView(Ui.button(c, R.drawable.ic_lumina_add, Tr.t("ui_input_add_key", "Add key"), true,
+                    v -> pickKey(keys, paint[0])), Ui.margins(Ui.matchWrap(), c, 0, 8, 0, 2));
+        };
+        paint[0].run();
+        Dialogs.custom(c, Tr.t("ui_input_keys", "Keys") + " · " + name, content, Tr.t("save", "Save"), () -> {
+            JsonObject all = inputActions();
+            all.add(name, keys);
+            writeInputActions(all);
+            refresh();
+        });
+    }
+
+    private void pickKey(JsonArray keys, Runnable after) {
+        Context c = list.getContext();
+        int[] codes = keyCodes();
+        String[] labels = new String[codes.length];
+        for (int i = 0; i < codes.length; i++) labels[i] = InputMap.keyName(codes[i]);
+        Dialogs.choose(c, Tr.t("ui_input_pick_key", "Choose a key"), labels, i -> {
+            for (JsonElement e : keys) {
+                try { if (e.getAsInt() == codes[i]) return; } catch (Throwable ignored) {}
+            }
+            keys.add(codes[i]);
+            after.run();
+        });
+    }
+
+    private static int[] keyCodes() {
+        int[] letters = {Input.Keys.A, Input.Keys.B, Input.Keys.C, Input.Keys.D, Input.Keys.E, Input.Keys.F, Input.Keys.G,
+                Input.Keys.H, Input.Keys.I, Input.Keys.J, Input.Keys.K, Input.Keys.L, Input.Keys.M, Input.Keys.N,
+                Input.Keys.O, Input.Keys.P, Input.Keys.Q, Input.Keys.R, Input.Keys.S, Input.Keys.T, Input.Keys.U,
+                Input.Keys.V, Input.Keys.W, Input.Keys.X, Input.Keys.Y, Input.Keys.Z};
+        int[] digits = {Input.Keys.NUM_0, Input.Keys.NUM_1, Input.Keys.NUM_2, Input.Keys.NUM_3, Input.Keys.NUM_4,
+                Input.Keys.NUM_5, Input.Keys.NUM_6, Input.Keys.NUM_7, Input.Keys.NUM_8, Input.Keys.NUM_9};
+        int[] extra = {Input.Keys.UP, Input.Keys.DOWN, Input.Keys.LEFT, Input.Keys.RIGHT, Input.Keys.SPACE,
+                Input.Keys.ENTER, Input.Keys.ESCAPE, Input.Keys.TAB, Input.Keys.BACKSPACE, Input.Keys.DEL,
+                Input.Keys.SHIFT_LEFT, Input.Keys.SHIFT_RIGHT, Input.Keys.CONTROL_LEFT, Input.Keys.CONTROL_RIGHT,
+                Input.Keys.ALT_LEFT, Input.Keys.ALT_RIGHT, Input.Keys.HOME, Input.Keys.END, Input.Keys.PAGE_UP,
+                Input.Keys.PAGE_DOWN, Input.Keys.INSERT, Input.Keys.MINUS, Input.Keys.EQUALS, Input.Keys.COMMA,
+                Input.Keys.PERIOD, Input.Keys.SLASH, Input.Keys.SEMICOLON, Input.Keys.APOSTROPHE,
+                Input.Keys.LEFT_BRACKET, Input.Keys.RIGHT_BRACKET, Input.Keys.BACKSLASH, Input.Keys.GRAVE,
+                Input.Keys.F1, Input.Keys.F2, Input.Keys.F3, Input.Keys.F4, Input.Keys.F5, Input.Keys.F6,
+                Input.Keys.F7, Input.Keys.F8, Input.Keys.F9, Input.Keys.F10, Input.Keys.F11, Input.Keys.F12};
+        int[] all = new int[letters.length + digits.length + extra.length];
+        System.arraycopy(letters, 0, all, 0, letters.length);
+        System.arraycopy(digits, 0, all, letters.length, digits.length);
+        System.arraycopy(extra, 0, all, letters.length + digits.length, extra.length);
+        return all;
+    }
+
+    private String keyList(JsonArray keys) {
+        if (keys == null || keys.size() == 0) return Tr.t("ui_input_no_keys", "No keys yet");
+        StringBuilder sb = new StringBuilder();
+        for (JsonElement e : keys) {
+            try {
+                if (sb.length() > 0) sb.append("  ·  ");
+                sb.append(InputMap.keyName(e.getAsInt()));
+            } catch (Throwable ignored) {}
+        }
+        return sb.toString();
+    }
+
+    private JsonObject inputActions() {
+        JsonObject root = ProjectConfig.read(path);
+        return ProjectConfig.object(root, "input");
+    }
+
+    private void writeInputActions(JsonObject actions) {
+        JsonObject root = ProjectConfig.read(path);
+        root.add("input", actions);
+        ProjectConfig.write(path, root);
     }
 
     private void chooseCompiler(String language, String compiler) {

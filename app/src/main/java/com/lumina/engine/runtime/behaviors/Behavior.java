@@ -486,6 +486,16 @@ public abstract class Behavior {
 		return pr;
 	}
 
+	/** Input Map action (configs/project.json "input"): true while any of its keys is held. */
+	public final boolean actionPressed(String action) {
+		return stage != null && stage.actionPressed(action);
+	}
+
+	/** Input Map action (configs/project.json "input"): true only on the frame it went down. */
+	public final boolean actionJustPressed(String action) {
+		return stage != null && stage.actionJustPressed(action);
+	}
+
 	/** Keyboard (desktop/tests): true while any of the key codes of com.badlogic.gdx.Input.Keys is held. */
 	public static boolean keyDown(int... keys) {
 		for (int k : keys) if (Gdx.input.isKeyPressed(k)) return true;

@@ -27,6 +27,14 @@ public abstract class SceneScript {
 	public com.badlogic.gdx.physics.box2d.Joint getJoint(String name){
 		return stage == null ? null : stage.getJoint(name);
 	}
+	/** Input Map action from configs/project.json: true while any of its keys is held. */
+	public boolean actionPressed(String action){
+		return stage != null && stage.actionPressed(action);
+	}
+	/** Input Map action from configs/project.json: true on the frame it went down. */
+	public boolean actionJustPressed(String action){
+		return stage != null && stage.actionJustPressed(action);
+	}
 	public box2dLight.Light findLight(String name){
 		return stage == null ? null : stage.findLight(name);
 	}
