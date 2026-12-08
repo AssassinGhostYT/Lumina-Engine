@@ -486,6 +486,11 @@ public abstract class Behavior {
 		return pr;
 	}
 
+	/** A Godot-style autoload singleton by name, or null. */
+	public final <T> T autoload(String name) {
+		return com.lumina.engine.runtime.Autoload.get(name);
+	}
+
 	/** Input Map action (configs/project.json "input"): true while any of its keys is held. */
 	public final boolean actionPressed(String action) {
 		return stage != null && stage.actionPressed(action);

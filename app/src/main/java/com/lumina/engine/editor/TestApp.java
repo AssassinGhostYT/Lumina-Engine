@@ -812,6 +812,7 @@ public class TestApp implements ApplicationListener {
 		Gdx.app.postRunnable(()->{
 			playPaused = false;
 			if(stage!=null){
+				com.lumina.engine.runtime.Autoload.reset();
 				try {
 					stage.create();
 				} catch(Throwable t) {

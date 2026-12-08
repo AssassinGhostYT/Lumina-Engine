@@ -32,6 +32,7 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.badlogic.gdx.utils.Array;
 import com.lumina.engine.Helpers.Project;
+import com.lumina.engine.runtime.Autoload;
 import com.lumina.engine.runtime.InputMap;
 import com.lumina.engine.runtime.LoadingStage;
 import com.kotcrab.vis.ui.util.ToastManager;
@@ -58,6 +59,8 @@ public class StageImp extends ApplicationAdapter {
 	ToastManager toastManager;
 	Color backgroundColorGdx= Color.WHITE;
 	public Project project;
+	/** Class loader of the project's game classes (the dex in the editor, the APK in an exported game). */
+	ClassLoader gameClassLoader;
 	public PropertySet<String,Object> propertySet;
 	/** Scene name used to open this stage (available to scripts as Engine.SceneName). */
 	public String sceneName = "";
@@ -163,6 +166,7 @@ public class StageImp extends ApplicationAdapter {
 		    project = new Project(Gdx.files.getExternalStoragePath());
 		initDone = true;
 		if(spriteSheetLoader!=null&&assetLoader!=null&&!isMain()){
+			Autoload.ensure(this, gameClassLoader);
 			onCreate();
 			if(sceneScript!=null)
 			sceneScript.onCreate();
@@ -197,6 +201,7 @@ public class StageImp extends ApplicationAdapter {
 			loadComplete = true;
 			onCreateCalled = true;
 			if(assetLoader.isFinished()){
+		    	Autoload.ensure(this, gameClassLoader);
 		    	onCreate();
 			if(sceneScript!=null)
 				sceneScript.onCreate();
@@ -534,6 +539,7 @@ public class StageImp extends ApplicationAdapter {
 		com.lumina.engine.runtime.d3.Sounds3D.resumeAll(); // sounds of the 3D behaviors / B3 blocks paused with the scene
 		if(!loadComplete) return;
 		if(currentStage==null){
+			Autoload.resume();
 			onResume();
 			if(sceneScript!=null)
 				sceneScript.onResume();
@@ -546,6 +552,7 @@ public class StageImp extends ApplicationAdapter {
 		com.lumina.engine.runtime.d3.Sounds3D.pauseAll();
 		if(!loadComplete) return;
 		if(currentStage==null){
+			Autoload.pause();
 			onPause();
 			if(sceneScript!=null)
 				sceneScript.onPause();
@@ -573,6 +580,7 @@ public class StageImp extends ApplicationAdapter {
 			assetLoader.update();
 		if(needsUpdate) return;
 		if(playing) NativeUserGame.update(Math.min(Gdx.graphics.getDeltaTime(), 0.1f));
+		if(playing) Autoload.update(Math.min(Gdx.graphics.getDeltaTime(), 0.1f));
 		syncScreenSize();
 		if(preferences==null)
 		    preferences = Gdx.app.getPreferences("prefs");
@@ -586,6 +594,7 @@ public class StageImp extends ApplicationAdapter {
 		Gdx.gl.glClearColor(bg.r,bg.g,bg.b,bg.a);
 		Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 		if(loadComplete&&(!onCreateCalled)){
+			Autoload.ensure(this, gameClassLoader);
 			onCreate();
 			if(sceneScript!=null)
 				sceneScript.onCreate();
@@ -1037,6 +1046,7 @@ public class StageImp extends ApplicationAdapter {
 			java.lang.reflect.Constructor<?> constructor = playerClass.getConstructor();
 			StageImp imp = ((StageImp)constructor.newInstance()).setAssetsLoader(projectAssetLoader).setProject(project).setSpriteSheetLoader(spriteSheetLoader).setPropertySet(set);
 			imp.sceneName = scene == null ? "" : scene;
+			imp.gameClassLoader = playerClass.getClassLoader();
 			file.setWritable(true);
 			return imp;
 		} catch(Throwable e){
