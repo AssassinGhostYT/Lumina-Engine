@@ -147,7 +147,7 @@ public class ProjectsHomeView extends FrameLayout {
     /** XML texts -> translated (keys derived from the English text). */
     private static final String[][] XML_KEYS = {
             {"Projects", "home_tab_projects"}, {"Learn", "home_tab_learn"}, {"Templates", "home_tab_templates"},
-            {"Community", "home_tab_community"}, {"Settings", "home_tab_settings"}, {"Open", "home_open"},
+            {"Community", "home_tab_community"}, {"Settings", "home_tab_settings"}, {"Import", "import"},
             {"New project", "home_new_project"}, {"Search projects...", "home_search"}, {"No projects yet", "home_no_projects"},
             {"Templates & Examples", "home_templates_title"}, {"Jumpstart your game with ready-to-run starter projects and engine features", "home_templates_sub"},
             {"Learn by making games", "home_learn_title"}, {"(Experimental)", "home_experimental"}, {"Interactive tutorials guide every tap, step by step", "home_learn_sub"},
@@ -425,7 +425,6 @@ public class ProjectsHomeView extends FrameLayout {
 
     private void showProjectMenu(File project, View anchor) {
         PopupMenu menu = new PopupMenu(activity, anchor);
-        menu.getMenu().add(0, 1, 0, T("open", "Open"));
         menu.getMenu().add(0, 5, 1, T("home_edit_project", "Edit project"));
         menu.getMenu().add(0, 7, 2, T("home_change_icon", "Change icon"));
         menu.getMenu().add(0, 6, 3, T("ui_duplicate", "Duplicate"));
@@ -437,7 +436,6 @@ public class ProjectsHomeView extends FrameLayout {
                 case 5: ProjectDialogs.edit(activity, project, this::refresh); break;
                 case 7: host.changeProjectIcon(project); break;
                 case 6: ProjectDialogs.duplicate(activity, project, this::refresh); break;
-                case 1: openProject(project); break;
                 case 2: host.exportProject(project); break;
                 case 3: host.backupProject(project); break;
                 case 4: confirmDelete(project); break;

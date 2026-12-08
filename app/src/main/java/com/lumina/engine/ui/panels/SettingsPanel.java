@@ -4,9 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
-import android.text.InputType;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -14,7 +12,6 @@ import android.widget.TextView;
 import androidx.appcompat.widget.SwitchCompat;
 
 import com.lumina.engine.CodeEditor.EditorThemes;
-import com.lumina.engine.Helpers.PropertySet;
 import com.lumina.engine.MainActivity;
 import com.lumina.engine.R;
 import com.lumina.engine.csharp.CSharpRuntime;
@@ -121,87 +118,6 @@ public class SettingsPanel implements PanelHost.Panel {
             themeView.setText(name);
         }));
         col.addView(themeView, Ui.matchWrap());
-
-        col.addView(Ui.text(c, Tr.t("ui_compiler", "Compilador del proyecto"), 13, Ui.TEXT_2));
-        String compilerValue = p.getString("compiler", "javac");
-        try {
-            if (Bridge.ready()) {
-                String root = Bridge.editor().getProject().getPath();
-                java.io.File cfg = new java.io.File(root, "configs/project.json");
-                if (cfg.isFile() && cfg.getName().equals("project.json") && cfg.length() > 0) {
-                    String raw = com.lumina.engine.Helpers.FileUtil.readFile(cfg.getAbsolutePath());
-                    if (raw.contains("\"compiler\": \"ndk-clang\"")) compilerValue = "ndk-clang";
-                    else if (raw.contains("\"compiler\": \"roslyn\"")) compilerValue = "roslyn";
-                }
-            }
-        } catch (Throwable ignored) {}
-        TextView comp = chooser(c, compilerValue);
-        comp.setOnClickListener(v -> Dialogs.choose(c, Tr.t("ui_compiler", "Compilador del proyecto"), new String[]{"javac (Java)", "ecj (Java)", "ndk-clang (C++)", "roslyn (C#)"}, i -> {
-            String s = i == 0 ? "javac" : (i == 1 ? "ecj" : (i == 2 ? "ndk-clang" : "roslyn"));
-            p.edit().putString("compiler", s).apply();
-            comp.setText(s);
-        }));
-        col.addView(comp, Ui.matchWrap());
-
-        // ---- scene (logic size)
-        col.addView(Ui.sectionLabel(c, Tr.t("ui_scene", "Scene")));
-        TextView hint = Ui.text(c, Tr.t("ui_logic_hint", "Game screen size in world units (the red frame on the canvas)."), 12, Ui.TEXT_3);
-        col.addView(hint);
-        LinearLayout wh = Ui.row(c);
-        EditText w = Ui.input(c, "", "W");
-        EditText h = Ui.input(c, "", "H");
-        int num = InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL;
-        w.setInputType(num);
-        h.setInputType(num);
-        wh.addView(w, Ui.weight(1));
-        LinearLayout.LayoutParams hl = Ui.weight(1);
-        hl.setMarginStart(Ui.dp(c, 8));
-        wh.addView(h, hl);
-        LinearLayout apply = Ui.button(c, R.drawable.ic_lumina_check, Tr.t("ui_apply", "Apply"), true, v -> {
-            try {
-                float a = Float.parseFloat(w.getText().toString()), b = Float.parseFloat(h.getText().toString());
-                // stored convention: the first number is the LONG side (a smaller one would reverse the frame and the game)
-                final float fw = Math.max(a, b), fh = Math.min(a, b);
-                w.setText(String.valueOf(fw));
-                h.setText(String.valueOf(fh));
-                Bridge.gl(() -> {
-                    Bridge.editor().setLogicalWH(fw, fh);
-                    Bridge.editor().saveConfig();
-                });
-                Ui.toast(c, Tr.t("saved", "Saved"));
-            } catch (Exception e) {
-                Ui.toast(c, Tr.t("ui_number", "Enter a number"));
-            }
-        });
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-2, Ui.dp(c, 38));
-        al.setMarginStart(Ui.dp(c, 8));
-        wh.addView(apply, al);
-        col.addView(wh, Ui.margins(Ui.matchWrap(), c, 0, 6, 0, 0));
-        // when the red frame looks reversed (wide in a portrait game or the other way round): exchange the two numbers
-        LinearLayout swapBtn = Ui.button(c, R.drawable.ic_lumina_flip, Tr.t("ui_swap_size", "Swap width and height"), false, v -> {
-            if (!Bridge.ready()) return;
-            Bridge.query(() -> {
-                Bridge.editor().swapLogicSize();
-                PropertySet<String, Object> cfg = Bridge.editor().getConfig();
-                return new String[]{cfg.getString("logicWidth"), cfg.getString("logicHeight")};
-            }, r -> {
-                w.setText(r[0]);
-                h.setText(r[1]);
-                Ui.toast(c, Tr.t("saved", "Saved"));
-            });
-        });
-        col.addView(swapBtn, Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 38)), c, 0, 6, 0, 0));
-        if (Bridge.ready()) Bridge.query(() -> {
-            PropertySet<String, Object> cfg = Bridge.editor().getConfig();
-            return new String[]{cfg.getString("logicWidth"), cfg.getString("logicHeight"), String.valueOf(Bridge.editor().isLandscape())};
-        }, r -> {
-            w.setText(r[0]);
-            h.setText(r[1]);
-            boolean land = Boolean.parseBoolean(r[2]);
-            // same labels as the old dialog: values are swapped in portrait
-            w.setHint(land ? "Width" : "Height");
-            h.setHint(land ? "Height" : "Width");
-        });
 
         // ---- AI
         col.addView(Ui.sectionLabel(c, Tr.t("ui_ai", "AI assistant")));

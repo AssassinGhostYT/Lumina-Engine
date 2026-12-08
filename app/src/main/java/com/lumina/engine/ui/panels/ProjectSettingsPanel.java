@@ -12,7 +12,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.lumina.engine.Helpers.PropertySet;
 import com.lumina.engine.R;
 import com.lumina.engine.Views.ProjectDialogs;
 import com.lumina.engine.editor.LibgdxEditor;
@@ -25,7 +24,6 @@ import com.lumina.engine.ui.Tr;
 import com.lumina.engine.ui.Ui;
 
 import java.io.File;
-import java.util.Arrays;
 
 /** Godot-style Project Settings dock: application, display and export values. */
 public class ProjectSettingsPanel implements PanelHost.Panel {
@@ -45,9 +43,8 @@ public class ProjectSettingsPanel implements PanelHost.Panel {
 
     @Override
     public View[] headerActions(Context c) {
-        View edit = Ui.iconButton(c, R.drawable.ic_lumina_edit, Tr.t("home_edit_project", "Edit project"), v -> editProject(c));
         View refresh = Ui.iconButton(c, R.drawable.ic_lumina_refresh, Tr.t("ui_refresh", "Refresh"), v -> refresh());
-        return new View[]{edit, refresh};
+        return new View[]{refresh};
     }
 
     @Override
@@ -120,9 +117,12 @@ public class ProjectSettingsPanel implements PanelHost.Panel {
         list.addView(row(Tr.t("ui_path", "Path"), path));
         list.addView(row(Tr.t("ui_scenes", "Scenes"), String.valueOf(scenes)));
         list.addView(row(Tr.t("ui_project_size", "Size"), human(size)));
-        if (!language.isEmpty()) list.addView(row(Tr.t("ui_language", "Language"), language + (compiler.isEmpty() ? "" : " · " + compiler)));
+        if (!language.isEmpty()) list.addView(row(Tr.t("ui_language", "Language"), language));
+        list.addView(Ui.button(list.getContext(), R.drawable.ic_lumina_code,
+                Tr.t("ui_compiler", "Compiler") + ": " + (compiler.isEmpty() ? "—" : compiler), false,
+                v -> chooseCompiler(language, compiler)), Ui.margins(Ui.matchWrap(), list.getContext(), 0, 6, 0, 4));
         list.addView(Ui.button(list.getContext(), R.drawable.ic_lumina_edit, Tr.t("home_edit_project", "Edit project"), true,
-                v -> editProject(list.getContext())), Ui.margins(Ui.matchWrap(), list.getContext(), 0, 6, 0, 4));
+                v -> editProject(list.getContext())), Ui.margins(Ui.matchWrap(), list.getContext(), 0, 2, 0, 4));
 
         // ---- display
         list.addView(section(Tr.t("ui_display", "Display"), R.drawable.ic_lumina_screen_rotation));
@@ -153,7 +153,7 @@ public class ProjectSettingsPanel implements PanelHost.Panel {
                 Ui.margins(Ui.matchWrap(), list.getContext(), 0, 2, 0, 4));
 
         // ---- export identity
-        list.addView(section(Tr.t("ui_export", "Export"), R.drawable.ic_lumina_export));
+        list.addView(section(Tr.t("ui_export_info", "Export info"), R.drawable.ic_lumina_export));
         SharedPreferences ex = shell.activity().getSharedPreferences("export", Context.MODE_PRIVATE);
         String pkg = ex.getString(path + R.id.package_name, "");
         String version = ex.getString(path + R.id.version_name, "");
@@ -161,13 +161,6 @@ public class ProjectSettingsPanel implements PanelHost.Panel {
         list.addView(row(Tr.t("export_name", "App name"), appName.isEmpty() ? name : appName));
         list.addView(row(Tr.t("export_package", "Package name"), pkg.isEmpty() ? "—" : pkg));
         list.addView(row(Tr.t("export_version_name", "Version"), version.isEmpty() ? "1.0" : version));
-        list.addView(Ui.button(list.getContext(), R.drawable.ic_lumina_export, Tr.t("ui_export", "Export APK/AAB"), false,
-                v -> shell.exportProject()), Ui.margins(Ui.matchWrap(), list.getContext(), 0, 6, 0, 4));
-
-        // ---- tools
-        list.addView(section(Tr.t("ui_editor", "Editor"), R.drawable.ic_lumina_widgets));
-        list.addView(Ui.button(list.getContext(), R.drawable.ic_lumina_settings, Tr.t("settings", "Settings"), false,
-                v -> shell.showPanel(shell.settings)), Ui.margins(Ui.matchWrap(), list.getContext(), 0, 4, 0, 4));
     }
 
     private View section(String title, int icon) {
@@ -194,6 +187,42 @@ public class ProjectSettingsPanel implements PanelHost.Panel {
         v.setMaxLines(2);
         r.addView(v);
         return r;
+    }
+
+    private void chooseCompiler(String language, String compiler) {
+        Context c = list.getContext();
+        String[] labels = {"javac (Java)", "ecj (Java)", "ndk-clang (C++)", "roslyn (C#)"};
+        String[] values = {"javac", "ecj", "ndk-clang", "roslyn"};
+        int selected = 0;
+        for (int i = 0; i < values.length; i++) if (values[i].equals(compiler)) selected = i;
+        final int current = selected;
+        Dialogs.choose(c, Tr.t("ui_compiler", "Compiler"), labels, i -> {
+            if (i == current) return;
+            String value = values[i];
+            try {
+                File cfg = new File(path, "configs/project.json");
+                cfg.getParentFile().mkdirs();
+                String raw = cfg.isFile() ? com.lumina.engine.Helpers.FileUtil.readFile(cfg.getAbsolutePath()) : "";
+                com.google.gson.JsonObject json;
+                try {
+                    json = raw.trim().isEmpty() ? new com.google.gson.JsonObject()
+                            : com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+                } catch (Throwable t) {
+                    json = new com.google.gson.JsonObject();
+                }
+                if (!json.has("language")) {
+                    String lang = language == null || language.isEmpty()
+                            ? (value.equals("ndk-clang") ? "cpp" : value.equals("roslyn") ? "csharp" : "java")
+                            : language;
+                    json.addProperty("language", lang);
+                }
+                json.addProperty("compiler", value);
+                com.lumina.engine.Helpers.FileUtil.writeFile(cfg.getAbsolutePath(), json.toString());
+                refresh();
+            } catch (Throwable t) {
+                Ui.toast(c, Tr.t("ui_failed", "Failed") + ": " + t.getMessage());
+            }
+        });
     }
 
     private void applySize() {

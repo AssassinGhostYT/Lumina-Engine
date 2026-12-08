@@ -996,33 +996,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         });
     }
 
-    private void openStore() {
-        activity.startActivity(new android.content.Intent(activity, com.lumina.engine.store.StoreActivity.class));
-    }
-
-    public void exportProject() { exportCurrentProject(); }
-
-    private void exportCurrentProject() {
-        if (!(activity instanceof com.lumina.engine.EditorActivity)) return;
-        Bridge.query(() -> Bridge.editor() == null ? null : new java.io.File(Bridge.editor().getProject().getPath()), f -> {
-            if (f != null) ((com.lumina.engine.EditorActivity) activity).exportProject(f);
-        });
-    }
-
-    private void showMainMenu(View anchor) {
-        new IconMenu(activity)
-                .add(R.drawable.ic_lumina_home, Ui.ACCENT, Tr.t("ui_home_projects", "Inicio / Proyectos"), this::exitProject)
-                .add(R.drawable.ic_lumina_save, Ui.TEXT_2, Tr.t("save", "Guardar"), this::save)
-                .add(R.drawable.ic_lumina_export, 0xFFFFB74D, Tr.t("ui_export", "Exportar APK/AAB"), this::exportCurrentProject)
-                .divider()
-                .add(R.drawable.ic_lumina_settings, Ui.TEXT_2, Tr.t("settings", "Ajustes"), () -> showPanel(settings))
-                .add(R.drawable.ic_lumina_collections, 0xFF81C784, Tr.t("ui_asset_store", "Tienda de Assets"), this::openStore)
-                .add(R.drawable.ic_lumina_widgets, 0xFF4DD0E1, Tr.t("ui_plugins", "Plugins"), () -> showPanel(plugins))
-                .add(R.drawable.ic_lumina_settings, 0xFF90CAF9, Tr.t("ui_project_settings", "Project Settings"), () -> showPanel(projectSettings))
-                .add(R.drawable.ic_lumina_help, Ui.TEXT_2, Tr.t("ui_help", "Ayuda"), () -> com.lumina.engine.ui.Help.show(activity))
-                .show(anchor);
-    }
-
     /** Godot-style quick open and command palette (search field + scene/file/command results). */
     public void showCommandPalette() {
         final java.util.ArrayList<CommandPalette.Item> items = new java.util.ArrayList<>();
@@ -1032,7 +1005,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_refresh, Ui.TEXT_2, Tr.t("ui_restart", "Reiniciar"), Tr.t("ui_command", "Comando"), this::restartGame));
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_undo, Ui.TEXT_2, Tr.t("undo", "Deshacer"), Tr.t("ui_command", "Comando"), () -> Bridge.gl(() -> Bridge.controls().actionUndo())));
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_redo, Ui.TEXT_2, Tr.t("redo", "Rehacer"), Tr.t("ui_command", "Comando"), () -> Bridge.gl(() -> Bridge.controls().actionRedo())));
-        items.add(new CommandPalette.Item(R.drawable.ic_lumina_export, 0xFFFFB74D, Tr.t("ui_export", "Exportar APK/AAB"), Tr.t("ui_command", "Comando"), this::exportCurrentProject));
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_settings, Ui.TEXT_2, Tr.t("settings", "Ajustes"), Tr.t("ui_panel", "Panel"), () -> showPanel(settings)));
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_settings, 0xFF90CAF9, Tr.t("ui_project_settings", "Ajustes del proyecto"), Tr.t("ui_panel", "Panel"), () -> showPanel(projectSettings)));
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_widgets, 0xFF4DD0E1, Tr.t("ui_plugins", "Plugins"), Tr.t("ui_panel", "Panel"), () -> showPanel(plugins)));
@@ -1093,8 +1065,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     private void showGameMenu(View anchor) {
         new IconMenu(activity)
-                .add(R.drawable.ic_lumina_play, Ui.SUCCESS, Tr.t("ui_run_game", "Ejecutar juego"), this::play)
-                .add(R.drawable.ic_lumina_export, 0xFFFFB74D, Tr.t("ui_export", "Exportar APK/AAB"), this::exportCurrentProject)
                 .add(R.drawable.ic_lumina_settings, Ui.TEXT_2, Tr.t("ui_game_settings", "Ajustes del juego"), () -> {
                     Bridge.query(() -> {
                         LibgdxEditor e = Bridge.editor();
@@ -1210,7 +1180,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 .show(anchor);
     }
 
-    /** Scene tools as icon buttons: color, lights, orientation, logs, settings, help. */
+    /** Scene tools as icon buttons: color, lights, logs, settings and asset helpers. */
     private void addSceneTools(Context c, LinearLayout into) {
         if (!inPrefabMode()) {
             ImageView scenes = Ui.iconButton(c, R.drawable.ic_lumina_scenes, Tr.t("scenes", "Scenes"), v -> showScenesMenu(v));
@@ -1228,14 +1198,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         }));
         light.setImageTintList(ColorStateList.valueOf(0xFFFFEE58));
         into.addView(light);
-        ImageView rot = Ui.iconButton(c, R.drawable.ic_lumina_screen_rotation, Tr.t("changeOrienation", "Switch portrait / landscape"), v ->
-                Dialogs.confirm(activity, Tr.t("changeOrienation", "Change orientation"),
-                        Tr.t("editorRestartNote", "The scenes will be saved and reopened."), null,
-                        () -> Bridge.gl(() -> Bridge.controls().actionToggleOrientation())));
-        into.addView(rot);
-        ImageView code = Ui.iconButton(c, R.drawable.ic_lumina_code, Tr.t("ui_code", "Código y archivos"), v -> showPanel(files));
-        code.setImageTintList(ColorStateList.valueOf(0xFF64B5F6));
-        into.addView(code);
         into.addView(Ui.iconButton(c, R.drawable.ic_lumina_logs, Tr.t("ui_logs", "Logs"), v -> { files.openLogs(); showPanel(files); }));
         ImageView set = Ui.iconButton(c, R.drawable.ic_lumina_settings, Tr.t("settings", "Settings"), v -> showPanel(settings));
         Tut.tag(set, "tool:settings");
@@ -1249,7 +1211,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 Bridge.query(() -> Bridge.editor().getProject().getPath(), p -> StringsDialog.show(activity, new java.io.File(p))));
         trs.setImageTintList(ColorStateList.valueOf(0xFF4DD0E1));
         into.addView(trs);
-        into.addView(Ui.iconButton(c, R.drawable.ic_lumina_help, Tr.t("ui_help", "Help"), v -> Help.show(activity)));
     }
 
     private LinearLayout buildTabsBar(Context c) {
