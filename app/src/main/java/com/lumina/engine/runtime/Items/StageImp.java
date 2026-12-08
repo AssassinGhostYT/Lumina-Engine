@@ -32,6 +32,7 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.badlogic.gdx.utils.Array;
 import com.lumina.engine.Helpers.Project;
+import com.lumina.engine.runtime.InputMap;
 import com.lumina.engine.runtime.LoadingStage;
 import com.kotcrab.vis.ui.util.ToastManager;
 import com.lumina.engine.runtime.Utils.*;
@@ -867,6 +868,16 @@ public class StageImp extends ApplicationAdapter {
 	
 	public boolean isPlaying(){
 		return playing;
+	}
+
+	/** True while any key of the Input Map action is held (configs/project.json "input"). */
+	public boolean actionPressed(String action){
+		return InputMap.isPressed(project, action);
+	}
+
+	/** True only on the frame the key of the Input Map action went down. */
+	public boolean actionJustPressed(String action){
+		return InputMap.isJustPressed(project, action);
 	}
 	
 	public boolean checkCollision(PlayerItem p1,PlayerItem p2){
