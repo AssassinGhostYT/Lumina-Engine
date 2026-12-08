@@ -97,7 +97,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     private ImageView undoBtn, redoBtn, lockBtn, uniformBtn;
     /** Workspace bar (menu, 2D/3D, script, game, store) and its run controls. */
-    private LinearLayout mode2DBtn, mode3DBtn;
+    private LinearLayout mode2DBtn, mode25DBtn, mode3DBtn;
     private ImageView runPlayBtn, runPauseBtn, runStopBtn, runRestartBtn;
     /** Floating Pause/Stop bar shown over the game while the editor chrome is hidden. */
     private LinearLayout playOverlay;
@@ -800,7 +800,6 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             quickScroll.setMinimumWidth(0);
             top.addView(quickScroll, new LinearLayout.LayoutParams(0, Ui.dp(c, 30), 1f));
         }
-        top.addView(Ui.iconButton(c, R.drawable.ic_lumina_search, Tr.t("ui_quick_open", "Buscar"), v -> showCommandPalette()));
         undoBtn = Ui.iconButton(c, R.drawable.ic_lumina_undo, Tr.t("undo", "Undo"), v -> Bridge.gl(() -> Bridge.controls().actionUndo()));
         redoBtn = Ui.iconButton(c, R.drawable.ic_lumina_redo, Tr.t("redo", "Redo"), v -> Bridge.gl(() -> Bridge.controls().actionRedo()));
         Tut.tag(undoBtn, "top:undo");
@@ -826,13 +825,29 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     // =============================================================== workspace bar
 
-    /** Compact floating run controls, centered over the viewport (no full-width bar). */
+    /** Compact floating editor bar, centered over the viewport (never full width). */
     private LinearLayout buildRunBar(Context c) {
         LinearLayout bar = Ui.row(c);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackground(Ui.rounded(0xE61A1D22, Ui.dp(c, 17), Ui.BORDER, 1));
         bar.setPadding(Ui.dp(c, 5), Ui.dp(c, 3), Ui.dp(c, 5), Ui.dp(c, 3));
         bar.setClickable(true);
+
+        bar.addView(compactIconButton(c, R.drawable.ic_lumina_search, Tr.t("ui_quick_open", "Buscar"), v -> showCommandPalette()));
+        mode2DBtn = barButton(c, R.drawable.ic_lumina_layer2d, Tr.t("ui_mode_2d", "2D"), v -> setEditorLayer(true));
+        mode25DBtn = barButton(c, R.drawable.ic_lumina_layers, Tr.t("ui_mode_25d", "2.5D"), v -> setEditorView(25));
+        mode3DBtn = barButton(c, R.drawable.ic_lumina_cube, Tr.t("ui_mode_3d", "3D"), v -> setEditorView(3));
+        bar.addView(mode2DBtn);
+        bar.addView(mode25DBtn);
+        bar.addView(mode3DBtn);
+        bar.addView(barButton(c, R.drawable.ic_lumina_script, Tr.t("ui_mode_script", "Script"), v -> openScript()));
+        bar.addView(barButton(c, R.drawable.ic_lumina_gamepad, Tr.t("ui_mode_game", "Juego"), this::showGameMenu));
+
+        View sep = new View(c);
+        sep.setBackgroundColor(Ui.BORDER);
+        LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), Ui.dp(c, 20));
+        sepLp.setMargins(Ui.dp(c, 6), 0, Ui.dp(c, 6), 0);
+        bar.addView(sep, sepLp);
 
         runPlayBtn = runButton(c, R.drawable.ic_lumina_play, Tr.t("ui_play", "Ejecutar"), v -> runPlay());
         runPauseBtn = runButton(c, R.drawable.ic_lumina_pause, Tr.t("ui_pause", "Pausar"), v -> togglePause());
@@ -844,8 +859,20 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         bar.addView(runStopBtn);
         bar.addView(runRestartBtn);
 
+        refreshModeButtons();
         refreshRunButtons();
         return bar;
+    }
+
+    /** Small square icon button used by the floating bar (the search stays deliberately slim). */
+    private ImageView compactIconButton(Context c, int icon, String label, View.OnClickListener click) {
+        ImageView b = Ui.iconButton(c, icon, label, click);
+        int size = Ui.dp(c, 24);
+        b.setPadding(Ui.dp(c, 3), Ui.dp(c, 3), Ui.dp(c, 3), Ui.dp(c, 3));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        lp.setMargins(Ui.dp(c, 0), 0, Ui.dp(c, 2), 0);
+        b.setLayoutParams(lp);
+        return b;
     }
 
     private LinearLayout barButton(Context c, int icon, String label, View.OnClickListener click) {
@@ -891,18 +918,24 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     }
 
     private void refreshModeButtons() {
-        if (mode2DBtn == null || mode3DBtn == null || !Bridge.ready()) return;
+        if (mode2DBtn == null || mode25DBtn == null || mode3DBtn == null || !Bridge.ready()) return;
         Bridge.query(() -> {
             LibgdxEditor e = Bridge.editor();
             if (e == null) return null;
             boolean is3d = e.is3DScene() || e.is25DScene();
             boolean edit2d = e.get3D() != null && e.get3D().edit2D;
-            return new int[]{is3d ? 1 : 0, edit2d ? 1 : 0};
+            boolean flat = e.get3D() != null && e.get3D().pitch == 0 && e.get3D().yaw == 0;
+            return new int[]{is3d ? 1 : 0, edit2d ? 1 : 0, flat ? 1 : 0};
         }, st -> {
             if (st == null) return;
-            boolean is3d = st[0] == 1, edit2d = st[1] == 1;
-            setBarSelected(mode2DBtn, !is3d || edit2d);
-            setBarSelected(mode3DBtn, is3d && !edit2d);
+            boolean is3d = st[0] == 1, edit2d = st[1] == 1, flat = st[2] == 1;
+            boolean twoD = !is3d || edit2d;
+            boolean twoFive = is3d && !edit2d && flat;
+            boolean threeD = is3d && !edit2d && !flat;
+            setBarSelected(mode2DBtn, twoD);
+            setBarSelected(mode25DBtn, twoFive);
+            setBarSelected(mode3DBtn, threeD);
+            mode25DBtn.setAlpha(is3d ? 1f : 0.4f);
             mode3DBtn.setAlpha(is3d ? 1f : 0.4f);
         });
     }
@@ -921,6 +954,31 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         }, result -> {
             if (result == null) return;
             if (result == 0) Ui.toast(activity, Tr.t("ui_scene_2d_only", "Esta escena es 2D"));
+            refreshModeButtons();
+            refresh3DButtons();
+        });
+    }
+
+    /** 2.5D = straight-on orthographic 3D view; 3D = perspective 3D world. */
+    private void setEditorView(int view) {
+        Bridge.query(() -> {
+            LibgdxEditor e = Bridge.editor();
+            if (e == null || e.get3D() == null) return 0;
+            com.lumina.engine.editor.three.Editor3D v = e.get3D();
+            v.setEdit2D(false);
+            if (view == 25) {
+                v.setOrthographic(true);
+                v.viewFrontFlat();
+            } else {
+                v.setOrthographic(false);
+                v.viewPerspective();
+            }
+            return 1;
+        }, ok -> {
+            if (ok == null || ok == 0) {
+                Ui.toast(activity, Tr.t("ui_scene_2d_only", "Esta escena es 2D"));
+                return;
+            }
             refreshModeButtons();
             refresh3DButtons();
         });
