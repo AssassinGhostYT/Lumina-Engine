@@ -19,6 +19,7 @@ public class MainActivity extends AndroidApplication {
 				requestPermissions(new String[] {Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1000);
 			}
 		}
+		com.lumina.engine.runtime.Autoload.reset();
 		AndroidApplicationConfiguration configuration= new AndroidApplicationConfiguration();
 		configuration.depth = 24; // 3D scenes: no z-fighting between close surfaces
 		StageImp dex = StageImp.getFromDex((getIntent().hasExtra("path")&&(!getIntent().getStringExtra("path").equals("")))?getIntent().getStringExtra("path"):firstGameDir(),

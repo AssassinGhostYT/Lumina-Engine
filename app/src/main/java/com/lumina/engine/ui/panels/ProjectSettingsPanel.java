@@ -161,6 +161,9 @@ public class ProjectSettingsPanel implements PanelHost.Panel {
         // ---- input map
         renderInputMap();
 
+        // ---- autoload
+        renderAutoload();
+
         // ---- export identity
         list.addView(section(Tr.t("ui_export_info", "Export info"), R.drawable.ic_lumina_export));
         SharedPreferences ex = shell.activity().getSharedPreferences("export", Context.MODE_PRIVATE);
@@ -246,6 +249,109 @@ public class ProjectSettingsPanel implements PanelHost.Panel {
         TextView usage = Ui.text(c, Tr.t("ui_input_usage", "In scripts: actionPressed(\"jump\") / actionJustPressed(\"jump\")."), 11, Ui.TEXT_3);
         usage.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), Ui.dp(c, 4));
         list.addView(usage, Ui.matchWrap());
+    }
+
+    private void renderAutoload() {
+        Context c = list.getContext();
+        list.addView(section(Tr.t("ui_autoload", "Autoload"), R.drawable.ic_lumina_code));
+        JsonArray entries = autoloadEntries();
+        for (JsonElement e : entries) {
+            if (!e.isJsonObject()) continue;
+            JsonObject entry = e.getAsJsonObject();
+            String name = ProjectConfig.string(entry, "name", "");
+            String cls = ProjectConfig.string(entry, "class", "");
+            LinearLayout row = Ui.column(c);
+            row.setPadding(Ui.dp(c, 6), Ui.dp(c, 5), Ui.dp(c, 6), Ui.dp(c, 5));
+            row.setBackground(Ui.ripple(0, Ui.dp(c, 8)));
+            row.addView(Ui.text(c, name, 13, Ui.TEXT));
+            row.addView(Ui.text(c, cls, 11.5f, Ui.TEXT_3));
+            row.setOnClickListener(v -> editAutoload(name, cls));
+            row.setOnLongClickListener(v -> {
+                Dialogs.confirm(c, Tr.t("ui_autoload_delete", "Delete autoload"),
+                        Tr.t("ui_autoload_delete_msg", "Remove this autoload?") + "\n" + name, null, () -> {
+                            JsonArray out = new JsonArray();
+                            for (JsonElement x : autoloadEntries()) {
+                                if (!x.isJsonObject()) continue;
+                                JsonObject o = x.getAsJsonObject();
+                                if (name.equals(ProjectConfig.string(o, "name", ""))) continue;
+                                out.add(o);
+                            }
+                            writeAutoload(out);
+                            refresh();
+                        });
+                return true;
+            });
+            list.addView(row, Ui.matchWrap());
+        }
+        if (entries.size() == 0) {
+            TextView hint = Ui.text(c, Tr.t("ui_autoload_empty", "No autoloads. Add a Java class that extends AutoloadScript."), 11.5f, Ui.TEXT_3);
+            hint.setPadding(Ui.dp(c, 6), Ui.dp(c, 2), Ui.dp(c, 6), Ui.dp(c, 4));
+            list.addView(hint, Ui.matchWrap());
+        }
+        list.addView(Ui.button(c, R.drawable.ic_lumina_add, Tr.t("ui_autoload_add", "Add autoload"), false,
+                v -> editAutoload(null, "")), Ui.margins(Ui.matchWrap(), c, 0, 4, 0, 4));
+        TextView usage = Ui.text(c, Tr.t("ui_autoload_usage", "In scripts: Autoload.get(\"GameState\") or autoload(\"GameState\")."),
+                11, Ui.TEXT_3);
+        usage.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), Ui.dp(c, 4));
+        list.addView(usage, Ui.matchWrap());
+    }
+
+    private void editAutoload(String oldName, String oldClass) {
+        Context c = list.getContext();
+        LinearLayout content = Ui.column(c);
+        content.setPadding(Ui.dp(c, 16), Ui.dp(c, 8), Ui.dp(c, 16), Ui.dp(c, 4));
+        TextView nameLabel = Ui.text(c, Tr.t("ui_autoload_name", "Name"), 11.5f, Ui.TEXT_3);
+        nameLabel.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 4));
+        content.addView(nameLabel);
+        EditText name = Ui.input(c, oldName == null ? "" : oldName, "GameState");
+        content.addView(name, Ui.matchWrap());
+        TextView classLabel = Ui.text(c, Tr.t("ui_autoload_class", "Java class"), 11.5f, Ui.TEXT_3);
+        classLabel.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 4));
+        content.addView(classLabel);
+        EditText cls = Ui.input(c, oldClass == null ? "" : oldClass, "com.example.GameState");
+        content.addView(cls, Ui.matchWrap());
+        TextView hint = Ui.text(c, Tr.t("ui_autoload_hint", "Must extend com.lumina.engine.runtime.AutoloadScript."), 11, Ui.TEXT_3);
+        hint.setPadding(0, Ui.dp(c, 6), 0, 0);
+        content.addView(hint, Ui.matchWrap());
+        Dialogs.custom(c, Tr.t("ui_autoload", "Autoload"), content, Tr.t("save", "Save"), () -> {
+            String n = name.getText().toString().trim();
+            String k = cls.getText().toString().trim();
+            String err = Dialogs.checkName(n);
+            if (err != null) {
+                Ui.toast(c, err);
+                return;
+            }
+            if (k.isEmpty()) {
+                Ui.toast(c, Tr.t("ui_autoload_class_empty", "Write the Java class"));
+                return;
+            }
+            JsonArray out = new JsonArray();
+            for (JsonElement x : autoloadEntries()) {
+                if (!x.isJsonObject()) continue;
+                JsonObject o = x.getAsJsonObject();
+                String existing = ProjectConfig.string(o, "name", "");
+                if (oldName != null && oldName.equals(existing)) continue;
+                if (n.equals(existing)) continue;
+                out.add(o);
+            }
+            JsonObject entry = new JsonObject();
+            entry.addProperty("name", n);
+            entry.addProperty("class", k);
+            out.add(entry);
+            writeAutoload(out);
+            refresh();
+        });
+    }
+
+    private JsonArray autoloadEntries() {
+        JsonObject root = ProjectConfig.read(path);
+        return ProjectConfig.array(root, "autoload");
+    }
+
+    private void writeAutoload(JsonArray entries) {
+        JsonObject root = ProjectConfig.read(path);
+        root.add("autoload", entries);
+        ProjectConfig.write(path, root);
     }
 
     private void editInputAction(String name, JsonArray keys) {

@@ -27,6 +27,10 @@ public abstract class SceneScript {
 	public com.badlogic.gdx.physics.box2d.Joint getJoint(String name){
 		return stage == null ? null : stage.getJoint(name);
 	}
+	/** A Godot-style autoload singleton by name, or null. */
+	public <T> T autoload(String name){
+		return com.lumina.engine.runtime.Autoload.get(name);
+	}
 	/** Input Map action from configs/project.json: true while any of its keys is held. */
 	public boolean actionPressed(String action){
 		return stage != null && stage.actionPressed(action);
