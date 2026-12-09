@@ -148,6 +148,13 @@
                     android:text="Join team" />
             </LinearLayout>
 
+            <TextView
+                android:id="@+id/btn_clone_github"
+                style="@style/HomeButton.Secondary"
+                android:layout_width="match_parent"
+                android:layout_marginTop="8dp"
+                android:text="Clone from GitHub" />
+
             <EditText
                 android:id="@+id/projects_search"
                 android:layout_width="match_parent"
@@ -187,56 +194,6 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:text="No projects yet"
-                    android:textColor="@color/home_text_muted"
-                    android:textSize="15sp"
-                    android:visibility="gone" />
-            </FrameLayout>
-        </LinearLayout>
-
-        <!-- ===== Assets (resource manager) ===== -->
-        <LinearLayout
-            android:id="@+id/page_assets"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="18dp"
-            android:visibility="gone">
-
-            <TextView style="@style/HomePageTitle" android:text="Assets" />
-
-            <TextView
-                style="@style/HomePageSubtitle"
-                android:text="Administra los recursos de tus proyectos" />
-
-            <TextView
-                android:id="@+id/assets_count"
-                style="@style/HomePageSubtitle"
-                android:text="0 recurso(s)" />
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/home_list_bg"
-                android:padding="1dp">
-
-                <ScrollView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent">
-
-                    <LinearLayout
-                        android:id="@+id/assets_list"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical" />
-                </ScrollView>
-
-                <TextView
-                    android:id="@+id/assets_empty"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:text="No hay recursos todavía"
                     android:textColor="@color/home_text_muted"
                     android:textSize="15sp"
                     android:visibility="gone" />
