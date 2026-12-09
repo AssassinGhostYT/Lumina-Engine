@@ -85,6 +85,7 @@ public class StageImp extends ApplicationAdapter {
 	private PropertySet<String,BitmapFont> bitmapFonts = new PropertySet<>();
 	ArrayList<LightInfo> lights= new ArrayList<>();
 	HashMap<String, Joint> joints = new HashMap<>();
+	private final SignalBus signalBus = new SignalBus();
 	int viewportWidth = -1,viewportHeight = -1;
 	
 	public StageImp(){
@@ -386,6 +387,23 @@ public class StageImp extends ApplicationAdapter {
 	
 	public Project getProject(){
 		return project;
+	}
+
+	/** Scene signal bus (Godot-style signals). Behaviors use listen/emit through their stage. */
+	public SignalBus signals(){
+		return signalBus;
+	}
+
+	public void emitSignal(String signal, PlayerItem source){
+		signalBus.emit(signal, source);
+	}
+
+	public void listenSignal(String signal, SignalBus.Listener listener){
+		signalBus.listen(signal, listener);
+	}
+
+	public void unlistenSignal(String signal, SignalBus.Listener listener){
+		signalBus.unlisten(signal, listener);
 	}
 	
 	public void drawDebug(){
@@ -1405,6 +1423,7 @@ public class StageImp extends ApplicationAdapter {
 	}
 
 	private void stopScene(int depth){
+	    signalBus.clear();
 	    try { com.lumina.engine.runtime.d3.Sounds3D.stopAll(); } catch(Throwable ignored){}
 	    try {
 	        if(assetLoader!=null){
