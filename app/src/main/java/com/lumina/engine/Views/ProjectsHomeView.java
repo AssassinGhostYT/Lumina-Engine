@@ -95,8 +95,7 @@ public class ProjectsHomeView extends FrameLayout {
     private View[] pages;
     private LinearLayout projectsList;
     private TextView projectsCount, projectsEmpty;
-    private LinearLayout inicioRecent, assetsList;
-    private TextView assetsCount, assetsEmpty;
+    private LinearLayout inicioRecent;
     private EditText search;
     private AdView adView;
     private View adContainer;
@@ -115,7 +114,6 @@ public class ProjectsHomeView extends FrameLayout {
         setupNavigation();
         setupInicio();
         setupProjects();
-        setupAssets();
         setupLearn();
         setupTemplates();
         setupCommunity();
@@ -147,12 +145,11 @@ public class ProjectsHomeView extends FrameLayout {
             {"Script Code Completion", "codeCompletion"}, {"Automatic Scene Saving", "autoSave"}, {"Persist Undo/Redo History", "saveUndoRedo"},
             {"Show ads", "home_show_ads"}, {"Ad", "home_ad_label"}, {"Hide ad", "home_ad_hide"},
             {"+ Use Template", "home_use_template"}, {"Join", "home_join"},
-            {"Join team", "team_join_short"},
+            {"Join team", "team_join_short"}, {"Clone from GitHub", "gh_clone_title"},
             {"Proyectos", "nav_proyectos"}, {"Assets", "nav_assets"}, {"Inicio", "nav_inicio"}, {"Ajustes", "nav_ajustes"},
             {"Imaginación sin límites. Crea, desarrolla y juega.", "nav_inicio_sub"},
             {"Proyectos recientes", "inicio_recent"}, {"Explora", "inicio_explore"},
             {"Aprender", "inicio_learn"}, {"Plantillas", "inicio_templates"}, {"Comunidad", "inicio_community"},
-            {"Administra los recursos de tus proyectos", "assets_sub"}, {"0 recurso(s)", "home_assets_count"},
     };
 
     static void translateTree(View v) {
@@ -195,7 +192,6 @@ public class ProjectsHomeView extends FrameLayout {
         pages = new View[]{
                 findViewById(R.id.page_inicio),
                 findViewById(R.id.page_projects),
-                findViewById(R.id.page_assets),
                 findViewById(R.id.page_learn),
                 findViewById(R.id.page_templates),
                 findViewById(R.id.page_community),
@@ -215,8 +211,9 @@ public class ProjectsHomeView extends FrameLayout {
         }
         findViewById(R.id.nav_inicio).setOnClickListener(v -> showPage(0));
         findViewById(R.id.nav_proyectos).setOnClickListener(v -> showPage(1));
-        findViewById(R.id.nav_assets).setOnClickListener(v -> showPage(2));
-        findViewById(R.id.nav_ajustes).setOnClickListener(v -> showPage(6));
+        findViewById(R.id.nav_assets).setOnClickListener(v ->
+                activity.startActivity(new Intent(activity, com.lumina.engine.store.StoreActivity.class)));
+        findViewById(R.id.nav_ajustes).setOnClickListener(v -> showPage(5));
         View blocks = findViewById(R.id.nav_bloques);
         String blockLabel = T("home_block_creator", "Crear Bloques");
         blocks.setContentDescription(blockLabel);
@@ -231,14 +228,13 @@ public class ProjectsHomeView extends FrameLayout {
         for (int i = 0; i < pages.length; i++) {
             pages[i].setVisibility(i == index ? VISIBLE : GONE);
         }
-        int nav = index == 0 ? 0 : index == 1 ? 1 : index == 2 ? 2 : index == 6 ? 3 : -1;
+        int nav = index == 0 ? 0 : index == 1 ? 1 : index == 5 ? 3 : -1;
         if (navIcons != null) {
             for (int i = 0; i < navIcons.length; i++) {
                 navIcons[i].setAlpha(i == nav ? 1f : 0.55f);
             }
         }
         if (index == 0) refreshInicio();
-        if (index == 2) refreshAssets();
         if (index == 1) refresh();
     }
 
@@ -246,9 +242,9 @@ public class ProjectsHomeView extends FrameLayout {
 
     private void setupInicio() {
         inicioRecent = findViewById(R.id.inicio_recent);
-        findViewById(R.id.inicio_learn).setOnClickListener(v -> showPage(3));
-        findViewById(R.id.inicio_templates).setOnClickListener(v -> showPage(4));
-        findViewById(R.id.inicio_community).setOnClickListener(v -> showPage(5));
+        findViewById(R.id.inicio_learn).setOnClickListener(v -> showPage(2));
+        findViewById(R.id.inicio_templates).setOnClickListener(v -> showPage(3));
+        findViewById(R.id.inicio_community).setOnClickListener(v -> showPage(4));
         refreshInicio();
     }
 
@@ -279,62 +275,6 @@ public class ProjectsHomeView extends FrameLayout {
         }
     }
 
-    // ------------------------------------------------------------ assets
-
-    private void setupAssets() {
-        assetsList = findViewById(R.id.assets_list);
-        assetsCount = findViewById(R.id.assets_count);
-        assetsEmpty = findViewById(R.id.assets_empty);
-    }
-
-    /** Scans the user's projects for image/audio/font resources and lists them. */
-    private void refreshAssets() {
-        if (assetsList == null) return;
-        io.execute(() -> {
-            final List<String[]> found = new ArrayList<>();
-            File[] dirs = projectsDir.listFiles(File::isDirectory);
-            if (dirs != null) {
-                for (File d : dirs) {
-                    scanAssets(d, d.getName(), found, 300);
-                    if (found.size() >= 300) break;
-                }
-            }
-            ui.post(() -> {
-                if (assetsList == null) return;
-                assetsList.removeAllViews();
-                assetsCount.setText(String.format(T("home_assets_count", "%d recurso(s)"), found.size()));
-                assetsEmpty.setVisibility(found.isEmpty() ? VISIBLE : GONE);
-                LayoutInflater inflater = LayoutInflater.from(activity);
-                for (String[] f : found) {
-                    View row = inflater.inflate(R.layout.home_item_project, assetsList, false);
-                    ((TextView) row.findViewById(R.id.project_name)).setText(f[0]);
-                    ((TextView) row.findViewById(R.id.project_date)).setText(f[1]);
-                    View menu = row.findViewById(R.id.project_menu);
-                    if (menu != null) menu.setVisibility(View.GONE);
-                    assetsList.addView(row);
-                }
-            });
-        });
-    }
-
-    private static void scanAssets(File dir, String project, List<String[]> out, int cap) {
-        if (out.size() >= cap) return;
-        File[] files = dir.listFiles();
-        if (files == null) return;
-        for (File f : files) {
-            if (out.size() >= cap) return;
-            if (f.getName().startsWith(".")) continue;
-            if (f.isDirectory()) { scanAssets(f, project, out, cap); continue; }
-            String n = f.getName().toLowerCase(Locale.ROOT);
-            if (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp")
-                    || n.endsWith(".gif") || n.endsWith(".bmp") || n.endsWith(".svg")
-                    || n.endsWith(".wav") || n.endsWith(".mp3") || n.endsWith(".ogg")
-                    || n.endsWith(".ttf") || n.endsWith(".otf")) {
-                out.add(new String[]{f.getName(), project});
-            }
-        }
-    }
-
     // ------------------------------------------------------------ projects
 
     private void setupProjects() {
@@ -345,6 +285,12 @@ public class ProjectsHomeView extends FrameLayout {
         findViewById(R.id.btn_new_project).setOnClickListener(v -> createNewProject());
         findViewById(R.id.btn_open).setOnClickListener(v -> host.importProject());
         findViewById(R.id.btn_join_team).setOnClickListener(v -> joinTeamFromHome());
+        findViewById(R.id.btn_clone_github).setOnClickListener(v ->
+                com.lumina.engine.git.ui.CloneDialog.show(activity, projectsDir, dir -> {
+                    refresh();
+                    refreshInicio();
+                    host.openProject(dir);
+                }));
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
