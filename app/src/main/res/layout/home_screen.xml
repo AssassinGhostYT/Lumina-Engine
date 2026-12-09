@@ -1,13 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Native Android projects home screen with bottom navigation (mobile optimized). -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:ads="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@color/home_bg"
-    android:clickable="true"
-    android:focusable="true"
-    android:orientation="vertical">
+    android:layout_height="match_parent">
+
+    <!-- Full-screen fixed background (centerCrop, keeps aspect, behind the UI). -->
+    <ImageView
+        android:id="@+id/home_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:src="@drawable/background_bjscala" />
+
+    <!-- UI content, drawn on top of the background. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical">
 
     <!-- Slim brand header (branding only, no navigation) -->
     <LinearLayout
@@ -563,4 +577,5 @@
             android:scaleType="fitCenter"
             android:src="@drawable/nav_ajustes" />
     </LinearLayout>
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>
