@@ -84,6 +84,8 @@ public final class BuiltIns {
 			Shake.class,
 			Shooter.class,
 			Shooter3D.class,
+			SignalEmitter.class,
+			SignalReceiver.class,
 			SlideIn.class,
 			SpaceShip.class,
 			Spawner.class,

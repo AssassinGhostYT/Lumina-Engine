@@ -4,11 +4,17 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
+
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.SwitchCompat;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.files.FileHandle;
@@ -16,6 +22,10 @@ import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.lumina.engine.Adapters.VisualScriptingDialog;
 import com.lumina.engine.Helpers.PropertySet;
 import com.lumina.engine.Helpers.editor.Project;
+import com.lumina.engine.behaviors.BehaviorData;
+import com.lumina.engine.editor.LibgdxEditor;
+import com.lumina.engine.editor.items.EditorItem;
+import com.lumina.engine.editor.utils.EditorAction;
 import com.lumina.engine.R;
 import com.lumina.engine.ui.Bridge;
 import com.lumina.engine.ui.Dialogs;
@@ -26,6 +36,9 @@ import com.lumina.engine.ui.Ui;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Scene events, element events, body/scene scripts and custom scripts.
@@ -112,11 +125,37 @@ public class EventsPanel implements PanelHost.Panel {
         String bodyInfo = sel == null ? null : (bodyScene.equals(scene) ? body : bodyScene + "/" + body);
         // events raised by the behaviors added to the element ("Additional behaviors")
         java.util.List<String[]> behaviorEvents = new ArrayList<>();
+        ArrayList<String[]> signalRows = new ArrayList<>();
         if (sel != null) {
             PropertySet ps2 = PropertySet.getPropertySet(sel);
-            if (ps2.containsKey("behaviors")) behaviorEvents = com.lumina.engine.ui.behaviors.BehaviorEvents.listFor(selName, ps2.getString("behaviors"));
+            if (ps2.containsKey("behaviors")) {
+                behaviorEvents = com.lumina.engine.ui.behaviors.BehaviorEvents.listFor(selName, ps2.getString("behaviors"));
+                List<BehaviorData.Entry> entries = BehaviorData.parse(ps2.getString("behaviors"));
+                for (int i = 0; i < entries.size(); i++) {
+                    BehaviorData.Entry e = entries.get(i);
+                    if (e == null) continue;
+                    String signal = param(e, "signal", "signal");
+                    if (e.type.equals("SignalEmitter")) {
+                        String trigger = param(e, "trigger", "ON_CLICK");
+                        signalRows.add(new String[]{"SignalEmitter", String.valueOf(i), signal, trigger, "0"});
+                    } else if (e.type.equals("SignalReceiver")) {
+                        String action = param(e, "action", "NONE");
+                        String one = param(e, "oneShot", "false");
+                        signalRows.add(new String[]{"SignalReceiver", String.valueOf(i), signal, action, one});
+                    }
+                }
+            }
         }
-        return new Object[]{scene, selName, bodyInfo, scripts, withCode, uiEntries(p, scene, sel), behaviorEvents};
+        ArrayList<String> elementNames = new ArrayList<>();
+        for (com.lumina.engine.ui.Bridge.ItemInfo info : Bridge.items())
+            if (info.name != null && !info.name.isEmpty() && !elementNames.contains(info.name)) elementNames.add(info.name);
+        java.util.Collections.sort(elementNames);
+        return new Object[]{scene, selName, bodyInfo, scripts, withCode, uiEntries(p, scene, sel), behaviorEvents, signalRows, elementNames};
+    }
+
+    private static String param(BehaviorData.Entry e, String key, String fallback) {
+        Object v = e.params == null ? null : e.params.get(key);
+        return v == null ? fallback : String.valueOf(v);
     }
 
     /**
@@ -177,6 +216,10 @@ public class EventsPanel implements PanelHost.Panel {
         ArrayList<String> scripts = (ArrayList<String>) st[3];
         HashSet<String> withCode = (HashSet<String>) st[4];
         ArrayList<String[]> uiNodes = (ArrayList<String[]>) st[5];
+        ArrayList<String[]> signalRows = (ArrayList<String[]>) st[7];
+        ArrayList<String> elementNames = (ArrayList<String>) st[8];
+
+        renderConnections(c, sel, signalRows, elementNames);
 
         // scene
         list.addView(Ui.sectionLabel(c, Tr.t("ui_scene_events", "Scene events") + " · " + scene));
@@ -261,6 +304,294 @@ public class EventsPanel implements PanelHost.Panel {
         }
         LinearLayout add = Ui.button(c, R.drawable.ic_lumina_add, Tr.t("addScript", "Add script"), false, v -> addScript(c));
         list.addView(add, Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 38)), c, 4, 6, 4, 0));
+    }
+
+    // =============================================================== connections (scene signals)
+
+    private static final String[] SIGNAL_TRIGGERS = {"ON_CLICK", "ON_START", "ON_TOUCH_START", "MANUAL"};
+    private static final String[] SIGNAL_ACTIONS = {"NONE", "CLICK", "SHOW", "HIDE", "TOGGLE_VISIBLE", "DESTROY"};
+
+    private void renderConnections(Context c, String sel, ArrayList<String[]> rows, ArrayList<String> names) {
+        list.addView(Ui.sectionLabel(c, Tr.t("ui_connections", "Connections") + (sel == null ? "" : " · " + sel)));
+        if (sel == null) {
+            TextView t = Ui.text(c, Tr.t("ui_select_for_events", "Select an element to add events to it (tap it on the canvas)."), 12.5f, Ui.TEXT_3);
+            t.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), Ui.dp(c, 6));
+            list.addView(t);
+            return;
+        }
+        if (rows.isEmpty()) {
+            TextView t = Ui.text(c, Tr.t("ui_signal_empty", "No signals yet. Connect this element to another one."), 12.5f, Ui.TEXT_3);
+            t.setPadding(Ui.dp(c, 8), Ui.dp(c, 2), Ui.dp(c, 8), Ui.dp(c, 6));
+            list.addView(t);
+        } else {
+            for (String[] r : rows) list.addView(signalRow(c, sel, r));
+        }
+        LinearLayout add = Ui.button(c, R.drawable.ic_lumina_link, Tr.t("ui_signal_connect", "Connect signal"), false, v -> connectSignalDialog(sel, names));
+        list.addView(add, Ui.margins(new LinearLayout.LayoutParams(-2, Ui.dp(c, 38)), c, 4, 2, 4, 6));
+        TextView hint = Ui.text(c, Tr.t("ui_signal_hint", "The receiver gets an onSignal event in Behavior events. A receiver can also click, show, hide or destroy its element."), 11, Ui.TEXT_3);
+        hint.setPadding(Ui.dp(c, 8), 0, Ui.dp(c, 8), Ui.dp(c, 8));
+        list.addView(hint);
+    }
+
+    private View signalRow(Context c, String sel, String[] r) {
+        boolean emitter = "SignalEmitter".equals(r[0]);
+        int index;
+        try { index = Integer.parseInt(r[1]); } catch (RuntimeException ex) { index = -1; }
+        String signal = r[2];
+        String option = r[3];
+        boolean oneShot = "true".equals(r[4]);
+        String title = (emitter ? Tr.t("ui_signal_emit", "Emit") : Tr.t("ui_signal_listen", "Listen")) + " \"" + signal + "\"";
+        String sub = emitter ? (Tr.t("ui_signal_when", "When") + ": " + triggerLabel(option))
+                : (Tr.t("ui_signal_then", "Then") + ": " + actionLabel(option) + (oneShot ? " · " + Tr.t("ui_signal_once", "once") : ""));
+        final int at = index;
+        ImageView del = Ui.iconButton(c, R.drawable.ic_lumina_delete, Tr.t("delete", "Delete"),
+                v -> deleteSignal(sel, r[0], at));
+        LinearLayout row = PanelHost.listRow(c, R.drawable.ic_lumina_link, 0xFF26A69A, title, sub, del);
+        row.setOnClickListener(v -> editSignalDialog(sel, r[0], at, signal, option, oneShot));
+        return row;
+    }
+
+    private void connectSignalDialog(String source, ArrayList<String> names) {
+        if (source == null || names == null || names.isEmpty() || list == null) return;
+        Context c = list.getContext();
+        LinearLayout box = Ui.column(c);
+        box.setPadding(Ui.dp(c, 18), Ui.dp(c, 8), Ui.dp(c, 18), Ui.dp(c, 4));
+        box.addView(Ui.text(c, Tr.t("ui_signal_name", "Signal name"), 11, Ui.TEXT_3), Ui.matchWrap());
+        EditText signal = Ui.input(c, "signal", "signal");
+        box.addView(signal, Ui.matchWrap());
+        final Spinner trigger = spinner(c, triggerLabels(), 0);
+        box.addView(labeled(c, Tr.t("ui_signal_trigger", "When the source"), trigger), Ui.matchWrap());
+        int targetIndex = Math.max(0, names.indexOf(source));
+        final Spinner target = spinner(c, names.toArray(new String[0]), targetIndex);
+        box.addView(labeled(c, Tr.t("ui_signal_target", "Target element"), target), Ui.matchWrap());
+        final Spinner action = spinner(c, actionLabels(), 0);
+        box.addView(labeled(c, Tr.t("ui_signal_action", "Then the target"), action), Ui.matchWrap());
+        SwitchCompat one = new SwitchCompat(c);
+        one.setText(Tr.t("ui_signal_once", "Once"));
+        one.setTextColor(Ui.TEXT_2);
+        one.setTextSize(12);
+        box.addView(one, Ui.matchWrap());
+        AlertDialog dialog = new AlertDialog.Builder(c)
+                .setTitle(Tr.t("ui_signal_connect", "Connect signal"))
+                .setView(box)
+                .setPositiveButton(Tr.t("ui_signal_connect", "Connect signal"), null)
+                .setNegativeButton(Tr.t("cancel", "Cancel"), null)
+                .create();
+        dialog.setOnShowListener(x -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = signal.getText().toString().trim();
+            if (name.isEmpty()) {
+                signal.setError(Tr.t("ui_signal_name", "Signal name"));
+                return;
+            }
+            String targetName = names.get(target.getSelectedItemPosition());
+            final String sig = name, trig = SIGNAL_TRIGGERS[trigger.getSelectedItemPosition()], act = SIGNAL_ACTIONS[action.getSelectedItemPosition()];
+            final boolean once = one.isChecked();
+            Map<String, String> emitter = new LinkedHashMap<>();
+            emitter.put("signal", sig);
+            emitter.put("trigger", trig);
+            Map<String, String> receiver = new LinkedHashMap<>();
+            receiver.put("signal", sig);
+            receiver.put("action", act);
+            receiver.put("oneShot", String.valueOf(once));
+            dialog.dismiss();
+            Bridge.query(() -> {
+                LibgdxEditor ed = Bridge.editor();
+                String err = putBehavior(ed, source, "SignalEmitter", emitter);
+                if (err != null) return err;
+                return putBehavior(ed, targetName, "SignalReceiver", receiver);
+            }, err -> {
+                if (err != null) {
+                    Ui.toast(c, String.valueOf(err));
+                    return;
+                }
+                Ui.toast(c, Tr.t("ui_signal_connected", "Signal connected"));
+                shell.onSelectionChanged();
+            });
+        }));
+        dialog.show();
+    }
+
+    private void editSignalDialog(String sel, String type, int index, String signalValue, String option, boolean oneShot) {
+        if (sel == null || list == null) return;
+        Context c = list.getContext();
+        boolean emitter = "SignalEmitter".equals(type);
+        LinearLayout box = Ui.column(c);
+        box.setPadding(Ui.dp(c, 18), Ui.dp(c, 8), Ui.dp(c, 18), Ui.dp(c, 4));
+        box.addView(Ui.text(c, Tr.t("ui_signal_name", "Signal name"), 11, Ui.TEXT_3), Ui.matchWrap());
+        EditText signal = Ui.input(c, signalValue, "signal");
+        box.addView(signal, Ui.matchWrap());
+        final Spinner optionSpinner = emitter
+                ? spinner(c, triggerLabels(), indexOf(SIGNAL_TRIGGERS, option))
+                : spinner(c, actionLabels(), indexOf(SIGNAL_ACTIONS, option));
+        box.addView(labeled(c, emitter ? Tr.t("ui_signal_trigger", "When the source") : Tr.t("ui_signal_action", "Then the target"), optionSpinner), Ui.matchWrap());
+        SwitchCompat one = null;
+        if (!emitter) {
+            one = new SwitchCompat(c);
+            one.setText(Tr.t("ui_signal_once", "Once"));
+            one.setTextColor(Ui.TEXT_2);
+            one.setTextSize(12);
+            one.setChecked(oneShot);
+            box.addView(one, Ui.matchWrap());
+        }
+        final SwitchCompat once = one;
+        AlertDialog.Builder b = new AlertDialog.Builder(c)
+                .setTitle(emitter ? Tr.t("ui_signal_emit", "Emit") : Tr.t("ui_signal_listen", "Listen"))
+                .setView(box)
+                .setPositiveButton(Tr.t("save", "Save"), null)
+                .setNegativeButton(Tr.t("cancel", "Cancel"), null)
+                .setNeutralButton(Tr.t("delete", "Delete"), (d, w) -> deleteSignal(sel, type, index));
+        AlertDialog dialog = b.create();
+        dialog.setOnShowListener(x -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String name = signal.getText().toString().trim();
+            if (name.isEmpty()) {
+                signal.setError(Tr.t("ui_signal_name", "Signal name"));
+                return;
+            }
+            Map<String, String> params = new LinkedHashMap<>();
+            params.put("signal", name);
+            if (emitter) params.put("trigger", SIGNAL_TRIGGERS[optionSpinner.getSelectedItemPosition()]);
+            else {
+                params.put("action", SIGNAL_ACTIONS[optionSpinner.getSelectedItemPosition()]);
+                params.put("oneShot", String.valueOf(once != null && once.isChecked()));
+            }
+            dialog.dismiss();
+            Bridge.query(() -> updateBehavior(Bridge.editor(), sel, type, index, params), err -> {
+                if (err != null) {
+                    Ui.toast(c, String.valueOf(err));
+                    return;
+                }
+                shell.onSelectionChanged();
+            });
+        }));
+        dialog.show();
+    }
+
+    private void deleteSignal(String sel, String type, int index) {
+        if (sel == null || list == null) return;
+        Context c = list.getContext();
+        Dialogs.confirm(c, Tr.t("delete", "Delete"), type + " · " + sel, Tr.t("delete", "Delete"),
+                () -> Bridge.query(() -> removeBehavior(Bridge.editor(), sel, type, index), err -> {
+                    if (err != null) {
+                        Ui.toast(c, String.valueOf(err));
+                        return;
+                    }
+                    shell.onSelectionChanged();
+                }));
+    }
+
+    private Spinner spinner(Context c, String[] labels, int selected) {
+        Spinner s = new Spinner(c);
+        ArrayAdapter<String> a = new ArrayAdapter<String>(c, android.R.layout.simple_spinner_item, labels);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        s.setAdapter(a);
+        s.setSelection(Math.max(0, Math.min(selected, labels.length - 1)));
+        return s;
+    }
+
+    private View labeled(Context c, String label, View field) {
+        LinearLayout col = Ui.column(c);
+        col.setPadding(0, Ui.dp(c, 6), 0, 0);
+        col.addView(Ui.text(c, label, 11, Ui.TEXT_3), Ui.matchWrap());
+        col.addView(field, Ui.matchWrap());
+        return col;
+    }
+
+    private static String[] triggerLabels() {
+        return new String[]{Tr.t("ui_signal_on_click", "On click"), Tr.t("ui_signal_on_start", "On start"),
+                Tr.t("ui_signal_on_touch", "On touch"), Tr.t("ui_signal_manual", "Manual")};
+    }
+
+    private static String[] actionLabels() {
+        return new String[]{Tr.t("ui_signal_none", "Only the onSignal event"), Tr.t("ui_signal_click", "Click the element"),
+                Tr.t("ui_signal_show", "Show it"), Tr.t("ui_signal_hide", "Hide it"),
+                Tr.t("ui_signal_toggle", "Toggle visible"), Tr.t("ui_signal_destroy", "Destroy it")};
+    }
+
+    private static String triggerLabel(String v) {
+        if ("ON_START".equals(v)) return Tr.t("ui_signal_on_start", "On start");
+        if ("ON_TOUCH_START".equals(v)) return Tr.t("ui_signal_on_touch", "On touch");
+        if ("MANUAL".equals(v)) return Tr.t("ui_signal_manual", "Manual");
+        return Tr.t("ui_signal_on_click", "On click");
+    }
+
+    private static String actionLabel(String v) {
+        if ("CLICK".equals(v)) return Tr.t("ui_signal_click", "Click the element");
+        if ("SHOW".equals(v)) return Tr.t("ui_signal_show", "Show it");
+        if ("HIDE".equals(v)) return Tr.t("ui_signal_hide", "Hide it");
+        if ("TOGGLE_VISIBLE".equals(v)) return Tr.t("ui_signal_toggle", "Toggle visible");
+        if ("DESTROY".equals(v)) return Tr.t("ui_signal_destroy", "Destroy it");
+        return Tr.t("ui_signal_none", "Only the onSignal event");
+    }
+
+    private static int indexOf(String[] a, String v) {
+        for (int i = 0; i < a.length; i++) if (a[i].equals(v)) return i;
+        return 0;
+    }
+
+    /** Adds or updates one behavior on any element by name. Returns an error message or null. */
+    private static String putBehavior(LibgdxEditor ed, String element, String type, Map<String, String> params) {
+        if (ed == null) return "Editor not ready";
+        Actor a = ed.findActor(element);
+        if (!(a instanceof EditorItem)) return Tr.t("ui_signal_behavior_missing", "Element not found");
+        PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
+        if (ps == null) return Tr.t("ui_signal_behavior_missing", "Element not found");
+        String old = ps.getString("behaviors");
+        List<BehaviorData.Entry> entries = BehaviorData.parse(old);
+        BehaviorData.Entry e = BehaviorData.find(entries, type);
+        if (e == null) {
+            e = new BehaviorData.Entry(type);
+            entries.add(e);
+        }
+        e.enabled = true;
+        for (Map.Entry<String, String> p : params.entrySet()) e.params.put(p.getKey(), p.getValue());
+        return writeBehaviors(ed, a, ps, old, entries);
+    }
+
+    private static String updateBehavior(LibgdxEditor ed, String element, String type, int index, Map<String, String> params) {
+        if (ed == null) return "Editor not ready";
+        Actor a = ed.findActor(element);
+        if (!(a instanceof EditorItem)) return Tr.t("ui_signal_behavior_missing", "Element not found");
+        PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
+        if (ps == null) return Tr.t("ui_signal_behavior_missing", "Element not found");
+        String old = ps.getString("behaviors");
+        List<BehaviorData.Entry> entries = BehaviorData.parse(old);
+        BehaviorData.Entry e = index >= 0 && index < entries.size() && type.equals(entries.get(index).type)
+                ? entries.get(index) : BehaviorData.find(entries, type);
+        if (e == null) return Tr.t("ui_signal_behavior_missing", "Element not found");
+        for (Map.Entry<String, String> p : params.entrySet()) e.params.put(p.getKey(), p.getValue());
+        return writeBehaviors(ed, a, ps, old, entries);
+    }
+
+    private static String removeBehavior(LibgdxEditor ed, String element, String type, int index) {
+        if (ed == null) return "Editor not ready";
+        Actor a = ed.findActor(element);
+        if (!(a instanceof EditorItem)) return Tr.t("ui_signal_behavior_missing", "Element not found");
+        PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
+        if (ps == null) return Tr.t("ui_signal_behavior_missing", "Element not found");
+        String old = ps.getString("behaviors");
+        List<BehaviorData.Entry> entries = BehaviorData.parse(old);
+        if (index >= 0 && index < entries.size() && type.equals(entries.get(index).type)) entries.remove(index);
+        else {
+            BehaviorData.Entry e = BehaviorData.find(entries, type);
+            if (e == null) return null;
+            entries.remove(e);
+        }
+        return writeBehaviors(ed, a, ps, old, entries);
+    }
+
+    private static String writeBehaviors(LibgdxEditor ed, Actor a, PropertySet<String, Object> ps, String old, List<BehaviorData.Entry> entries) {
+        String json = BehaviorData.toJson(entries);
+        if (json.equals(old == null ? "" : old)) return null;
+        ps.put("behaviors", json);
+        try {
+            ((EditorItem) a).update();
+        } catch (RuntimeException ignored) {
+        }
+        ed.getSaveState();
+        EditorAction action = EditorAction.propertiesChanged(ed, a.getName(), "behaviors",
+                new String[]{"behaviors", json}, new String[]{"behaviors", old == null ? "" : old});
+        if (action != null) action.updateItemProperties();
+        return null;
     }
 
     private View row(Context c, int icon, int color, String title, String sub, boolean hasCode, View.OnClickListener l) {

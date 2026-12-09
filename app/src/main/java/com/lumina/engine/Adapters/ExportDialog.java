@@ -19,6 +19,7 @@ import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.SwitchCompat;
+import com.lumina.engine.Helpers.ExportPresets;
 import com.lumina.engine.Helpers.ExportThread;
 import com.lumina.engine.Helpers.FileUtil;
 import com.lumina.engine.R;
@@ -28,6 +29,7 @@ import com.lumina.engine.ui.Ui;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
 
 /** Export dialog: game icon, identity fields, orientation and options. Built in code, portrait and landscape. */
 public class ExportDialog {
@@ -36,6 +38,8 @@ public class ExportDialog {
 	public static String imgPath="";
 	/** Format chosen before the save picker: false = APK (install), true = AAB (Google Play). */
 	public static boolean pendingAab=false;
+	/** Preset chosen before the save picker (empty = start from a blank configuration). */
+	public static String pendingPreset="";
 	private static String iconProject="";
 	private static ActivityResultLauncher<String> galleryLauncher;
 	private static Runnable iconDone;
@@ -89,17 +93,34 @@ public class ExportDialog {
 
 	private static String t(String k, String d){ return Tr.t(k, d); }
 
-	/** Ask APK or AAB, remember the choice and then let the caller open the save picker. */
-	public static void chooseFormat(Context context, Runnable afterChoice){
+	/** Ask APK/AAB or one of the project's export presets, then let the caller open the save picker. */
+	public static void chooseFormat(Context context, String project, Runnable afterChoice){
 		Tr.init(context);
+		final ArrayList<ExportPresets.Preset> presets = new ArrayList<>(ExportPresets.load(project));
+		final String[] items = new String[2 + presets.size()];
+		items[0] = t("export_format_apk","APK · install on a phone");
+		items[1] = t("export_format_aab","AAB · publish on Google Play");
+		for(int i=0;i<presets.size();i++) items[2+i] = presets.get(i).label();
 		new AlertDialog.Builder(context)
 			.setTitle(t("export_format","Export format"))
-			.setItems(new String[]{
-				t("export_format_apk","APK · install on a phone"),
-				t("export_format_aab","AAB · publish on Google Play")},
-				(d,w)->{ pendingAab = w == 1; if(afterChoice != null) afterChoice.run(); })
+			.setItems(items,(d,w)->{
+				pendingPreset = "";
+				if(w == 0) pendingAab = false;
+				else if(w == 1) pendingAab = true;
+				else {
+					ExportPresets.Preset p = presets.get(w - 2);
+					pendingAab = p.aab();
+					pendingPreset = p.name;
+				}
+				if(afterChoice != null) afterChoice.run();
+			})
 			.setNegativeButton(t("export_cancel","Cancel"),null)
 			.show();
+	}
+
+	/** Kept for callers that do not have a project path (no saved presets are shown). */
+	public static void chooseFormat(Context context, Runnable afterChoice){
+		chooseFormat(context, null, afterChoice);
 	}
 
 	public static void showFor(final Context context,final String project,Uri savePath){
@@ -110,6 +131,8 @@ public class ExportDialog {
 		final boolean aab = pendingAab;
 		iconProject = project;
 		imgPath = currentIcon(project);
+		final ExportPresets.Preset preset = ExportPresets.find(project,pendingPreset);
+		if(preset != null && preset.icon != null && !preset.icon.isEmpty() && FileUtil.isExistFile(preset.icon)) imgPath = preset.icon;
 
 		// ---- header
 		LinearLayout header = Ui.row(context);
@@ -134,6 +157,12 @@ public class ExportDialog {
 		restoreField(sh,project,R.id.package_name,pkg,false);
 		restoreField(sh,project,R.id.version,version,true);
 		restoreField(sh,project,R.id.version_name,versionName,false);
+		if(preset != null){
+			name.setText(preset.appName);
+			pkg.setText(preset.packageName);
+			version.setText(preset.versionCode);
+			versionName.setText(preset.versionName);
+		}
 
 		// ---- icon card
 		LinearLayout iconCard = Ui.column(context);
@@ -186,6 +215,7 @@ public class ExportDialog {
 		final Runnable paintSeg = () -> { mark(context,landBtn,!portrait[0]); mark(context,portBtn,portrait[0]); };
 		landBtn.setOnClickListener(v->{ portrait[0]=false; paintSeg.run(); });
 		portBtn.setOnClickListener(v->{ portrait[0]=true; paintSeg.run(); });
+		if(preset != null) portrait[0]=preset.portrait;
 		paintSeg.run();
 
 		// ---- options
@@ -193,10 +223,78 @@ public class ExportDialog {
 		merge.setChecked(sh.getBoolean(project+"-merge",false));
 		final SwitchCompat arm = new SwitchCompat(context);
 		arm.setChecked(sh.getBoolean(project+"-arm",false));
+		if(preset != null){ merge.setChecked(preset.merge); arm.setChecked(preset.arm); }
 		View mergeRow = option(context,R.drawable.ic_lumina_grid,t("export_merge_tilesets","Merge images into tilesets (smaller, faster)"),t("export_merge_desc","Packs small pictures into a few pages: faster loading"),merge);
 		View armRow = option(context,R.drawable.ic_lumina_gamepad,t("export_arm_only","Phones only (ARM): smaller APK, no emulator libraries"),t("export_arm_desc","Leaves out the PC / emulator libraries"),arm);
 
+		// ---- preset save/delete (presets also appear in the format chooser)
+		final String[] currentPreset = {preset == null ? "" : preset.name};
+		final EditText presetName = field(context,currentPreset[0].isEmpty()
+			? (aab?t("export_preset_aab_default","Google Play"):t("export_preset_apk_default","Android APK"))
+			: currentPreset[0],InputType.TYPE_CLASS_TEXT);
+		final LinearLayout deletePreset = Ui.button(context,R.drawable.ic_lumina_delete,t("export_preset_delete","Delete preset"),false,null);
+		deletePreset.setVisibility(preset == null ? View.GONE : View.VISIBLE);
+		LinearLayout savePreset = Ui.button(context,R.drawable.ic_lumina_save,t("export_preset_save","Save preset"),false,v->{
+			String pn = presetName.getText().toString().trim();
+			if(pn.isEmpty()){
+				presetName.setError(t("export_preset_name","Preset name"));
+				return;
+			}
+			if(!pn.equals(currentPreset[0]) && ExportPresets.exists(project,pn)){
+				presetName.setError(t("export_preset_exists","That preset name already exists"));
+				return;
+			}
+			String[] data = collect(context,project,portrait[0],version,versionName,pkg,name);
+			if(data == null) return;
+			ExportPresets.Preset p = new ExportPresets.Preset();
+			p.name = pn;
+			p.format = aab ? ExportPresets.FORMAT_AAB : ExportPresets.FORMAT_APK;
+			p.appName = data[3];
+			p.packageName = data[2];
+			p.versionCode = data[0];
+			p.versionName = data[1];
+			p.portrait = portrait[0];
+			p.merge = merge.isChecked();
+			p.arm = arm.isChecked();
+			p.icon = FileUtil.isExistFile(imgPath) ? imgPath : "";
+			String err = ExportPresets.save(project,p);
+			if(err != null) Ui.toast(context,err);
+			else {
+				currentPreset[0] = pn;
+				deletePreset.setVisibility(View.VISIBLE);
+				Ui.toast(context,t("export_preset_saved","Preset saved"));
+			}
+		});
+		deletePreset.setOnClickListener(v->{
+			if(currentPreset[0].isEmpty()) return;
+			new AlertDialog.Builder(context)
+				.setTitle(t("export_preset_delete","Delete preset"))
+				.setMessage(currentPreset[0])
+				.setPositiveButton(t("delete","Delete"),(d,w)->{
+					String err = ExportPresets.delete(project,currentPreset[0]);
+					if(err != null) Ui.toast(context,err);
+					else {
+						currentPreset[0] = "";
+						deletePreset.setVisibility(View.GONE);
+						Ui.toast(context,t("export_preset_deleted","Preset deleted"));
+					}
+				})
+				.setNegativeButton(t("cancel","Cancel"),null)
+				.show();
+		});
+		LinearLayout presetActions = Ui.row(context);
+		presetActions.addView(savePreset,Ui.weight(1));
+		LinearLayout.LayoutParams dpLp = Ui.weight(1);
+		dpLp.setMarginStart(Ui.dp(context,6));
+		presetActions.addView(deletePreset,dpLp);
+
 		LinearLayout form = Ui.column(context);
+		form.addView(label(context,t("export_preset","Export preset")));
+		form.addView(presetName,Ui.matchWrap());
+		form.addView(presetActions,Ui.matchWrap());
+		TextView presetHint = Ui.text(context,t("export_preset_hint","Saved in this project and shown when you export again."),11.5f,Ui.TEXT_3);
+		presetHint.setPadding(Ui.dp(context,2),0,Ui.dp(context,2),Ui.dp(context,4));
+		form.addView(presetHint,Ui.matchWrap());
 		form.addView(label(context,t("export_game_name","Game name")));
 		form.addView(name,Ui.matchWrap());
 		form.addView(label(context,t("export_package","Package name")));
@@ -312,7 +410,7 @@ public class ExportDialog {
 
 	private static void showIcon(String project){
 		if(icon==null) return;
-		String p = currentIcon(project);
+		String p = (imgPath != null && FileUtil.isExistFile(imgPath)) ? imgPath : currentIcon(project);
 		if(!p.isEmpty()) FilePickerDialog.thumb(icon,new File(p),Ui.dp(icon.getContext(),84));
 		else icon.setImageResource(R.drawable.icon);
 	}
