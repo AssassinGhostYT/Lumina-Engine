@@ -497,20 +497,18 @@
             ads:adUnitId="ca-app-pub-5858301436237272/3433751966" />
     </LinearLayout>
 
-    <!-- Bottom navigation: the only navigation bar (5 provided buttons) -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/home_border" />
-
+    <!-- Bottom navigation: the only navigation bar (5 provided buttons), appbar style. -->
     <LinearLayout
         android:id="@+id/bottom_nav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/home_header_bg"
+        android:background="@drawable/nav_bar_bg"
+        android:baselineAligned="false"
         android:orientation="horizontal"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp">
+        android:paddingStart="2dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="2dp"
+        android:paddingBottom="4dp">
 
         <ImageView
             android:id="@+id/nav_inicio"
@@ -521,7 +519,7 @@
             android:clickable="true"
             android:contentDescription="Inicio"
             android:focusable="true"
-            android:padding="3dp"
+            android:padding="2dp"
             android:scaleType="fitCenter"
             android:src="@drawable/nav_inicio" />
 
@@ -534,7 +532,7 @@
             android:clickable="true"
             android:contentDescription="Proyectos"
             android:focusable="true"
-            android:padding="3dp"
+            android:padding="2dp"
             android:scaleType="fitCenter"
             android:src="@drawable/nav_proyectos" />
 
@@ -547,7 +545,7 @@
             android:clickable="true"
             android:contentDescription="Assets"
             android:focusable="true"
-            android:padding="3dp"
+            android:padding="2dp"
             android:scaleType="fitCenter"
             android:src="@drawable/nav_assets" />
 
@@ -560,7 +558,7 @@
             android:clickable="true"
             android:contentDescription="Crear Bloques"
             android:focusable="true"
-            android:padding="3dp"
+            android:padding="2dp"
             android:scaleType="fitCenter"
             android:src="@drawable/nav_bloques" />
 
@@ -573,7 +571,7 @@
             android:clickable="true"
             android:contentDescription="Ajustes"
             android:focusable="true"
-            android:padding="3dp"
+            android:padding="2dp"
             android:scaleType="fitCenter"
             android:src="@drawable/nav_ajustes" />
     </LinearLayout>

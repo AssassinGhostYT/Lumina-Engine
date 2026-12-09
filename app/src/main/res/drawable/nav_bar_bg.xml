@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark glass "appbar" strip for the bottom navigation, with neon green edges. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Dark glass base -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="90"
+                android:startColor="#FF0C2016"
+                android:centerColor="#FF06120C"
+                android:endColor="#FF020705" />
+        </shape>
+    </item>
+
+    <!-- Neon top line -->
+    <item android:gravity="top">
+        <shape android:shape="rectangle">
+            <size android:height="1dp" />
+            <solid android:color="@color/home_accent" />
+        </shape>
+    </item>
+
+    <!-- Soft green glow under the top line -->
+    <item android:gravity="top">
+        <shape android:shape="rectangle">
+            <size android:height="12dp" />
+            <gradient
+                android:angle="90"
+                android:startColor="#5542E6A0"
+                android:endColor="#0042E6A0" />
+        </shape>
+    </item>
+
+    <!-- Subtle neon bottom line -->
+    <item android:gravity="bottom">
+        <shape android:shape="rectangle">
+            <size android:height="1dp" />
+            <solid android:color="#88245A40" />
+        </shape>
+    </item>
+</layer-list>

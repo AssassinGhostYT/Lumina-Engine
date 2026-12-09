@@ -92,6 +92,7 @@ public class ProjectsHomeView extends FrameLayout {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
 
     private ImageView[] navIcons;
+    private ImageView blocksIcon;
     private View[] pages;
     private LinearLayout projectsList;
     private TextView projectsCount, projectsEmpty;
@@ -214,12 +215,12 @@ public class ProjectsHomeView extends FrameLayout {
         findViewById(R.id.nav_assets).setOnClickListener(v ->
                 activity.startActivity(new Intent(activity, com.lumina.engine.store.StoreActivity.class)));
         findViewById(R.id.nav_ajustes).setOnClickListener(v -> showPage(5));
-        View blocks = findViewById(R.id.nav_bloques);
+        blocksIcon = findViewById(R.id.nav_bloques);
         String blockLabel = T("home_block_creator", "Crear Bloques");
-        blocks.setContentDescription(blockLabel);
-        if (android.os.Build.VERSION.SDK_INT >= 26) blocks.setTooltipText(blockLabel);
-        blocks.setOnClickListener(v -> com.lumina.engine.ui.blocks.BlockCreatorActivity.open(activity));
-        blocks.setOnLongClickListener(v -> { toast(blockLabel); return true; });
+        blocksIcon.setContentDescription(blockLabel);
+        if (android.os.Build.VERSION.SDK_INT >= 26) blocksIcon.setTooltipText(blockLabel);
+        blocksIcon.setOnClickListener(v -> com.lumina.engine.ui.blocks.BlockCreatorActivity.open(activity));
+        blocksIcon.setOnLongClickListener(v -> { toast(blockLabel); return true; });
     }
 
     /** Shows one page; index matches the {@link #pages} array. */
@@ -231,8 +232,16 @@ public class ProjectsHomeView extends FrameLayout {
         int nav = index == 0 ? 0 : index == 1 ? 1 : index == 5 ? 3 : -1;
         if (navIcons != null) {
             for (int i = 0; i < navIcons.length; i++) {
-                navIcons[i].setAlpha(i == nav ? 1f : 0.55f);
+                boolean selected = i == nav;
+                navIcons[i].setAlpha(1f);
+                navIcons[i].setScaleX(selected ? 1f : 0.9f);
+                navIcons[i].setScaleY(selected ? 1f : 0.9f);
             }
+        }
+        if (blocksIcon != null) {
+            blocksIcon.setAlpha(1f);
+            blocksIcon.setScaleX(0.9f);
+            blocksIcon.setScaleY(0.9f);
         }
         if (index == 0) refreshInicio();
         if (index == 1) refresh();
