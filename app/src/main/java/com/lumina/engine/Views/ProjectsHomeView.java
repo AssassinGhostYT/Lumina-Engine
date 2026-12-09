@@ -91,10 +91,12 @@ public class ProjectsHomeView extends FrameLayout {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
 
-    private TextView[] tabs;
+    private ImageView[] navIcons;
     private View[] pages;
     private LinearLayout projectsList;
     private TextView projectsCount, projectsEmpty;
+    private LinearLayout inicioRecent, assetsList;
+    private TextView assetsCount, assetsEmpty;
     private EditText search;
     private AdView adView;
     private View adContainer;
@@ -110,29 +112,16 @@ public class ProjectsHomeView extends FrameLayout {
         LayoutInflater.from(activity).inflate(R.layout.home_screen, this, true);
         translateTree(this);
         setLayoutDirection(Ui.isRtl(activity) ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
-        setupTabs();
-        setupLearn();
+        setupNavigation();
+        setupInicio();
         setupProjects();
+        setupAssets();
+        setupLearn();
         setupTemplates();
         setupCommunity();
         setupSettings();
         setupAds();
-        findViewById(R.id.home_gear).setOnClickListener(v -> selectTab(4));
-        View blocksBtn = findViewById(R.id.home_blocks);
-        blocksBtn.setContentDescription(T("home_block_creator", "Block creator"));
-        blocksBtn.setOnClickListener(v -> com.lumina.engine.ui.blocks.BlockCreatorActivity.open(activity));
-        androidx.appcompat.widget.TooltipCompat.setTooltipText(blocksBtn, T("home_block_creator", "Block creator"));
-        View storeBtn = findViewById(R.id.home_store);
-        storeBtn.setContentDescription(T("store_title", "Nebulon Store"));
-        storeBtn.setOnClickListener(v -> activity.startActivity(new Intent(activity, com.lumina.engine.store.StoreActivity.class)));
-        androidx.appcompat.widget.TooltipCompat.setTooltipText(storeBtn, T("store_title", "Nebulon Store"));
-        View cloneBtn = findViewById(R.id.home_clone);
-        cloneBtn.setContentDescription(T("gh_clone_title", "Clone from GitHub"));
-        cloneBtn.setOnClickListener(v -> com.lumina.engine.git.ui.CloneDialog.show(activity, projectsDir, dir -> {
-            refresh();
-            host.openProject(dir);
-        }));
-        selectTab(0);
+        showPage(0);
         refresh();
         askLanguageOnFirstRun();
     }
@@ -159,6 +148,11 @@ public class ProjectsHomeView extends FrameLayout {
             {"Show ads", "home_show_ads"}, {"Ad", "home_ad_label"}, {"Hide ad", "home_ad_hide"},
             {"+ Use Template", "home_use_template"}, {"Join", "home_join"},
             {"Join team", "team_join_short"},
+            {"Proyectos", "nav_proyectos"}, {"Assets", "nav_assets"}, {"Inicio", "nav_inicio"}, {"Ajustes", "nav_ajustes"},
+            {"Imaginación sin límites. Crea, desarrolla y juega.", "nav_inicio_sub"},
+            {"Proyectos recientes", "inicio_recent"}, {"Explora", "inicio_explore"},
+            {"Aprender", "inicio_learn"}, {"Plantillas", "inicio_templates"}, {"Comunidad", "inicio_community"},
+            {"Administra los recursos de tus proyectos", "assets_sub"}, {"0 recurso(s)", "home_assets_count"},
     };
 
     static void translateTree(View v) {
@@ -195,45 +189,149 @@ public class ProjectsHomeView extends FrameLayout {
         }
     }
 
-    // ---------------------------------------------------------------- tabs
+    // ------------------------------------------------------ bottom navigation
 
-    private void setupTabs() {
-        tabs = new TextView[]{
-                findViewById(R.id.tab_projects), findViewById(R.id.tab_learn), findViewById(R.id.tab_templates),
-                findViewById(R.id.tab_community), findViewById(R.id.tab_settings)};
+    private void setupNavigation() {
         pages = new View[]{
-                findViewById(R.id.page_projects), findViewById(R.id.page_learn), findViewById(R.id.page_templates),
-                findViewById(R.id.page_community), findViewById(R.id.page_settings)};
-        // icons only (the name is shown as a tooltip / for accessibility)
-        int[] icons = {R.drawable.ic_lumina_folder, R.drawable.ic_lumina_school, R.drawable.ic_lumina_widgets, R.drawable.ic_lumina_group, R.drawable.ic_lumina_settings};
-        String[][] names = {{"home_tab_projects", "Projects"}, {"home_tab_learn", "Learn"}, {"home_tab_templates", "Templates"},
-                {"home_tab_community", "Community"}, {"home_tab_settings", "Settings"}};
-        for (int i = 0; i < tabs.length; i++) {
-            final int index = i;
-            TextView t = tabs[i];
-            String label = T(names[i][0], names[i][1]);
-            t.setText("");
-            t.setContentDescription(label);
-            if (android.os.Build.VERSION.SDK_INT >= 26) t.setTooltipText(label);
-            t.setCompoundDrawablesWithIntrinsicBounds(0, icons[i], 0, 0);
-            t.setPadding(0, (int) (8 * getResources().getDisplayMetrics().density), 0, 0);
-            t.setMinWidth(0);
-            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(0, t.getLayoutParams().height, 1f);
-            lp.setMargins(4, 0, 4, 0);
-            t.setLayoutParams(lp);
-            t.setOnClickListener(v -> selectTab(index));
-            t.setOnLongClickListener(v -> { toast(label); return true; });
+                findViewById(R.id.page_inicio),
+                findViewById(R.id.page_projects),
+                findViewById(R.id.page_assets),
+                findViewById(R.id.page_learn),
+                findViewById(R.id.page_templates),
+                findViewById(R.id.page_community),
+                findViewById(R.id.page_settings)};
+        navIcons = new ImageView[]{
+                findViewById(R.id.nav_inicio),
+                findViewById(R.id.nav_proyectos),
+                findViewById(R.id.nav_assets),
+                findViewById(R.id.nav_ajustes)};
+        String[] labels = {T("nav_inicio", "Inicio"), T("nav_proyectos", "Proyectos"),
+                T("nav_assets", "Assets"), T("nav_ajustes", "Ajustes")};
+        for (int i = 0; i < navIcons.length; i++) {
+            final String label = labels[i];
+            navIcons[i].setContentDescription(label);
+            if (android.os.Build.VERSION.SDK_INT >= 26) navIcons[i].setTooltipText(label);
+            navIcons[i].setOnLongClickListener(v -> { toast(label); return true; });
+        }
+        findViewById(R.id.nav_inicio).setOnClickListener(v -> showPage(0));
+        findViewById(R.id.nav_proyectos).setOnClickListener(v -> showPage(1));
+        findViewById(R.id.nav_assets).setOnClickListener(v -> showPage(2));
+        findViewById(R.id.nav_ajustes).setOnClickListener(v -> showPage(6));
+        View blocks = findViewById(R.id.nav_bloques);
+        String blockLabel = T("home_block_creator", "Crear Bloques");
+        blocks.setContentDescription(blockLabel);
+        if (android.os.Build.VERSION.SDK_INT >= 26) blocks.setTooltipText(blockLabel);
+        blocks.setOnClickListener(v -> com.lumina.engine.ui.blocks.BlockCreatorActivity.open(activity));
+        blocks.setOnLongClickListener(v -> { toast(blockLabel); return true; });
+    }
+
+    /** Shows one page; index matches the {@link #pages} array. */
+    private void showPage(int index) {
+        if (pages == null) return;
+        for (int i = 0; i < pages.length; i++) {
+            pages[i].setVisibility(i == index ? VISIBLE : GONE);
+        }
+        int nav = index == 0 ? 0 : index == 1 ? 1 : index == 2 ? 2 : index == 6 ? 3 : -1;
+        if (navIcons != null) {
+            for (int i = 0; i < navIcons.length; i++) {
+                navIcons[i].setAlpha(i == nav ? 1f : 0.55f);
+            }
+        }
+        if (index == 0) refreshInicio();
+        if (index == 2) refreshAssets();
+        if (index == 1) refresh();
+    }
+
+    // ------------------------------------------------------------ inicio
+
+    private void setupInicio() {
+        inicioRecent = findViewById(R.id.inicio_recent);
+        findViewById(R.id.inicio_learn).setOnClickListener(v -> showPage(3));
+        findViewById(R.id.inicio_templates).setOnClickListener(v -> showPage(4));
+        findViewById(R.id.inicio_community).setOnClickListener(v -> showPage(5));
+        refreshInicio();
+    }
+
+    private void refreshInicio() {
+        if (inicioRecent == null) return;
+        inicioRecent.removeAllViews();
+        File[] files = projectsDir.listFiles(File::isDirectory);
+        List<File> all = files == null ? new ArrayList<>() : new ArrayList<>(Arrays.asList(files));
+        java.util.Collections.sort(all, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        LayoutInflater inflater = LayoutInflater.from(activity);
+        SimpleDateFormat format = new SimpleDateFormat("MMM d, yyyy", Locale.ENGLISH);
+        int shown = 0;
+        for (File project : all) {
+            if (shown >= 3) break;
+            View row = inflater.inflate(R.layout.home_item_project, inicioRecent, false);
+            ((TextView) row.findViewById(R.id.project_name)).setText(project.getName());
+            ((TextView) row.findViewById(R.id.project_date)).setText(format.format(new Date(project.lastModified())));
+            row.setOnClickListener(v -> openProject(project));
+            View menu = row.findViewById(R.id.project_menu);
+            if (menu != null) menu.setOnClickListener(v -> showProjectMenu(project, menu));
+            inicioRecent.addView(row);
+            shown++;
+        }
+        if (shown == 0) {
+            TextView empty = Ui.text(activity, T("home_no_projects", "No projects yet"), 14, Ui.TEXT_2);
+            empty.setPadding(Ui.dp(activity, 12), Ui.dp(activity, 16), Ui.dp(activity, 12), Ui.dp(activity, 16));
+            inicioRecent.addView(empty);
         }
     }
 
-    private void selectTab(int index) {
-        for (int i = 0; i < tabs.length; i++) {
-            boolean selected = i == index;
-            tabs[i].setBackgroundResource(selected ? R.drawable.home_tab_selected : 0);
-            tabs[i].setTextColor(color(selected ? R.color.home_text : R.color.home_text_secondary));
-            tabs[i].setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(color(selected ? R.color.home_text : R.color.home_text_secondary)));
-            tabs[i].setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-            pages[i].setVisibility(selected ? VISIBLE : GONE);
+    // ------------------------------------------------------------ assets
+
+    private void setupAssets() {
+        assetsList = findViewById(R.id.assets_list);
+        assetsCount = findViewById(R.id.assets_count);
+        assetsEmpty = findViewById(R.id.assets_empty);
+    }
+
+    /** Scans the user's projects for image/audio/font resources and lists them. */
+    private void refreshAssets() {
+        if (assetsList == null) return;
+        io.execute(() -> {
+            final List<String[]> found = new ArrayList<>();
+            File[] dirs = projectsDir.listFiles(File::isDirectory);
+            if (dirs != null) {
+                for (File d : dirs) {
+                    scanAssets(d, d.getName(), found, 300);
+                    if (found.size() >= 300) break;
+                }
+            }
+            ui.post(() -> {
+                if (assetsList == null) return;
+                assetsList.removeAllViews();
+                assetsCount.setText(String.format(T("home_assets_count", "%d recurso(s)"), found.size()));
+                assetsEmpty.setVisibility(found.isEmpty() ? VISIBLE : GONE);
+                LayoutInflater inflater = LayoutInflater.from(activity);
+                for (String[] f : found) {
+                    View row = inflater.inflate(R.layout.home_item_project, assetsList, false);
+                    ((TextView) row.findViewById(R.id.project_name)).setText(f[0]);
+                    ((TextView) row.findViewById(R.id.project_date)).setText(f[1]);
+                    View menu = row.findViewById(R.id.project_menu);
+                    if (menu != null) menu.setVisibility(View.GONE);
+                    assetsList.addView(row);
+                }
+            });
+        });
+    }
+
+    private static void scanAssets(File dir, String project, List<String[]> out, int cap) {
+        if (out.size() >= cap) return;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (out.size() >= cap) return;
+            if (f.getName().startsWith(".")) continue;
+            if (f.isDirectory()) { scanAssets(f, project, out, cap); continue; }
+            String n = f.getName().toLowerCase(Locale.ROOT);
+            if (n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp")
+                    || n.endsWith(".gif") || n.endsWith(".bmp") || n.endsWith(".svg")
+                    || n.endsWith(".wav") || n.endsWith(".mp3") || n.endsWith(".ogg")
+                    || n.endsWith(".ttf") || n.endsWith(".otf")) {
+                out.add(new String[]{f.getName(), project});
+            }
         }
     }
 
@@ -624,7 +722,8 @@ public class ProjectsHomeView extends FrameLayout {
                     ui.post(() -> {
                         toast(T("home_created", "Project created") + ": " + name);
                         search.setText("");
-                        selectTab(0);
+                        showPage(1);
+                        refreshInicio();
                         refresh();
                     });
                 } catch (Exception | Error e) {
