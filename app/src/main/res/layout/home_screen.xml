@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Native Android projects home screen (replaces the LibGDX ProjectsListStage UI). -->
+<!-- Native Android projects home screen with bottom navigation (mobile optimized). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:ads="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -9,10 +9,10 @@
     android:focusable="true"
     android:orientation="vertical">
 
-    <!-- Header -->
+    <!-- Slim brand header (branding only, no navigation) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="60dp"
+        android:layout_height="52dp"
         android:background="@drawable/home_header_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -20,8 +20,8 @@
         android:paddingEnd="16dp">
 
         <ImageView
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:contentDescription="Nebulon Engine"
             android:scaleType="fitCenter"
             android:src="@drawable/icon" />
@@ -34,90 +34,84 @@
             android:textColor="@color/home_text"
             android:textSize="19sp"
             android:textStyle="bold" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
-        <ImageView
-            android:id="@+id/home_store"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Store"
-            android:padding="9dp"
-            android:src="@drawable/ic_lumina_collections"
-            android:tint="@color/home_text" />
-
-        <ImageView
-            android:id="@+id/home_blocks"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Block creator"
-            android:padding="9dp"
-            android:src="@drawable/ic_lumina_blocks"
-            android:tint="@color/home_text" />
-
-        <ImageView
-            android:id="@+id/home_clone"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Clone from GitHub"
-            android:padding="9dp"
-            android:src="@drawable/ic_lumina_git"
-            android:tint="@color/home_text" />
-
-        <ImageView
-            android:id="@+id/home_gear"
-            android:layout_width="42dp"
-            android:layout_height="42dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Settings"
-            android:padding="9dp"
-            android:src="@drawable/ic_lumina_settings"
-            android:tint="@color/home_text" />
     </LinearLayout>
-
-    <!-- Tabs (scrollable so they never get squeezed) -->
-    <HorizontalScrollView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/home_header_bg"
-        android:fillViewport="true"
-        android:scrollbars="none">
-
-        <LinearLayout
-            android:id="@+id/home_tabs"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:padding="5dp">
-
-            <TextView android:id="@+id/tab_projects" style="@style/HomeTab" android:text="Projects" />
-            <TextView android:id="@+id/tab_learn" style="@style/HomeTab" android:text="Learn" />
-            <TextView android:id="@+id/tab_templates" style="@style/HomeTab" android:text="Templates" />
-            <TextView android:id="@+id/tab_community" style="@style/HomeTab" android:text="Community" />
-            <TextView android:id="@+id/tab_settings" style="@style/HomeTab" android:text="Settings" />
-        </LinearLayout>
-    </HorizontalScrollView>
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- ===== Projects ===== -->
+        <!-- ===== Inicio (dashboard) ===== -->
+        <ScrollView
+            android:id="@+id/page_inicio"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView style="@style/HomePageTitle" android:text="Nebulon Engine" />
+
+                <TextView
+                    style="@style/HomePageSubtitle"
+                    android:text="Imaginación sin límites. Crea, desarrolla y juega." />
+
+                <TextView style="@style/HomeFieldLabel" android:text="Proyectos recientes" />
+
+                <LinearLayout
+                    android:id="@+id/inicio_recent"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/home_list_bg"
+                    android:orientation="vertical"
+                    android:padding="1dp" />
+
+                <TextView style="@style/HomeFieldLabel" android:text="Explora" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/inicio_learn"
+                        style="@style/HomeButton.Secondary"
+                        android:layout_width="0dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:text="Aprender" />
+
+                    <TextView
+                        android:id="@+id/inicio_templates"
+                        style="@style/HomeButton.Secondary"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:text="Plantillas" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/inicio_community"
+                    style="@style/HomeButton.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="8dp"
+                    android:text="Comunidad" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ===== Proyectos ===== -->
         <LinearLayout
             android:id="@+id/page_projects"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:orientation="vertical"
-            android:padding="18dp">
+            android:padding="18dp"
+            android:visibility="gone">
 
-            <TextView style="@style/HomePageTitle" android:text="Projects" />
+            <TextView style="@style/HomePageTitle" android:text="Proyectos" />
 
             <TextView
                 android:id="@+id/projects_count"
@@ -193,6 +187,56 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
                     android:text="No projects yet"
+                    android:textColor="@color/home_text_muted"
+                    android:textSize="15sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- ===== Assets (resource manager) ===== -->
+        <LinearLayout
+            android:id="@+id/page_assets"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:padding="18dp"
+            android:visibility="gone">
+
+            <TextView style="@style/HomePageTitle" android:text="Assets" />
+
+            <TextView
+                style="@style/HomePageSubtitle"
+                android:text="Administra los recursos de tus proyectos" />
+
+            <TextView
+                android:id="@+id/assets_count"
+                style="@style/HomePageSubtitle"
+                android:text="0 recurso(s)" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/home_list_bg"
+                android:padding="1dp">
+
+                <ScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent">
+
+                    <LinearLayout
+                        android:id="@+id/assets_list"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </ScrollView>
+
+                <TextView
+                    android:id="@+id/assets_empty"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:text="No hay recursos todavía"
                     android:textColor="@color/home_text_muted"
                     android:textSize="15sp"
                     android:visibility="gone" />
@@ -429,7 +473,7 @@
         </ScrollView>
     </FrameLayout>
 
-    <!-- Small AdMob banner, only on the projects home screen (never inside the editor). -->
+    <!-- Small AdMob banner, only on the home screen (never inside the editor). -->
     <LinearLayout
         android:id="@+id/home_ad_container"
         android:layout_width="match_parent"
@@ -480,5 +524,86 @@
             android:background="@android:color/transparent"
             ads:adSize="BANNER"
             ads:adUnitId="ca-app-pub-5858301436237272/3433751966" />
+    </LinearLayout>
+
+    <!-- Bottom navigation: the only navigation bar (5 provided buttons) -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/home_border" />
+
+    <LinearLayout
+        android:id="@+id/bottom_nav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/home_header_bg"
+        android:orientation="horizontal"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp">
+
+        <ImageView
+            android:id="@+id/nav_inicio"
+            android:layout_width="0dp"
+            android:layout_height="78dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="Inicio"
+            android:focusable="true"
+            android:padding="3dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/nav_inicio" />
+
+        <ImageView
+            android:id="@+id/nav_proyectos"
+            android:layout_width="0dp"
+            android:layout_height="78dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="Proyectos"
+            android:focusable="true"
+            android:padding="3dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/nav_proyectos" />
+
+        <ImageView
+            android:id="@+id/nav_assets"
+            android:layout_width="0dp"
+            android:layout_height="78dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="Assets"
+            android:focusable="true"
+            android:padding="3dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/nav_assets" />
+
+        <ImageView
+            android:id="@+id/nav_bloques"
+            android:layout_width="0dp"
+            android:layout_height="78dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="Crear Bloques"
+            android:focusable="true"
+            android:padding="3dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/nav_bloques" />
+
+        <ImageView
+            android:id="@+id/nav_ajustes"
+            android:layout_width="0dp"
+            android:layout_height="78dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="Ajustes"
+            android:focusable="true"
+            android:padding="3dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/nav_ajustes" />
     </LinearLayout>
 </LinearLayout>
