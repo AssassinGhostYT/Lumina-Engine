@@ -96,7 +96,6 @@ public class ProjectsHomeView extends FrameLayout {
     private View[] pages;
     private LinearLayout projectsList;
     private TextView projectsCount, projectsEmpty;
-    private LinearLayout inicioRecent;
     private EditText search;
     private AdView adView;
     private View adContainer;
@@ -113,7 +112,6 @@ public class ProjectsHomeView extends FrameLayout {
         translateTree(this);
         setLayoutDirection(Ui.isRtl(activity) ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR);
         setupNavigation();
-        setupInicio();
         setupProjects();
         setupLearn();
         setupTemplates();
@@ -191,7 +189,6 @@ public class ProjectsHomeView extends FrameLayout {
 
     private void setupNavigation() {
         pages = new View[]{
-                findViewById(R.id.page_inicio),
                 findViewById(R.id.page_projects),
                 findViewById(R.id.page_learn),
                 findViewById(R.id.page_templates),
@@ -199,10 +196,9 @@ public class ProjectsHomeView extends FrameLayout {
                 findViewById(R.id.page_settings)};
         navIcons = new ImageView[]{
                 findViewById(R.id.nav_inicio),
-                findViewById(R.id.nav_proyectos),
                 findViewById(R.id.nav_assets),
                 findViewById(R.id.nav_ajustes)};
-        String[] labels = {T("nav_inicio", "Inicio"), T("nav_proyectos", "Proyectos"),
+        String[] labels = {T("nav_inicio", "Inicio"),
                 T("nav_assets", "Assets"), T("nav_ajustes", "Ajustes")};
         for (int i = 0; i < navIcons.length; i++) {
             final String label = labels[i];
@@ -211,10 +207,9 @@ public class ProjectsHomeView extends FrameLayout {
             navIcons[i].setOnLongClickListener(v -> { toast(label); return true; });
         }
         findViewById(R.id.nav_inicio).setOnClickListener(v -> showPage(0));
-        findViewById(R.id.nav_proyectos).setOnClickListener(v -> showPage(1));
         findViewById(R.id.nav_assets).setOnClickListener(v ->
                 activity.startActivity(new Intent(activity, com.lumina.engine.store.StoreActivity.class)));
-        findViewById(R.id.nav_ajustes).setOnClickListener(v -> showPage(5));
+        findViewById(R.id.nav_ajustes).setOnClickListener(v -> showPage(4));
         blocksIcon = findViewById(R.id.nav_bloques);
         String blockLabel = T("home_block_creator", "Crear Bloques");
         blocksIcon.setContentDescription(blockLabel);
@@ -229,7 +224,9 @@ public class ProjectsHomeView extends FrameLayout {
         for (int i = 0; i < pages.length; i++) {
             pages[i].setVisibility(i == index ? VISIBLE : GONE);
         }
-        int nav = index == 0 ? 0 : index == 1 ? 1 : index == 5 ? 3 : -1;
+        // Inicio (0) and Ajustes (2) are the only in-app tabs; learn/templates/community
+        // live inside Ajustes, so they highlight the Ajustes tile too.
+        int nav = index == 0 ? 0 : 2;
         if (navIcons != null) {
             for (int i = 0; i < navIcons.length; i++) {
                 navIcons[i].setAlpha(1f);
@@ -244,45 +241,7 @@ public class ProjectsHomeView extends FrameLayout {
             blocksIcon.setScaleY(1f);
             blocksIcon.setSelected(false);
         }
-        if (index == 0) refreshInicio();
-        if (index == 1) refresh();
-    }
-
-    // ------------------------------------------------------------ inicio
-
-    private void setupInicio() {
-        inicioRecent = findViewById(R.id.inicio_recent);
-        findViewById(R.id.inicio_learn).setOnClickListener(v -> showPage(2));
-        findViewById(R.id.inicio_templates).setOnClickListener(v -> showPage(3));
-        findViewById(R.id.inicio_community).setOnClickListener(v -> showPage(4));
-        refreshInicio();
-    }
-
-    private void refreshInicio() {
-        if (inicioRecent == null) return;
-        inicioRecent.removeAllViews();
-        File[] files = projectsDir.listFiles(File::isDirectory);
-        List<File> all = files == null ? new ArrayList<>() : new ArrayList<>(Arrays.asList(files));
-        java.util.Collections.sort(all, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        LayoutInflater inflater = LayoutInflater.from(activity);
-        SimpleDateFormat format = new SimpleDateFormat("MMM d, yyyy", Locale.ENGLISH);
-        int shown = 0;
-        for (File project : all) {
-            if (shown >= 3) break;
-            View row = inflater.inflate(R.layout.home_item_project, inicioRecent, false);
-            ((TextView) row.findViewById(R.id.project_name)).setText(project.getName());
-            ((TextView) row.findViewById(R.id.project_date)).setText(format.format(new Date(project.lastModified())));
-            row.setOnClickListener(v -> openProject(project));
-            View menu = row.findViewById(R.id.project_menu);
-            if (menu != null) menu.setOnClickListener(v -> showProjectMenu(project, menu));
-            inicioRecent.addView(row);
-            shown++;
-        }
-        if (shown == 0) {
-            TextView empty = Ui.text(activity, T("home_no_projects", "No projects yet"), 14, Ui.TEXT_2);
-            empty.setPadding(Ui.dp(activity, 12), Ui.dp(activity, 16), Ui.dp(activity, 12), Ui.dp(activity, 16));
-            inicioRecent.addView(empty);
-        }
+        if (index == 0) refresh();
     }
 
     // ------------------------------------------------------------ projects
@@ -298,7 +257,6 @@ public class ProjectsHomeView extends FrameLayout {
         findViewById(R.id.btn_clone_github).setOnClickListener(v ->
                 com.lumina.engine.git.ui.CloneDialog.show(activity, projectsDir, dir -> {
                     refresh();
-                    refreshInicio();
                     host.openProject(dir);
                 }));
         search.addTextChangedListener(new TextWatcher() {
@@ -674,8 +632,7 @@ public class ProjectsHomeView extends FrameLayout {
                     ui.post(() -> {
                         toast(T("home_created", "Project created") + ": " + name);
                         search.setText("");
-                        showPage(1);
-                        refreshInicio();
+                        showPage(0);
                         refresh();
                     });
                 } catch (Exception | Error e) {
@@ -768,6 +725,11 @@ public class ProjectsHomeView extends FrameLayout {
                 prefs().edit().putString(Ui.PREF_ICON_SIZE, sizeKeys[position]).apply()));
         box.addView(sizes, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
         card.addView(box, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Aprender / Plantillas / Comunidad now live inside Ajustes (moved from the old Inicio).
+        findViewById(R.id.inicio_learn).setOnClickListener(v -> showPage(1));
+        findViewById(R.id.inicio_templates).setOnClickListener(v -> showPage(2));
+        findViewById(R.id.inicio_community).setOnClickListener(v -> showPage(3));
     }
 
     /** "GitHub" row of the settings page: shows the account and opens the connection page. */
