@@ -1,42 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Dark glass "appbar" strip for the bottom navigation, with neon green edges. -->
+<!-- Floating rounded "appbar" strip for the bottom navigation: dark glass + neon frame. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Dark glass base -->
+    <!-- Dark glass body with a neon frame -->
     <item>
         <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
             <gradient
                 android:angle="90"
-                android:startColor="#FF0C2016"
+                android:startColor="#FF0E2519"
                 android:centerColor="#FF06120C"
-                android:endColor="#FF020705" />
+                android:endColor="#FF010503" />
+            <stroke
+                android:width="2dp"
+                android:color="#CC42E6A0" />
         </shape>
     </item>
 
-    <!-- Neon top line -->
-    <item android:gravity="top">
+    <!-- Inner subtle outline for depth -->
+    <item
+        android:bottom="3dp"
+        android:left="3dp"
+        android:right="3dp"
+        android:top="3dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="21dp" />
+            <stroke
+                android:width="1dp"
+                android:color="#552B7A55" />
+        </shape>
+    </item>
+
+    <!-- Neon top highlight (inside the rounded corners) -->
+    <item
+        android:gravity="top"
+        android:left="20dp"
+        android:right="20dp"
+        android:top="4dp">
         <shape android:shape="rectangle">
             <size android:height="1dp" />
-            <solid android:color="@color/home_accent" />
+            <solid android:color="#FF8BFFD0" />
         </shape>
     </item>
 
-    <!-- Soft green glow under the top line -->
-    <item android:gravity="top">
-        <shape android:shape="rectangle">
-            <size android:height="12dp" />
-            <gradient
-                android:angle="90"
-                android:startColor="#5542E6A0"
-                android:endColor="#0042E6A0" />
-        </shape>
-    </item>
-
-    <!-- Subtle neon bottom line -->
-    <item android:gravity="bottom">
+    <!-- Faint neon line across the middle, visible between the tiles -->
+    <item
+        android:gravity="center_vertical"
+        android:left="16dp"
+        android:right="16dp">
         <shape android:shape="rectangle">
             <size android:height="1dp" />
-            <solid android:color="#88245A40" />
+            <solid android:color="#3342E6A0" />
         </shape>
     </item>
 </layer-list>
