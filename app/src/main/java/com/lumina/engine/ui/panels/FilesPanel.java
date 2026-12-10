@@ -67,6 +67,7 @@ public class FilesPanel implements PanelHost.Panel {
     private GridLayoutManager gridLayout;
     private TextView empty, resPath;
     private EditText search;
+    private LinearLayout searchBar;
     private ImageView filterBtn;
     private File rootDir, dir;
     private boolean gridMode = true, logsMode = false;
@@ -121,11 +122,28 @@ public class FilesPanel implements PanelHost.Panel {
 
     private ImageView toolButton(Context c, int icon, String tooltip) {
         ImageView b = Ui.iconButton(c, icon, tooltip, null);
-        int size = Ui.dp(c, 26);
+        int size = Ui.dp(c, 24);
         b.setLayoutParams(new LinearLayout.LayoutParams(size, size));
-        int pad = Ui.dp(c, 5);
+        int pad = Ui.dp(c, 4);
         b.setPadding(pad, pad, pad, pad);
         return b;
+    }
+
+    private void setSearchOpen(boolean open) {
+        if (searchBar == null) return;
+        searchBar.setVisibility(open ? View.VISIBLE : View.GONE);
+        if (open) {
+            search.requestFocus();
+            search.setSelection(search.getText().length());
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) search.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(search, 0);
+        } else {
+            search.setText("");
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) search.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(search.getWindowToken(), 0);
+        }
     }
 
     private void toggleView(Context c, ImageView view) {
@@ -316,7 +334,7 @@ public class FilesPanel implements PanelHost.Panel {
             root.addView(Ui.divider(c), Ui.matchWrap());
         } else {
             LinearLayout fsHead = Ui.row(c);
-            fsHead.setPadding(Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2), 0);
+            fsHead.setPadding(Ui.dp(c, 1), 0, Ui.dp(c, 1), 0);
             TextView fsTitle = Ui.text(c, Tr.t("ui_file_system", "File System").toUpperCase(Locale.ROOT), 10, Ui.ACCENT);
             fsTitle.setTypeface(Typeface.DEFAULT_BOLD);
             fsTitle.setLetterSpacing(0.06f);
@@ -334,10 +352,10 @@ public class FilesPanel implements PanelHost.Panel {
             bar.addView(hs, Ui.weight(1));
             root.addView(bar, Ui.matchWrap());
 
-            resPath = Ui.text(c, "res://", 11, Ui.ACCENT);
+            resPath = Ui.text(c, "res://", 10, Ui.ACCENT);
             resPath.setSingleLine(true);
             resPath.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-            resPath.setPadding(Ui.dp(c, 3), 0, Ui.dp(c, 3), Ui.dp(c, 1));
+            resPath.setPadding(Ui.dp(c, 2), 0, Ui.dp(c, 2), 0);
             root.addView(resPath, Ui.matchWrap());
 
             LinearLayout tools = Ui.row(c);
@@ -347,6 +365,8 @@ public class FilesPanel implements PanelHost.Panel {
             ImageView impBtn = toolButton(c, R.drawable.ic_lumina_upload, Tr.t("import", "Import"));
             impBtn.setOnClickListener(v -> importFiles());
             com.lumina.engine.ui.tutorial.Tut.tag(impBtn, "files:import");
+            ImageView searchBtn = toolButton(c, R.drawable.ic_lumina_search, Tr.t("ui_search", "Search..."));
+            searchBtn.setOnClickListener(v -> setSearchOpen(searchBar == null || searchBar.getVisibility() != View.VISIBLE));
             ImageView favBtn = toolButton(c, R.drawable.ic_lumina_check, Tr.t("ui_favorites", "Favorites"));
             favBtn.setOnClickListener(v -> toggleFavorite(c));
             filterBtn = toolButton(c, R.drawable.ic_lumina_sort, Tr.t("ui_filter_files", "Filter files"));
@@ -359,6 +379,7 @@ public class FilesPanel implements PanelHost.Panel {
             tools.addView(createBtn);
             tools.addView(impBtn);
             tools.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
+            tools.addView(searchBtn);
             tools.addView(favBtn);
             tools.addView(filterBtn);
             tools.addView(viewBtn);
@@ -371,7 +392,11 @@ public class FilesPanel implements PanelHost.Panel {
                 @Override public void onTextChanged(CharSequence s, int a, int b, int d) {}
                 @Override public void afterTextChanged(Editable s) { reload(); }
             });
-            root.addView(search, Ui.margins(Ui.matchWrap(), c, 2, 2, 2, 6));
+            searchBar = Ui.row(c);
+            searchBar.setVisibility(View.GONE);
+            searchBar.addView(search, Ui.weight(1));
+            searchBar.addView(Ui.iconButton(c, R.drawable.ic_lumina_close, Tr.t("close", "Close"), v -> setSearchOpen(false)));
+            root.addView(searchBar, Ui.margins(Ui.matchWrap(), c, 2, 1, 2, 4));
             root.removeView(tools);
             root.addView(tools, 0);
         }
@@ -577,9 +602,9 @@ public class FilesPanel implements PanelHost.Panel {
         row.setBackground(current
                 ? Ui.rounded(Ui.ACCENT_SOFT, Ui.dp(c, 8), Ui.ACCENT_DARK, Ui.dp(c, 1))
                 : Ui.ripple(0, Ui.dp(c, 8)));
-        ImageView star = Ui.smallIcon(c, R.drawable.ic_lumina_check, 0xFFFFC107, 14);
+        ImageView star = Ui.smallIcon(c, R.drawable.ic_lumina_check, 0xFFFFC107, 12);
         row.addView(star);
-        TextView t = Ui.text(c, f.getName(), 12, current ? Ui.TEXT : Ui.TEXT_2);
+        TextView t = Ui.text(c, f.getName(), 11, current ? Ui.TEXT : Ui.TEXT_2);
         t.setMaxLines(1);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(Ui.dp(c, 6), 0, 0, 0);
@@ -594,7 +619,7 @@ public class FilesPanel implements PanelHost.Panel {
             }
         });
         row.setOnLongClickListener(v -> { menu(c, v, f); return true; });
-        tree.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 33)));
+        tree.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 30)));
     }
 
     private void addTreeNode(Context c, File f, int depth) {
@@ -612,21 +637,21 @@ public class FilesPanel implements PanelHost.Panel {
         row.setClickable(true);
 
         if (isDir) {
-            ImageView caret = Ui.smallIcon(c, R.drawable.ic_lumina_chevron_right, Ui.TEXT_3, 12);
+            ImageView caret = Ui.smallIcon(c, R.drawable.ic_lumina_chevron_right, Ui.TEXT_3, 11);
             caret.setRotation(open ? 90 : 0);
             LinearLayout.LayoutParams clp = (LinearLayout.LayoutParams) caret.getLayoutParams();
             clp.setMarginEnd(Ui.dp(c, 3));
             row.addView(caret, clp);
-            ImageView icon = Ui.smallIcon(c, open ? R.drawable.ic_lumina_folder_open : R.drawable.ic_lumina_folder, folderColor(f.getName()), 15);
+            ImageView icon = Ui.smallIcon(c, open ? R.drawable.ic_lumina_folder_open : R.drawable.ic_lumina_folder, folderColor(f.getName()), 13);
             row.addView(icon);
         } else {
-            row.addView(new View(c), new LinearLayout.LayoutParams(Ui.dp(c, 15), 1));
-            ImageView icon = Ui.smallIcon(c, fileIcon(f), fileColor(f), 15);
+            row.addView(new View(c), new LinearLayout.LayoutParams(Ui.dp(c, 13), 1));
+            ImageView icon = Ui.smallIcon(c, fileIcon(f), fileColor(f), 13);
             row.addView(icon);
         }
 
         String label = depth == 0 ? (logsMode ? "logs" : Tr.t("ui_project_folder", "Project folder") + " · " + rootDir.getName()) : f.getName();
-        TextView t = Ui.text(c, label, 12, current ? Ui.TEXT : (isDir ? Ui.TEXT : Ui.TEXT_2));
+        TextView t = Ui.text(c, label, 11, current ? Ui.TEXT : (isDir ? Ui.TEXT : Ui.TEXT_2));
         if (depth == 0) t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setMaxLines(1);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -650,7 +675,7 @@ public class FilesPanel implements PanelHost.Panel {
             menu(c, v, f);
             return true;
         });
-        tree.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 33)));
+        tree.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 30)));
 
         if (isDir && open) {
             File[] children = f.listFiles(x -> !hideJavaBackend(x));

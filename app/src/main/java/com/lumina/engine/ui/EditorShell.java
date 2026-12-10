@@ -131,6 +131,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LogcatConsole logcat;
     private ProfilerConsole profiler;
     private BottomDock bottomDock;
+    private View runBar;
+    private FrameLayout.LayoutParams runBarLp;
     private ImageView logcatBtn;
     private ImageView leftDockBtn, rightDockBtn;
     private LinearLayout loadingBox;
@@ -290,11 +292,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             root.addView(shield(wrapScroll(c, buildTools(c, false), false), true), Ui.matchWrap());
         }
 
-        View runBar = shield(buildRunBar(c), false);
-        FrameLayout.LayoutParams runLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        runLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        runLp.topMargin = Ui.dp(c, 7);
-        middle.addView(runBar, runLp);
+        runBar = shield(buildRunBar(c), false);
+        runBarLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        runBarLp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        runBarLp.topMargin = 0;
+        middle.addView(runBar, runBarLp);
 
         indexingChip = Ui.text(c, "  " + Tr.t("indexing", "Indexing files...") + "  ", 12, Ui.TEXT_2);
         indexingChip.setBackground(Ui.rounded(0xCC202328, Ui.dp(c, 12), Ui.BORDER, 1));
@@ -305,12 +307,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         ilp.topMargin = Ui.dp(c, 48);
         middle.addView(indexingChip, ilp);
 
-        if (bottomDock != null) bottomDock.setBottomInset(Ui.dp(c, land ? 2 : 4));
+        if (bottomDock != null) bottomDock.setBottomInset(0);
         layoutConsoles(land);
         middle.post(() -> {
             if (bottomDock == null) return;
             int gap = root.getHeight() - middle.getBottom();
-            bottomDock.setBottomInset(Math.max(0, gap) + Ui.dp(c, 1));
+            bottomDock.setBottomInset(Math.max(0, gap));
         });
         panels.refreshLayout();
         refreshTabs();
@@ -358,6 +360,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             filesDock.add(modelStudio);
             filesDock.setExpandedWidth(leftWidth);
             filesDock.setOnSizeChanged(leftSize);
+            final Runnable collapseLeftColumn = () -> {
+                if (leftDock != null) leftDock.setCollapsed(true);
+                if (filesDock != null) filesDock.setCollapsed(true);
+            };
+            leftDock.setCollapseGroup(collapseLeftColumn);
+            filesDock.setCollapseGroup(collapseLeftColumn);
 
             leftColumn = Ui.row(c);
             leftColumn.setBackgroundColor(Ui.SURFACE);
@@ -692,6 +700,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             lp.rightMargin = right;
             v.setLayoutParams(lp);
         }
+        if (runBar != null && runBarLp != null) {
+            int inset = Ui.dp(activity, 4);
+            runBarLp.leftMargin = left + inset;
+            runBarLp.rightMargin = right + inset;
+            runBar.setLayoutParams(runBarLp);
+        }
     }
 
     /** Opens the AI panel on its "API" tab (used when an error is sent to the in-editor assistant). */
@@ -839,8 +853,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LinearLayout buildRunBar(Context c) {
         LinearLayout bar = Ui.row(c);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackground(Ui.rounded(0xE61A1D22, Ui.dp(c, 17), Ui.BORDER, 1));
-        bar.setPadding(Ui.dp(c, 5), Ui.dp(c, 3), Ui.dp(c, 5), Ui.dp(c, 3));
+        bar.setBackground(Ui.rounded(0xE61A1D22, Ui.dp(c, 14), Ui.BORDER, 1));
+        bar.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 2));
         bar.setClickable(true);
 
         bar.addView(compactIconButton(c, R.drawable.ic_lumina_search, Tr.t("ui_quick_open", "Buscar"), v -> showCommandPalette()));
@@ -855,8 +869,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
         View sep = new View(c);
         sep.setBackgroundColor(Ui.BORDER);
-        LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), Ui.dp(c, 20));
-        sepLp.setMargins(Ui.dp(c, 6), 0, Ui.dp(c, 6), 0);
+        LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), Ui.dp(c, 17));
+        sepLp.setMargins(Ui.dp(c, 3), 0, Ui.dp(c, 3), 0);
         bar.addView(sep, sepLp);
 
         runPlayBtn = runButton(c, R.drawable.ic_lumina_play, Tr.t("ui_play", "Ejecutar"), v -> runPlay());
@@ -877,10 +891,10 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     /** Small square icon button used by the floating bar (the search stays deliberately slim). */
     private ImageView compactIconButton(Context c, int icon, String label, View.OnClickListener click) {
         ImageView b = Ui.iconButton(c, icon, label, click);
-        int size = Ui.dp(c, 24);
-        b.setPadding(Ui.dp(c, 3), Ui.dp(c, 3), Ui.dp(c, 3), Ui.dp(c, 3));
+        int size = Ui.dp(c, 22);
+        b.setPadding(Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-        lp.setMargins(Ui.dp(c, 0), 0, Ui.dp(c, 2), 0);
+        lp.setMargins(Ui.dp(c, 0), 0, Ui.dp(c, 1), 0);
         b.setLayoutParams(lp);
         return b;
     }
@@ -888,26 +902,26 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private LinearLayout barButton(Context c, int icon, String label, View.OnClickListener click) {
         LinearLayout b = Ui.row(c);
         b.setGravity(Gravity.CENTER_VERTICAL);
-        b.setPadding(Ui.dp(c, 6), 0, Ui.dp(c, 6), 0);
-        b.setMinimumHeight(Ui.dp(c, 26));
+        b.setPadding(Ui.dp(c, 4), 0, Ui.dp(c, 4), 0);
+        b.setMinimumHeight(Ui.dp(c, 23));
         b.setBackground(Ui.toggleBg(c));
         b.setClickable(true);
         b.setOnClickListener(click);
-        b.addView(Ui.smallIcon(c, icon, Ui.TEXT_2, 13));
-        TextView text = Ui.text(c, label, 10.5f, Ui.TEXT_2);
+        b.addView(Ui.smallIcon(c, icon, Ui.TEXT_2, 12));
+        TextView text = Ui.text(c, label, 9.5f, Ui.TEXT_2);
         text.setMaxLines(1);
-        text.setPadding(Ui.dp(c, 4), 0, 0, 0);
+        text.setPadding(Ui.dp(c, 3), 0, 0, 0);
         b.addView(text);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 26));
-        lp.setMargins(0, 0, Ui.dp(c, 2), 0);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(c, 23));
+        lp.setMargins(0, 0, Ui.dp(c, 1), 0);
         b.setLayoutParams(lp);
         return b;
     }
 
     private ImageView runButton(Context c, int icon, String label, View.OnClickListener click) {
         ImageView b = Ui.iconButton(c, icon, label, click);
-        int size = Ui.dp(c, 30);
-        int glyph = Ui.dp(c, 16);
+        int size = Ui.dp(c, 26);
+        int glyph = Ui.dp(c, 14);
         int pad = Math.max(0, (size - glyph) / 2);
         b.setPadding(pad, pad, pad, pad);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);

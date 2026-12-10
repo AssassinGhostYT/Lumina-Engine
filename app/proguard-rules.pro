@@ -55,3 +55,46 @@
 
 # Preserve source file names and line numbers for stack traces
 -keepattributes SourceFile,LineNumberTable
+
+# --- Release DEX optimization ------------------------------------------------
+# Public API used by projects compiled on-device (game.zip): the generated DEX
+# references these original names, so they must survive R8.
+-keep public class com.lumina.engine.runtime.** {
+    public protected *;
+}
+-keep public class com.lumina.engine.ElementDefs.** {
+    public protected *;
+}
+-keep public class com.lumina.engine.Helpers.** {
+    public protected *;
+}
+-keep public class com.badlogic.gdx.** {
+    public protected *;
+}
+-keep public class net.mgsx.gltf.** {
+    public protected *;
+}
+
+# Built-in behaviors are discovered and inspected by reflection (simple name,
+# public fields and no-arg constructor).
+-keep class com.lumina.engine.runtime.behaviors.lib.** { *; }
+
+# Reflection metadata used by the behavior scanner and Gson.
+-keepattributes RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations,AnnotationDefault
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keepclassmembers class com.lumina.engine.** {
+    <fields>;
+}
+-keepclassmembers enum com.lumina.engine.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
+# Embedded D8 (com.android.tools:r8) is used at runtime by the on-device
+# compiler; keep its classes and service-loader names stable.
+-keep,allowoptimization class com.android.tools.r8.** { *; }
+
+# JNI entry points: class and native method names must stay stable.
+-keepclasseswithmembernames,includedescriptorclasses class * {
+    native <methods>;
+}

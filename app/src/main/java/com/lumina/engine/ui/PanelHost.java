@@ -273,21 +273,21 @@ public class PanelHost extends FrameLayout {
     /** A titled row used in list panels: icon, title, subtitle, trailing views. */
     public static LinearLayout listRow(Context c, int icon, int iconColor, String title, String subtitle, View... trailing) {
         LinearLayout row = Ui.row(c);
-        row.setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 8));
-        row.setMinimumHeight(Ui.dp(c, 52));
+        row.setPadding(Ui.dp(c, 8), Ui.dp(c, 6), Ui.dp(c, 5), Ui.dp(c, 6));
+        row.setMinimumHeight(Ui.dp(c, 44));
         row.setBackground(Ui.ripple(0, Ui.dp(c, 8)));
         if (icon != 0) {
-            ImageView i = Ui.smallIcon(c, icon, iconColor, 22);
+            ImageView i = Ui.smallIcon(c, icon, iconColor, 18);
             row.addView(i);
         }
         LinearLayout texts = Ui.column(c);
-        texts.setPadding(Ui.dp(c, 10), 0, Ui.dp(c, 6), 0);
-        TextView t = Ui.text(c, title, 15, Ui.TEXT);
+        texts.setPadding(Ui.dp(c, 8), 0, Ui.dp(c, 5), 0);
+        TextView t = Ui.text(c, title, 13.5f, Ui.TEXT);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setMaxLines(1);
         texts.addView(t);
         if (subtitle != null && !subtitle.isEmpty()) {
-            TextView s = Ui.text(c, subtitle, 12, Ui.TEXT_3);
+            TextView s = Ui.text(c, subtitle, 10.5f, Ui.TEXT_3);
             s.setMaxLines(2);
             texts.addView(s);
         }
