@@ -84,6 +84,7 @@ public class ProjectsHomeView extends FrameLayout {
     private static final String[] LANG_CODES = {"es", "en", "fr", "br", "ru", "ar"};
     private static final String[] COMPILERS = {"javac", "ecj"};
     private static final String PREF_SHOW_ADS = "showAds";
+    private static final String DISCORD_URL = "https://discord.gg/Y6R26gaAA";
 
     private final Activity activity;
     private final Host host;
@@ -216,6 +217,15 @@ public class ProjectsHomeView extends FrameLayout {
         if (android.os.Build.VERSION.SDK_INT >= 26) blocksIcon.setTooltipText(blockLabel);
         blocksIcon.setOnClickListener(v -> com.lumina.engine.ui.blocks.BlockCreatorActivity.open(activity));
         blocksIcon.setOnLongClickListener(v -> { toast(blockLabel); return true; });
+
+        // Round Discord shortcut in the top brand header.
+        View discord = findViewById(R.id.nav_discord);
+        if (discord != null) {
+            String discordLabel = T("home_discord", "Únete a la comunidad");
+            discord.setContentDescription(discordLabel);
+            if (android.os.Build.VERSION.SDK_INT >= 26) discord.setTooltipText(discordLabel);
+            discord.setOnClickListener(v -> openUrl(DISCORD_URL));
+        }
     }
 
     /** Shows one page; index matches the {@link #pages} array. */
