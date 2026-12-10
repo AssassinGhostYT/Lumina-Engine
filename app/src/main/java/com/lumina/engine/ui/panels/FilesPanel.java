@@ -1051,7 +1051,9 @@ public class FilesPanel implements PanelHost.Panel {
                 }
                 final String path = modelPath(source);
                 Ui.ui(() -> Bridge.gl(() -> {
-                    com.lumina.engine.runtime.d3.Assets3D.clearError(path);
+                    // Reload once on the GL thread (the import may have replaced an existing file); the add itself
+                    // does not reload again, so a heavy model is decoded only a single time.
+                    com.lumina.engine.runtime.d3.Assets3D.reload(path);
                     if (com.lumina.engine.runtime.d3.Assets3D.model(path) == null) {
                         String err = com.lumina.engine.runtime.d3.Assets3D.error(path);
                         Ui.ui(() -> Ui.toast(c, Tr.t("s3_model_error", "The model could not be loaded")

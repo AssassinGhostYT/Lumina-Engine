@@ -859,7 +859,7 @@ public class ControlLayer extends Table {
 				if("PLANE".equals(preset)){ ps.put("Scale X","10"); ps.put("Scale Z","10"); y = 0; }
 				else if("TERRAIN".equals(preset)){ ps.put("Scale X","60"); ps.put("Scale Y","1"); ps.put("Scale Z","60"); ps.put("Terrain Noise","1"); ps.put("Color","#7CB65A"); y = 0; }
 				else if("WATER".equals(preset)){ ps.put("Scale X","60"); ps.put("Scale Z","60"); ps.put("Cast Shadows","false"); y = 0; }
-				else if("MODEL".equals(preset)){ y = 0; if(model != null){ ps.put("Model",model); com.lumina.engine.runtime.d3.Assets3D.reload(model); } }
+				else if("MODEL".equals(preset)){ y = 0; if(model != null) ps.put("Model",model); }
 				else if("QUAD".equals(preset) || "DISC".equals(preset)) y = 0.5f;
 				else if("CAPSULE".equals(preset)){
 					// Character starter: dynamic Bullet body with a stable upright capsule collider.
@@ -887,12 +887,30 @@ public class ControlLayer extends Table {
 			ps.put("y",String.valueOf(y));
 			if(!"CAMERA3D".equals(kind)) ps.put("z",String.valueOf(com.badlogic.gdx.math.MathUtils.round(p.z*100)/100f));
 			item.update();
+			// A raw model can be authored in cm / mm and arrive hundreds of meters wide: fit it to a usable size once
+			// (proportionally) instead of dropping an enormous object in the scene.
+			if(model != null && "MODEL".equals(preset) && item.obj != null){
+				com.badlogic.gdx.math.collision.BoundingBox bb = item.obj.localBounds();
+				com.badlogic.gdx.math.Vector3 dims = bb.getDimensions(new com.badlogic.gdx.math.Vector3());
+				float max = Math.max(dims.x, Math.max(dims.y, dims.z));
+				if(max > 20f){
+					float k = 4f / max;
+					ps.put("Scale X", String.valueOf(roundScale(ps.getFloat("Scale X") * k)));
+					ps.put("Scale Y", String.valueOf(roundScale(ps.getFloat("Scale Y") * k)));
+					ps.put("Scale Z", String.valueOf(roundScale(ps.getFloat("Scale Z") * k)));
+					item.update();
+				}
+			}
 			ed.selectActor(item);
 			EditorAction.itemAdded(ed,item);
 			ed.getSaveState();
 		} catch(Throwable error){
 			showError("Error :\n"+Utils.getStackTraceString(error));
 		}
+	}
+
+	private static float roundScale(float v){
+		return Math.max(0.001f, Math.round(v * 1000f) / 1000f);
 	}
 
 	/** Add a camera view (live picture of a camera) to the 2D layer. */

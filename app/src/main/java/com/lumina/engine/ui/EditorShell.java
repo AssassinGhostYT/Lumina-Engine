@@ -409,11 +409,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             leftColumn.addView(leftCollapsedRail, new LinearLayout.LayoutParams(Ui.dp(c, 28), ViewGroup.LayoutParams.MATCH_PARENT));
             leftDocks = Ui.column(c);
             leftDocks.setBackgroundColor(Ui.SURFACE);
-            leftDocks.addView(leftDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f));
+            leftDocks.addView(leftDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
             leftSplit = new View(c);
             leftSplit.setBackgroundColor(Ui.BORDER);
             leftDocks.addView(leftSplit, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 0.7f))));
-            leftDocks.addView(filesDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2f));
+            leftDocks.addView(filesDock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.25f));
             leftColumn.addView(leftDocks, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             row.addView(leftColumn, new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -691,20 +691,12 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         }
         int right = land && rightDock != null && rightDock.getLayoutParams() instanceof LinearLayout.LayoutParams
                 ? ((LinearLayout.LayoutParams) rightDock.getLayoutParams()).width : 0;
-        for (View v : new View[]{bottomDock}) {
-            if (v == null) continue;
-            ViewGroup.LayoutParams raw = v.getLayoutParams();
-            if (!(raw instanceof FrameLayout.LayoutParams)) continue;
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
-            lp.leftMargin = left;
-            lp.rightMargin = right;
-            v.setLayoutParams(lp);
-        }
+        if (bottomDock != null) bottomDock.setDockInsets(left, right);
         if (runBar != null && runBarLp != null) {
-            int inset = Ui.dp(activity, 4);
-            runBarLp.leftMargin = left + inset;
-            runBarLp.rightMargin = right + inset;
+            runBarLp.leftMargin = 0;
+            runBarLp.rightMargin = 0;
             runBar.setLayoutParams(runBarLp);
+            runBar.bringToFront();
         }
     }
 
@@ -1371,7 +1363,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         addTool(c, t, "grid", R.drawable.ic_lumina_touch, Tr.t("ui_tool_pan", "Select / pan camera"));
         addTool(c, t, "move", R.drawable.ic_lumina_move, Tr.t("ui_tool_move", "Move"));
         addTool(c, t, "scale", R.drawable.ic_lumina_scale, Tr.t("ui_tool_scale", "Resize"));
-        uniformBtn = Ui.iconButton(c, R.drawable.ic_lumina_fit, Tr.t("ui_tool_scale_uniform", "Scale with two fingers"), v -> toggleUniformScale());
+        uniformBtn = Ui.iconButton(c, R.drawable.ic_lumina_pinch, Tr.t("ui_tool_scale_uniform", "Scale with two fingers"), v -> toggleUniformScale());
         uniformBtn.setImageTintList(ColorStateList.valueOf(0xFFFFD54F));
         Tut.tag(uniformBtn, "tool:scale_uniform");
         uniformBtn.setOnLongClickListener(v -> { Ui.toast(activity, Tr.t("ui_tool_scale_uniform_hint", "Pinch with two fingers to scale the whole element uniformly")); return true; });

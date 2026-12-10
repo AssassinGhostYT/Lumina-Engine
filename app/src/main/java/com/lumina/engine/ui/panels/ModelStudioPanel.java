@@ -53,6 +53,23 @@ public class ModelStudioPanel implements PanelHost.Panel {
         @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
     };
     private static final Set<String> LOADING = new HashSet<>();
+    /** Above this size the list keeps the cube icon: opening Model Studio must stay instant with heavy files. */
+    private static final long AUTO_THUMB_MAX_BYTES = 24L * 1024 * 1024;
+    private final java.util.ArrayDeque<ThumbJob> thumbQueue = new java.util.ArrayDeque<>();
+    private boolean thumbRunning;
+
+    private static final class ThumbJob {
+        final ImageView view;
+        final File file;
+        final int px;
+        final String key;
+        ThumbJob(ImageView view, File file, int px, String key) {
+            this.view = view;
+            this.file = file;
+            this.px = px;
+            this.key = key;
+        }
+    }
 
     public ModelStudioPanel(EditorShell shell) {
         this.shell = shell;
@@ -253,7 +270,8 @@ public class ModelStudioPanel implements PanelHost.Panel {
             iv.setImageBitmap(b);
             return;
         }
-        if (!Bridge.ready() || !LOADING.add(key)) return;
+        if (!Bridge.ready()) return;
+        if (!retry && !LOADING.add(key)) return;
         final String project = projectPath;
         final String path = modelPath(f);
         Bridge.query(() -> ModelPreviewGl.renderResult(project, path, px, 0xFF101214, retry), result -> {
@@ -272,6 +290,50 @@ public class ModelStudioPanel implements PanelHost.Panel {
                 }
             } catch (Throwable ignored) {
             }
+        });
+    }
+
+    /**
+     * List rows only render a thumbnail when it is already cached (or small enough and picked by the serial queue):
+     * opening the panel with many / huge models must never queue dozens of full model loads on the GL thread.
+     */
+    private void listThumb(ImageView iv, File f, int px) {
+        String key = f.getAbsolutePath() + "@" + f.lastModified() + ":" + px;
+        iv.setTag(key);
+        Bitmap b = THUMBS.get(key);
+        if (b != null) {
+            iv.setImageTintList(null);
+            iv.setImageBitmap(b);
+            return;
+        }
+        if (f.length() > AUTO_THUMB_MAX_BYTES || LOADING.contains(key) || thumbQueue.size() >= 24) return;
+        LOADING.add(key);
+        thumbQueue.add(new ThumbJob(iv, f, px, key));
+        pumpThumbs();
+    }
+
+    private void pumpThumbs() {
+        if (thumbRunning || thumbQueue.isEmpty() || !Bridge.ready()) return;
+        thumbRunning = true;
+        final ThumbJob job = thumbQueue.poll();
+        final String project = projectPath;
+        final String path = modelPath(job.file);
+        Bridge.query(() -> ModelPreviewGl.renderResult(project, path, job.px, 0xFF101214, false), result -> {
+            thumbRunning = false;
+            LOADING.remove(job.key);
+            if (result != null && result.pixels != null) {
+                try {
+                    Bitmap bm = Bitmap.createBitmap(job.px, job.px, Bitmap.Config.ARGB_8888);
+                    bm.setPixels(result.pixels, 0, job.px, 0, 0, job.px, job.px);
+                    THUMBS.put(job.key, bm);
+                    if (job.key.equals(job.view.getTag())) {
+                        job.view.setImageTintList(null);
+                        job.view.setImageBitmap(bm);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            pumpThumbs();
         });
     }
 
@@ -345,7 +407,7 @@ public class ModelStudioPanel implements PanelHost.Panel {
             h.thumb.setTag(null);
             h.thumb.setImageTintList(android.content.res.ColorStateList.valueOf(0xFF42A5F5));
             h.thumb.setImageResource(R.drawable.ic_lumina_cube);
-            modelThumb(h.thumb, f, Ui.dp(c, 64));
+            listThumb(h.thumb, f, Ui.dp(c, 64));
             h.row.setOnClickListener(v -> preview(c, f));
             h.row.setOnLongClickListener(v -> { menu(c, h.more, f); return true; });
             h.add.setOnClickListener(v -> addToScene(c, f));
