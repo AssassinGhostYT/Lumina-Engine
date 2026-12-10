@@ -506,61 +506,76 @@ public class ProjectsHomeView extends FrameLayout {
     }
 
     private View createProjectCard(File project, String label, String date) {
-        LinearLayout card = Ui.column(activity);
-        card.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 8), Ui.dp(activity, 8), Ui.dp(activity, 8));
+        File custom = projectIcon(project);
+        FrameLayout card = new FrameLayout(activity);
         card.setMinimumHeight(Ui.dp(activity, 138));
         card.setClickable(true);
         card.setFocusable(true);
         android.graphics.drawable.GradientDrawable cardBg = Ui.rounded(Ui.SURFACE_2, Ui.dp(activity, 12), Ui.BORDER, Ui.dp(activity, 1));
         card.setBackground(new android.graphics.drawable.RippleDrawable(
                 ColorStateList.valueOf(0x33FFFFFF), cardBg, Ui.rounded(0xFFFFFFFF, Ui.dp(activity, 12))));
+        if (custom != null) card.setClipToOutline(true);
+
+        ImageView cover = new ImageView(activity);
+        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        cover.setVisibility(custom != null ? View.VISIBLE : View.GONE);
+        card.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (custom != null) FilePickerDialog.thumb(cover, custom, Ui.dp(activity, 240));
+
+        android.graphics.drawable.GradientDrawable scrimBg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x22000000, 0xCC000000});
+        scrimBg.setCornerRadius(Ui.dp(activity, 12));
+        View scrim = new View(activity);
+        scrim.setBackground(scrimBg);
+        scrim.setVisibility(custom != null ? View.VISIBLE : View.GONE);
+        card.addView(scrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout content = Ui.column(activity);
+        content.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 8), Ui.dp(activity, 8), Ui.dp(activity, 8));
 
         FrameLayout top = new FrameLayout(activity);
-        ImageView icon = new ImageView(activity);
-        icon.setPadding(Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 12));
-        icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        icon.setBackgroundResource(R.drawable.home_icon_box);
-        FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(Ui.dp(activity, 54), Ui.dp(activity, 54));
-        iconLp.gravity = android.view.Gravity.CENTER;
-        top.addView(icon, iconLp);
-        File custom = projectIcon(project);
-        if (custom != null) {
-            icon.setPadding(0, 0, 0, 0);
-            icon.setImageTintList(null);
-            icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            icon.setClipToOutline(true);
-            FilePickerDialog.thumb(icon, custom, Ui.dp(activity, 54));
-        } else {
+        if (custom == null) {
+            ImageView icon = new ImageView(activity);
+            icon.setPadding(Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 12), Ui.dp(activity, 12));
+            icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            icon.setBackgroundResource(R.drawable.home_icon_box);
+            FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(Ui.dp(activity, 54), Ui.dp(activity, 54));
+            iconLp.gravity = android.view.Gravity.CENTER;
             icon.setImageResource(R.drawable.ic_lumina_folder);
             icon.setImageTintList(ColorStateList.valueOf(Ui.TEXT_2));
+            top.addView(icon, iconLp);
         }
 
-        TextView menu = Ui.text(activity, "⋮", 20, Ui.TEXT_2);
+        TextView menu = Ui.text(activity, "⋮", 20, custom != null ? 0xFFFFFFFF : Ui.TEXT_2);
         menu.setGravity(android.view.Gravity.CENTER);
         menu.setTypeface(null, android.graphics.Typeface.BOLD);
-        menu.setBackground(Ui.ripple(0, Ui.dp(activity, 19)));
+        menu.setBackground(custom != null
+                ? Ui.rounded(0x55000000, Ui.dp(activity, 19))
+                : Ui.ripple(0, Ui.dp(activity, 19)));
         FrameLayout.LayoutParams menuLp = new FrameLayout.LayoutParams(Ui.dp(activity, 38), Ui.dp(activity, 38));
         menuLp.gravity = android.view.Gravity.TOP | android.view.Gravity.END;
         top.addView(menu, menuLp);
-        card.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(activity, 68)));
+        content.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(activity, custom != null ? 96 : 68)));
 
-        TextView name = Ui.text(activity, label, 14, Ui.TEXT);
+        TextView name = Ui.text(activity, label, 14, custom != null ? 0xFFFFFFFF : Ui.TEXT);
         name.setTypeface(null, android.graphics.Typeface.BOLD);
         name.setGravity(android.view.Gravity.CENTER);
         name.setMaxLines(2);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nameLp.topMargin = Ui.dp(activity, 6);
-        card.addView(name, nameLp);
+        content.addView(name, nameLp);
 
-        TextView when = Ui.text(activity, date, 11, Ui.TEXT_3);
+        TextView when = Ui.text(activity, date, 11, custom != null ? 0xFFFFFFFF : Ui.TEXT_3);
         when.setGravity(android.view.Gravity.CENTER);
         when.setMaxLines(1);
         when.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams dateLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dateLp.topMargin = Ui.dp(activity, 2);
-        card.addView(when, dateLp);
+        content.addView(when, dateLp);
 
+        card.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.setOnClickListener(v -> openProject(project));
         menu.setOnClickListener(v -> showProjectMenu(project, menu));
         card.setContentDescription(label);
