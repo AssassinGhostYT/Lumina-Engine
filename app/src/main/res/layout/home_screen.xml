@@ -26,7 +26,7 @@
     <!-- Floating brand header: the new Nebulon logo plus its tagline (no opaque bar). -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="70dp"
+        android:layout_height="62dp"
         android:background="@android:color/transparent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -60,6 +60,23 @@
                 android:textSize="11sp"
                 android:textStyle="bold|italic" />
         </LinearLayout>
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <ImageView
+            android:id="@+id/nav_discord"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/home_round_bg"
+            android:clickable="true"
+            android:contentDescription="Únete a la comunidad"
+            android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackgroundBorderless"
+            android:padding="9dp"
+            android:src="@drawable/ic_discord" />
     </LinearLayout>
 
     <FrameLayout
@@ -78,13 +95,16 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="18dp">
+                android:paddingStart="18dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="18dp">
 
             <!-- Hero: cuadro frame with the robot on top (right) and welcome text on the left -->
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="162dp"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="0dp"
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
@@ -101,8 +121,8 @@
                     android:layout_height="match_parent"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="2dp">
+                    android:paddingStart="26dp"
+                    android:paddingEnd="0dp">
 
                     <LinearLayout
                         android:layout_width="0dp"

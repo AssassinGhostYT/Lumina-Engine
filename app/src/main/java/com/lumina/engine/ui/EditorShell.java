@@ -284,12 +284,20 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         if (land) {
             buildDockedWorkspace(c, middle, keepPanel);
         } else {
-            LinearLayout rail = buildRail(c);
-            FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+            // Portrait: one scrollable rail on the right holds the panel icons and the editor
+            // tools, so the bottom stays free for the Logcat / errors dock.
+            LinearLayout side = Ui.column(c);
+            side.addView(buildRail(c), Ui.matchWrap());
+            View sideGap = new View(c);
+            side.addView(sideGap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 6)));
+            side.addView(buildTools(c, true), Ui.matchWrap());
+            FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            rlp.gravity = Gravity.END | Gravity.TOP;
             rlp.setMarginEnd(Ui.dp(c, 6));
-            middle.addView(wrapScroll(c, rail, true), rlp);
-            root.addView(shield(wrapScroll(c, buildTools(c, false), false), true), Ui.matchWrap());
+            rlp.topMargin = Ui.dp(c, 6);
+            rlp.bottomMargin = Ui.dp(c, 6);
+            middle.addView(wrapScroll(c, side, true), rlp);
         }
 
         runBar = shield(buildRunBar(c), false);
