@@ -23,23 +23,43 @@
         android:focusable="true"
         android:orientation="vertical">
 
-    <!-- Floating brand header: the new Nebulon logo (it already includes the name, no text needed). -->
+    <!-- Floating brand header: the new Nebulon logo plus its tagline (no opaque bar). -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="58dp"
+        android:layout_height="70dp"
         android:background="@android:color/transparent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="16dp"
         android:paddingEnd="16dp">
 
-        <ImageView
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="46dp"
-            android:adjustViewBounds="true"
-            android:contentDescription="Nebulon Engine"
-            android:scaleType="fitCenter"
-            android:src="@drawable/logo_nebulon" />
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <ImageView
+                android:layout_width="wrap_content"
+                android:layout_height="46dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="Nebulon Engine"
+                android:scaleType="fitCenter"
+                android:src="@drawable/logo_nebulon" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="start"
+                android:layout_marginStart="6dp"
+                android:shadowColor="#CC002200"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="3"
+                android:text="Crea • Desarrolla • Publica"
+                android:textColor="#FFFFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold|italic" />
+        </LinearLayout>
     </LinearLayout>
 
     <FrameLayout
@@ -48,17 +68,85 @@
         android:layout_weight="1">
 
         <!-- ===== Inicio (project manager: everything that used to be in Proyectos) ===== -->
-        <LinearLayout
+        <ScrollView
             android:id="@+id/page_projects"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="18dp">
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+            <!-- Hero: cuadro frame with the robot on top (right) and welcome text on the left -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="162dp"
+                android:layout_marginTop="6dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="112dp"
+                    android:layout_gravity="center_vertical"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/home_frame" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="2dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:shadowColor="#CC000000"
+                            android:shadowDx="0"
+                            android:shadowDy="1"
+                            android:shadowRadius="4"
+                            android:text="Tus proyectos,\nen un solo lugar"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="17sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:lineSpacingExtra="1dp"
+                            android:text="Organiza, edita y gestiona tus creaciones fácilmente."
+                            android:textColor="#DDF5FFF8"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="152dp"
+                        android:layout_height="162dp"
+                        android:contentDescription="@null"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/home_robot" />
+                </LinearLayout>
+            </FrameLayout>
 
             <ImageView
                 android:id="@+id/btn_new_project"
                 android:layout_width="match_parent"
                 android:layout_height="64dp"
+                android:layout_marginTop="8dp"
                 android:contentDescription="Nuevo proyecto"
                 android:scaleType="fitCenter"
                 android:src="@drawable/home_new" />
@@ -116,7 +204,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
-                    android:text="Mis Proyectos"
+                    android:text="Mis proyectos"
                     android:textColor="@color/home_text"
                     android:textSize="20sp"
                     android:textStyle="bold" />
@@ -125,7 +213,13 @@
             <TextView
                 android:id="@+id/projects_count"
                 style="@style/HomePageSubtitle"
-                android:text="0 project(s) in workspace" />
+                android:layout_marginTop="2dp"
+                android:shadowColor="#CC000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="3"
+                android:text="0 project(s) in workspace"
+                android:textColor="@color/home_text" />
 
             <EditText
                 android:id="@+id/projects_search"
@@ -144,33 +238,30 @@
 
             <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/home_list_bg"
                 android:padding="1dp">
 
-                <ScrollView
+                <LinearLayout
+                    android:id="@+id/projects_list"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent">
-
-                    <LinearLayout
-                        android:id="@+id/projects_list"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical" />
-                </ScrollView>
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
 
                 <TextView
                     android:id="@+id/projects_empty"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
+                    android:padding="24dp"
                     android:text="No projects yet"
                     android:textColor="@color/home_text_muted"
                     android:textSize="15sp"
                     android:visibility="gone" />
             </FrameLayout>
-        </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
 
         <!-- ===== Templates ===== -->
         <ScrollView
