@@ -23,37 +23,6 @@
         android:focusable="true"
         android:orientation="vertical">
 
-    <!-- Slim brand header (branding only, no navigation) -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:background="@android:color/transparent"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp">
-
-        <ImageView
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:contentDescription="Nebulon Engine"
-            android:scaleType="fitCenter"
-            android:src="@drawable/icon" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:shadowColor="#CC000000"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="4"
-            android:text="Nebulon Engine"
-            android:textColor="@color/home_text"
-            android:textSize="19sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -506,85 +475,85 @@
         android:id="@+id/bottom_nav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:layout_marginTop="6dp"
-        android:layout_marginEnd="10dp"
-        android:layout_marginBottom="8dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="10dp"
         android:background="@drawable/nav_bar_bg"
         android:baselineAligned="false"
         android:orientation="horizontal"
-        android:paddingStart="4dp"
-        android:paddingTop="4dp"
-        android:paddingEnd="4dp"
-        android:paddingBottom="4dp">
+        android:paddingStart="3dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="3dp"
+        android:paddingBottom="2dp">
 
         <ImageView
             android:id="@+id/nav_inicio"
             android:layout_width="0dp"
-            android:layout_height="78dp"
+            android:layout_height="72dp"
             android:layout_weight="1"
             android:background="@drawable/nav_tile_bg"
             android:clickable="true"
             android:contentDescription="Inicio"
             android:focusable="true"
             android:foreground="?android:attr/selectableItemBackgroundBorderless"
-            android:padding="3dp"
+            android:padding="2dp"
             android:scaleType="fitCenter"
             android:src="@drawable/nav_inicio" />
 
         <ImageView
             android:id="@+id/nav_proyectos"
             android:layout_width="0dp"
-            android:layout_height="78dp"
+            android:layout_height="72dp"
             android:layout_weight="1"
             android:background="@drawable/nav_tile_bg"
             android:clickable="true"
             android:contentDescription="Proyectos"
             android:focusable="true"
             android:foreground="?android:attr/selectableItemBackgroundBorderless"
-            android:padding="3dp"
+            android:padding="2dp"
             android:scaleType="fitCenter"
             android:src="@drawable/nav_proyectos" />
 
         <ImageView
             android:id="@+id/nav_assets"
             android:layout_width="0dp"
-            android:layout_height="78dp"
+            android:layout_height="72dp"
             android:layout_weight="1"
             android:background="@drawable/nav_tile_bg"
             android:clickable="true"
             android:contentDescription="Assets"
             android:focusable="true"
             android:foreground="?android:attr/selectableItemBackgroundBorderless"
-            android:padding="3dp"
+            android:padding="2dp"
             android:scaleType="fitCenter"
             android:src="@drawable/nav_assets" />
 
         <ImageView
             android:id="@+id/nav_bloques"
             android:layout_width="0dp"
-            android:layout_height="78dp"
+            android:layout_height="72dp"
             android:layout_weight="1"
             android:background="@drawable/nav_tile_bg"
             android:clickable="true"
             android:contentDescription="Crear Bloques"
             android:focusable="true"
             android:foreground="?android:attr/selectableItemBackgroundBorderless"
-            android:padding="3dp"
+            android:padding="2dp"
             android:scaleType="fitCenter"
             android:src="@drawable/nav_bloques" />
 
         <ImageView
             android:id="@+id/nav_ajustes"
             android:layout_width="0dp"
-            android:layout_height="78dp"
+            android:layout_height="72dp"
             android:layout_weight="1"
             android:background="@drawable/nav_tile_bg"
             android:clickable="true"
             android:contentDescription="Ajustes"
             android:focusable="true"
             android:foreground="?android:attr/selectableItemBackgroundBorderless"
-            android:padding="3dp"
+            android:padding="2dp"
             android:scaleType="fitCenter"
             android:src="@drawable/nav_ajustes" />
     </LinearLayout>

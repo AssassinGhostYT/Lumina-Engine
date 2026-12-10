@@ -1,42 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Floating rounded "appbar" strip for the bottom navigation: dark glass + neon frame. -->
+<!-- Floating rounded "appbar": dark glass with a bright neon frame and outer glow. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Dark glass body with a neon frame -->
+    <!-- Outer neon glow ring -->
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="24dp" />
+            <corners android:radius="28dp" />
+            <stroke
+                android:width="5dp"
+                android:color="#5542E6A0" />
+        </shape>
+    </item>
+
+    <!-- Body with a bright solid neon border -->
+    <item
+        android:bottom="2dp"
+        android:left="2dp"
+        android:right="2dp"
+        android:top="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
             <gradient
                 android:angle="90"
                 android:startColor="#FF0E2519"
                 android:centerColor="#FF06120C"
                 android:endColor="#FF010503" />
             <stroke
-                android:width="2dp"
-                android:color="#CC42E6A0" />
+                android:width="2.5dp"
+                android:color="#FF42E6A0" />
         </shape>
     </item>
 
     <!-- Inner subtle outline for depth -->
     <item
-        android:bottom="3dp"
-        android:left="3dp"
-        android:right="3dp"
-        android:top="3dp">
+        android:bottom="6dp"
+        android:left="6dp"
+        android:right="6dp"
+        android:top="6dp">
         <shape android:shape="rectangle">
-            <corners android:radius="21dp" />
+            <corners android:radius="22dp" />
             <stroke
                 android:width="1dp"
-                android:color="#552B7A55" />
+                android:color="#662B7A55" />
         </shape>
     </item>
 
-    <!-- Neon top highlight (inside the rounded corners) -->
+    <!-- Neon top highlight -->
     <item
         android:gravity="top"
-        android:left="20dp"
-        android:right="20dp"
-        android:top="4dp">
+        android:left="22dp"
+        android:right="22dp"
+        android:top="5dp">
         <shape android:shape="rectangle">
             <size android:height="1dp" />
             <solid android:color="#FF8BFFD0" />
@@ -46,8 +60,8 @@
     <!-- Faint neon line across the middle, visible between the tiles -->
     <item
         android:gravity="center_vertical"
-        android:left="16dp"
-        android:right="16dp">
+        android:left="18dp"
+        android:right="18dp">
         <shape android:shape="rectangle">
             <size android:height="1dp" />
             <solid android:color="#3342E6A0" />
