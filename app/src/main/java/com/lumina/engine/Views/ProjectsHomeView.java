@@ -251,6 +251,9 @@ public class ProjectsHomeView extends FrameLayout {
         projectsCount = findViewById(R.id.projects_count);
         projectsEmpty = findViewById(R.id.projects_empty);
         search = findViewById(R.id.projects_search);
+        findViewById(R.id.btn_new_project).setContentDescription(T("home_new_project", "New project"));
+        findViewById(R.id.btn_open).setContentDescription(T("import", "Import"));
+        findViewById(R.id.btn_join_team).setContentDescription(T("team_join_short", "Join team"));
         findViewById(R.id.btn_new_project).setOnClickListener(v -> createNewProject());
         findViewById(R.id.btn_open).setOnClickListener(v -> host.importProject());
         findViewById(R.id.btn_join_team).setOnClickListener(v -> joinTeamFromHome());
@@ -487,9 +490,8 @@ public class ProjectsHomeView extends FrameLayout {
         } else {
             ImageView icon = new ImageView(activity);
             icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            icon.setPadding(Ui.dp(activity, 11), Ui.dp(activity, 11), Ui.dp(activity, 11), Ui.dp(activity, 11));
-            icon.setImageResource(R.drawable.ic_lumina_folder);
-            icon.setImageTintList(ColorStateList.valueOf(Ui.TEXT_2));
+            icon.setPadding(Ui.dp(activity, 6), Ui.dp(activity, 6), Ui.dp(activity, 6), Ui.dp(activity, 6));
+            icon.setImageResource(R.drawable.home_folder);
             thumb.addView(icon, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         card.addView(thumb, new LinearLayout.LayoutParams(Ui.dp(activity, 46), Ui.dp(activity, 46)));
