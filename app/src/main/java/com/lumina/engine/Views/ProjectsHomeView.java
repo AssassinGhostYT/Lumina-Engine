@@ -232,16 +232,17 @@ public class ProjectsHomeView extends FrameLayout {
         int nav = index == 0 ? 0 : index == 1 ? 1 : index == 5 ? 3 : -1;
         if (navIcons != null) {
             for (int i = 0; i < navIcons.length; i++) {
-                boolean selected = i == nav;
                 navIcons[i].setAlpha(1f);
-                navIcons[i].setScaleX(selected ? 1f : 0.9f);
-                navIcons[i].setScaleY(selected ? 1f : 0.9f);
+                navIcons[i].setScaleX(1f);
+                navIcons[i].setScaleY(1f);
+                navIcons[i].setSelected(i == nav);
             }
         }
         if (blocksIcon != null) {
             blocksIcon.setAlpha(1f);
-            blocksIcon.setScaleX(0.9f);
-            blocksIcon.setScaleY(0.9f);
+            blocksIcon.setScaleX(1f);
+            blocksIcon.setScaleY(1f);
+            blocksIcon.setSelected(false);
         }
         if (index == 0) refreshInicio();
         if (index == 1) refresh();
