@@ -24,6 +24,8 @@ public class BottomDock extends LinearLayout {
     private final LogcatConsole logcat;
     private final ProfilerConsole profiler;
     private final FrameLayout body;
+    private final LinearLayout head;
+    private View line;
     private final TextView errorsTab, logcatTab, profilerTab;
     private final ImageView errorsIcon, logcatIcon, profilerIcon;
     private final View grip;
@@ -34,6 +36,7 @@ public class BottomDock extends LinearLayout {
     private boolean lastWasLogcat;
     private float dragStartY;
     private int dragStartHeight;
+    private int dockLeft, dockRight;
 
     public BottomDock(Context c, BuildConsole errors, LogcatConsole logcat, ProfilerConsole profiler) {
         super(c);
@@ -41,7 +44,7 @@ public class BottomDock extends LinearLayout {
         this.logcat = logcat;
         this.profiler = profiler;
         setOrientation(VERTICAL);
-        setBackgroundColor(Ui.SURFACE);
+        setBackground(Ui.rounded(0xE61A1D22, Ui.dp(c, 14), Ui.BORDER, 1));
         setClickable(true);
         setVisibility(VISIBLE);
 
@@ -77,9 +80,9 @@ public class BottomDock extends LinearLayout {
         });
         addView(gripRow, Ui.matchWrap());
 
-        LinearLayout head = Ui.row(c);
+        head = Ui.row(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setBackgroundColor(Ui.SURFACE_2);
+        head.setBackgroundColor(0);
         head.setPadding(Ui.dp(c, 4), 0, Ui.dp(c, 2), 0);
         head.setMinimumHeight(Ui.dp(c, 24));
 
@@ -115,7 +118,7 @@ public class BottomDock extends LinearLayout {
         head.addView(expandBtn, new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 20)));
         addView(head, Ui.matchWrap());
 
-        View line = new View(c);
+        line = new View(c);
         line.setBackgroundColor(Ui.BORDER);
         addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Ui.dp(c, 0.7f))));
 
@@ -182,6 +185,37 @@ public class BottomDock extends LinearLayout {
             lp.bottomMargin = Math.max(0, px);
             setLayoutParams(lp);
         }
+    }
+
+    public boolean isExpanded() { return expanded; }
+
+    /** Keeps the expanded console between the side docks; collapsed it floats centered. */
+    public void setDockInsets(int left, int right) {
+        dockLeft = Math.max(0, left);
+        dockRight = Math.max(0, right);
+        applyChrome();
+    }
+
+    private void applyChrome() {
+        ViewGroup.LayoutParams raw = getLayoutParams();
+        if (!(raw instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) raw;
+        if (expanded) {
+            lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            lp.gravity = Gravity.BOTTOM;
+            lp.leftMargin = dockLeft;
+            lp.rightMargin = dockRight;
+            line.setVisibility(VISIBLE);
+            setBackground(Ui.rounded(0xF01A1D22, Ui.dp(getContext(), 12), Ui.BORDER, 1));
+        } else {
+            lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            lp.leftMargin = 0;
+            lp.rightMargin = 0;
+            line.setVisibility(GONE);
+            setBackground(Ui.rounded(0xE61A1D22, Ui.dp(getContext(), 14), Ui.BORDER, 1));
+        }
+        setLayoutParams(lp);
     }
 
     public boolean isShowingErrors() {
@@ -273,6 +307,7 @@ public class BottomDock extends LinearLayout {
             expandBtn.setImageResource(R.drawable.ic_lumina_expand_less);
             expandBtn.setContentDescription(Tr.t("ui_expand", "Expand panel"));
         }
+        applyChrome();
         paintTabs();
         notifyVisibility();
     }
@@ -286,6 +321,7 @@ public class BottomDock extends LinearLayout {
             expandBtn.setImageResource(R.drawable.ic_lumina_expand_more);
             expandBtn.setContentDescription(Tr.t("ui_collapse", "Collapse panel"));
         }
+        applyChrome();
         paintTabs();
     }
 

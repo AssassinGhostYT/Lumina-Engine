@@ -268,7 +268,8 @@ public class AddItemPanel implements PanelHost.Panel {
                     int added = 0;
                     String firstLoadError = "";
                     for (String m : ready) {
-                        com.lumina.engine.runtime.d3.Assets3D.clearError(m);
+                        // load each imported model once; actionAdd3D reuses this cache entry
+                        com.lumina.engine.runtime.d3.Assets3D.reload(m);
                         if (com.lumina.engine.runtime.d3.Assets3D.model(m) == null) {
                             if (firstLoadError.isEmpty()) firstLoadError = com.lumina.engine.runtime.d3.Assets3D.error(m);
                             continue;

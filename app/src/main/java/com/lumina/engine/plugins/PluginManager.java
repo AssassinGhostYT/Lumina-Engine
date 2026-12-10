@@ -9,10 +9,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lumina.engine.ui.Ui;
 
+import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -20,6 +23,8 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 public final class PluginManager {
     private PluginManager() {}
@@ -136,6 +141,85 @@ public final class PluginManager {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** Installs a .zip that contains plugin.json at its root (or inside one top folder). */
+    public static PluginInfo installZip(Context c, String projectPath, File zip) throws Exception {
+        if (zip == null || !zip.isFile()) throw new Exception("Missing .zip");
+        File root = projectPlugins(projectPath);
+        root.mkdirs();
+        File tmp = new File(root, ".import-" + System.currentTimeMillis());
+        deleteTree(tmp);
+        tmp.mkdirs();
+        try {
+            unzipInto(zip, tmp);
+            File pluginRoot = findPluginRoot(tmp);
+            if (pluginRoot == null) throw new Exception("plugin.json not found");
+            File manifest = new File(pluginRoot, "plugin.json");
+            String id = ident(str(JsonParser.parseString(readFile(manifest)).getAsJsonObject(), "id", pluginRoot.getName()));
+            if (id.isEmpty() || id.equals(".") || id.equals("..") || id.contains("..")) throw new Exception("Invalid plugin id");
+            File target = new File(root, id);
+            deleteTree(target);
+            if (!pluginRoot.renameTo(target)) {
+                copyTree(pluginRoot, target);
+            }
+            return read(c, target, new File(target, "plugin.json"), projectPath);
+        } finally {
+            deleteTree(tmp);
+        }
+    }
+
+    private static File findPluginRoot(File dir) {
+        if (new File(dir, "plugin.json").isFile()) return dir;
+        File[] children = dir.listFiles();
+        if (children == null) return null;
+        for (File child : children) {
+            if (child.isDirectory() && new File(child, "plugin.json").isFile()) return child;
+        }
+        return null;
+    }
+
+    private static void unzipInto(File zip, File dir) throws Exception {
+        String base = dir.getCanonicalPath() + File.separator;
+        try (ZipInputStream in = new ZipInputStream(new BufferedInputStream(new FileInputStream(zip)))) {
+            ZipEntry e;
+            byte[] buf = new byte[8192];
+            while ((e = in.getNextEntry()) != null) {
+                File out = new File(dir, e.getName()).getCanonicalFile();
+                if (!out.getPath().startsWith(base)) continue;
+                if (e.isDirectory()) {
+                    out.mkdirs();
+                    continue;
+                }
+                out.getParentFile().mkdirs();
+                try (OutputStream o = new FileOutputStream(out)) {
+                    int n;
+                    while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+                }
+            }
+        }
+    }
+
+    private static void copyTree(File from, File to) throws Exception {
+        if (from.isDirectory()) {
+            to.mkdirs();
+            File[] children = from.listFiles();
+            if (children != null) for (File child : children) copyTree(child, new File(to, child.getName()));
+        } else {
+            to.getParentFile().mkdirs();
+            try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+        }
+    }
+
+    private static void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        File[] children = f.listFiles();
+        if (children != null) for (File child : children) deleteTree(child);
+        f.delete();
     }
 
     public static String readEntry(PluginInfo p) {

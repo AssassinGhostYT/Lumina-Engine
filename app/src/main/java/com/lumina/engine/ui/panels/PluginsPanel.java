@@ -23,6 +23,7 @@ import com.lumina.engine.ui.PanelHost;
 import com.lumina.engine.ui.Tr;
 import com.lumina.engine.ui.Ui;
 
+import java.io.File;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -47,8 +48,9 @@ public class PluginsPanel implements PanelHost.Panel {
     @Override
     public View[] headerActions(Context c) {
         ImageView add = Ui.iconButton(c, R.drawable.ic_lumina_add, Tr.t("ui_new_plugin", "New plugin"), v -> newPlugin(c));
+        ImageView upload = Ui.iconButton(c, R.drawable.ic_lumina_upload, Tr.t("ui_import_plugin", "Import plugin"), v -> importPlugin(c));
         ImageView refresh = Ui.iconButton(c, R.drawable.ic_lumina_refresh, Tr.t("ui_refresh", "Refresh"), v -> refresh());
-        return new View[]{add, refresh};
+        return new View[]{add, upload, refresh};
     }
 
     @Override
@@ -96,20 +98,28 @@ public class PluginsPanel implements PanelHost.Panel {
     private void render(LinkedHashMap<String, PluginInfo> plugins) {
         list.removeAllViews();
         count.setText(String.valueOf(plugins.size()));
+        Context c = list.getContext();
+        list.addView(note(Tr.t("ui_plugins_help",
+                "Create a plugin or import a .zip with plugin.json + main.js. Enable it, edit its entry or run its commands.")));
+        LinearLayout actions = Ui.row(c);
+        actions.addView(Ui.button(c, R.drawable.ic_lumina_add, Tr.t("ui_new_plugin", "New plugin"), true,
+                        v -> newPlugin(c)),
+                new LinearLayout.LayoutParams(0, Ui.dp(c, 34), 1f));
+        actions.addView(Ui.button(c, R.drawable.ic_lumina_upload, Tr.t("ui_import_plugin", "Import .zip"), false,
+                        v -> importPlugin(c)),
+                Ui.margins(new LinearLayout.LayoutParams(0, Ui.dp(c, 34), 1f), c, 6, 0, 0, 0));
+        list.addView(actions, Ui.margins(Ui.matchWrap(), c, 0, 2, 0, 6));
         if (plugins.isEmpty()) {
             list.addView(note(Tr.t("ui_plugins_empty", "No plugins installed yet.")));
-            list.addView(Ui.button(list.getContext(), R.drawable.ic_lumina_add,
-                    Tr.t("ui_new_plugin", "New plugin"), true, v -> newPlugin(list.getContext())),
-                    Ui.margins(Ui.matchWrap(), list.getContext(), 0, 6, 0, 0));
-            return;
+        } else {
+            for (Map.Entry<String, PluginInfo> e : plugins.entrySet()) list.addView(row(e.getValue()));
         }
-        for (Map.Entry<String, PluginInfo> e : plugins.entrySet()) list.addView(row(e.getValue()));
-        LinearLayout folder = Ui.button(list.getContext(), R.drawable.ic_lumina_folder_open,
+        LinearLayout folder = Ui.button(c, R.drawable.ic_lumina_folder_open,
                 Tr.t("ui_plugin_folder", "Open plugins folder"), false, v -> {
                     shell.files.openFolder("plugins");
                     shell.showPanel(shell.files);
                 });
-        list.addView(folder, Ui.margins(Ui.matchWrap(), list.getContext(), 0, 12, 0, 0));
+        list.addView(folder, Ui.margins(Ui.matchWrap(), c, 0, 12, 0, 0));
     }
 
     private View row(PluginInfo p) {
@@ -133,6 +143,9 @@ public class PluginsPanel implements PanelHost.Panel {
         detail.setMaxLines(1);
         texts.addView(detail);
         top.addView(texts, Ui.weight(1));
+        ImageView edit = Ui.iconButton(c, R.drawable.ic_lumina_edit, Tr.t("ui_edit_plugin", "Edit entry"),
+                v -> shell.host().openJava(new File(p.dir, p.entry).getAbsolutePath()));
+        top.addView(edit, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 34)));
         CheckBox on = new CheckBox(c);
         on.setChecked(p.enabled);
         on.setButtonTintList(ColorStateList.valueOf(p.enabled ? Ui.SUCCESS : Ui.TEXT_3));
@@ -189,6 +202,43 @@ public class PluginsPanel implements PanelHost.Panel {
                         Ui.toast(c, Tr.t("ui_plugin_created", "Plugin created") + ": " + p.name);
                     }
                 }));
+    }
+
+    private void importPlugin(Context c) {
+        Bridge.query(() -> Bridge.editor() == null ? "" : Bridge.editor().getProject().getPath(), path -> {
+            if (path == null || path.isEmpty()) {
+                Ui.toast(c, Tr.t("ui_plugin_no_project", "Open a project first."));
+                return;
+            }
+            File tmp = new File(path, ".plugin_import");
+            tmp.mkdirs();
+            shell.host().importFiles(tmp.getAbsolutePath(), () -> new Thread(() -> {
+                File[] files = tmp.listFiles();
+                int imported = 0;
+                String error = null;
+                if (files != null) for (File f : files) {
+                    if (!f.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
+                        f.delete();
+                        continue;
+                    }
+                    try {
+                        PluginManager.installZip(c, path, f);
+                        imported++;
+                    } catch (Throwable t) {
+                        error = t.getMessage() == null ? t.toString() : t.getMessage();
+                    }
+                    f.delete();
+                }
+                tmp.delete();
+                final int n = imported;
+                final String err = error;
+                Ui.ui(() -> {
+                    refresh();
+                    Ui.toast(c, n > 0 ? Tr.t("ui_plugin_imported", "Plugin imported") + ": " + n
+                            : (err == null ? Tr.t("ui_failed", "Failed") : err));
+                });
+            }, "lumina-plugin-import").start());
+        });
     }
 
     private View note(String text) {

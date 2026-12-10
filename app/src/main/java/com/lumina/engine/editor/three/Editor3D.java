@@ -1014,10 +1014,12 @@ public class Editor3D {
 				Editor3DItem it = selected3D();
 				if (it != null && scalingPinchDist > 1f && d > 1f) {
 					float k = MathUtils.clamp(d / scalingPinchDist, 0.02f, 50f);
+					// snap the single factor, not each axis: the model keeps its exact proportions
+					if (snap && snapScale > 0f) k = Math.max(0.01f, MathUtils.round(k / snapScale) * snapScale);
 					PropertySet<String, Object> ps = it.getPropertySet();
-					put(ps, "Scale X", Math.max(0.01f, snapS(startScale.x * k)));
-					put(ps, "Scale Y", Math.max(0.01f, snapS(startScale.y * k)));
-					put(ps, "Scale Z", Math.max(0.01f, snapS(startScale.z * k)));
+					put(ps, "Scale X", Math.max(0.01f, MathUtils.round(startScale.x * k * 1000f) / 1000f));
+					put(ps, "Scale Y", Math.max(0.01f, MathUtils.round(startScale.y * k * 1000f) / 1000f));
+					put(ps, "Scale Z", Math.max(0.01f, MathUtils.round(startScale.z * k * 1000f) / 1000f));
 					it.update();
 					com.lumina.engine.team.TeamSceneSync.touch(editor, it, "scale", false);
 				}
