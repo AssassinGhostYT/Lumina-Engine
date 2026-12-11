@@ -707,6 +707,50 @@ public class PropertiesPanel implements PanelHost.Panel {
                 editors.put(f, t);
                 return box;
             }
+            // ---- weapon fields ----
+            case "Weapon_Magazine":
+            case "Weapon_Reserve":
+            case "Weapon_CurrentAmo": {
+                box.addView(label(c, f));
+                EditText e = Ui.input(c, display(type, val), "");
+                e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                e.setImeOptions(EditorInfo.IME_ACTION_DONE);
+                final String ft = type;
+                Runnable apply = () -> {
+                    String nv = e.getText().toString();
+                    int iv;
+                    try { iv = Integer.parseInt(nv.trim()); } catch (Exception ex) {
+                        e.setError(Tr.t("ui_number", "Enter a number"));
+                        return;
+                    }
+                    values.put(f, String.valueOf(iv));
+                    commit(() -> PropertyEditing.applyInteger(Bridge.app(), f, iv));
+                }
+                e.setOnEditorActionListener((tv, id, ev) -> { apply.run(); e.clearFocus(); return false; });
+                e.setOnFocusChangeListener((v, has) -> { if (!has) apply.run(); });
+                e.setText(val);
+                editors.put(f, e);
+                return box;
+            }
+            // ---- animation name fields ----
+            case "Animation_Idle":
+            case "Animation_Run":
+            case "Animation_Reload": {
+                box.addView(label(c, f));
+                EditText e = Ui.input(c, display(type, val), "");
+                e.setImeOptions(EditorInfo.IME_ACTION_DONE);
+                final String ft = type;
+                Runnable apply = () -> {
+                    String nv = e.getText().toString();
+                    values.put(f, nv);
+                    commit(() -> PropertyEditing.applyString(Bridge.app(), f, nv));
+                }
+                e.setOnEditorActionListener((tv, id, ev) -> { apply.run(); e.clearFocus(); return false; });
+                e.setOnFocusChangeListener((v, has) -> { if (!has) apply.run(); });
+                e.setText(val);
+                editors.put(f, e);
+                return box;
+            }
             case "color": {
                 box.addView(label(c, f));
                 LinearLayout r = Ui.row(c);
