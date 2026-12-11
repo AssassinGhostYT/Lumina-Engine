@@ -1,4 +1,8 @@
 package com.lumina.engine.ui.panels;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.CompoundButton;
+import android.widget.ToggleButton;
 
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -118,17 +122,21 @@ public class ModelStudioPanel implements PanelHost.Panel {
             @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 panelCollapsed = isChecked;
                 collapseBtn.setText(isChecked ? "▣" : "□");
-                if (list != null) list.setVisibility(isChecked ? GONE : VISIBLE);
-                if (search != null) search.setVisibility(isChecked ? GONE : VISIBLE);
-                if (empty != null) empty.setVisibility(isChecked ? GONE : VISIBLE);
+                if (list != null) list.setVisibility(isChecked ? View.GONE : View.VISIBLE);
+                if (search != null) search.setVisibility(isChecked ? View.GONE : View.VISIBLE);
+                if (empty != null) empty.setVisibility(isChecked ? View.GONE : View.VISIBLE);
                 // Collapsed height: just title + search bar area
                 int collapsedH = Math.min(maxPanelHeight, Ui.dp(c, 80));
                 col.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, collapsedH));
             }
         });
         head.addView(collapseBtn, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
-        head.addView(refresh);
-        head.addView(imp);
+        Button refresh = new Button(c);
+        refresh.setText(Tr.t("ui_model_refresh", "Refresh"));
+        head.addView(refresh, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
+        Button imp = new Button(c);
+        imp.setText(Tr.t("ui_model_import", "Import"));
+        head.addView(imp, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
         col.addView(head, Ui.matchWrap());
 
         search = Ui.input(c, "", Tr.t("ui_search", "Search..."));

@@ -64,8 +64,8 @@ public final class TouchControls {
             if (joystickBgBounds.contains(x, y)) {
                 joystickActive = true;
                 joystickDir.set(
-                        (x - joystickBgBounds.center.x) / joystickRadius,
-                        (y - joystickBgBounds.center.y) / joystickRadius
+                        (x - joystickBgBounds.x) / joystickRadius,
+                        (y - joystickBgBounds.y) / joystickRadius
                 );
                 // Clamp a -1..1
                 if (joystickDir.len() > 1f) {
@@ -87,8 +87,8 @@ public final class TouchControls {
     public void touchDragged(int x, int y) {
         if (!joystickActive) return;
         joystickDir.set(
-                (x - joystickBgBounds.center.x) / joystickRadius,
-                (y - joystickBgBounds.center.y) / joystickRadius
+                (x - joystickBgBounds.x) / joystickRadius,
+                (y - joystickBgBounds.y) / joystickRadius
         );
         if (joystickDir.len() > 1f) {
             joystickDir.scl(1f / joystickDir.len());

@@ -58,6 +58,7 @@ public class LibgdxEditor extends Stage {
 	boolean AUTO_SAVE = false,LANDSCAPE = false,newUndoRedoSystem = true;
 	Project project;
 	public Color backgroundColor = Color.BLACK;
+	public WeaponComponent weaponComponent;
 	String scene;
 	PropertiesHolder propertiesHolder;
 	CameraController cameraController;
