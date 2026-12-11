@@ -296,6 +296,9 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 		// engine loads makes the home screen compete with the GL thread and delays the whole editor.
 		app.onProjectOpening = ()->runOnUiThread(()->{
 			if (homeView != null) homeView.setVisibility(View.GONE);
+			// Build the editor chrome before the project finishes loading: portrait projects never
+			// rotate, so nothing else would rebuild what the constructor built while it was GONE.
+			if (shell != null) shell.prepareForProjectOpen();
 		});
 		app.onProjectClosed = ()->runOnUiThread(()->{
 			openingProject = false;
