@@ -66,6 +66,22 @@ public class Object3DDef extends ItemDef {
 	public float Animation_Speed = 1;
 	/** Sound of the sounds folder played when the clip starts and each time it loops ("" = none). */
 	public String Animation_Sound = "";
+	/** Name of the idle animation (empty = use Animation clip or default). */
+	public String Animation_Idle = "";
+	/** Name of the run/walk animation (empty = use Animation clip or default). */
+	public String Animation_Run = "";
+	/** Name of the reload animation (empty = use Animation clip or default). */
+	public String Animation_Reload = "";
+
+	// ---- weapon
+	/** Magazine size (bullets per reload). Default 30. */
+	public int Weapon_Magazine = 30;
+	/** Reserve ammo outside the magazine. Default 90. */
+	public int Weapon_Reserve = 90;
+	/** Current ammo inside the magazine (filled at start if >= 0). */
+	public int Weapon_CurrentAmo = -1;
+	/** Which weapon index this is, for hotkey switching (0..N). */
+	public int Weapon_Index = 0;
 	/** Per-clip sounds: "walk=steps.mp3;run=run.mp3" (the single Animation Sound is the fallback). */
 	public String Animation_Sounds = "";
 	public float Animation_Sound_Volume = 1, Animation_Sound_Distance = 30;
