@@ -872,6 +872,7 @@ public class TestApp implements ApplicationListener {
 	        Gdx.files.external("logs/renderIn.error.txt").writeString(Utils.getStackTraceString(ex)+"\n",false);
 	    }
 	    Runnable hook = frameHook;
+        updateGameComponents();
 	    if(hook != null){
 	        frameHook = null;
 	        try { hook.run(); } catch(Throwable ignored){}
