@@ -121,9 +121,12 @@ public class ProjectsHomeView extends FrameLayout {
         setupAds();
         showPage(0);
         refresh();
+        boolean uiLanguagePending = !prefs().getBoolean("langSelected", false)
+                && !"es".equals(prefs().getString("lang", "es"));
         askLanguageOnFirstRun();
         // First launch: pick the project language with lenguaje.png (Java / C++ / C#).
-        if (!prefs().getBoolean("projectLangSelected", false))
+        // If the interface-language dialog is about to restart the app, wait for the next launch.
+        if (!uiLanguagePending && !prefs().getBoolean("projectLangSelected", false))
             ProjectDialogs.askDefaultLanguage(activity, null);
     }
 
