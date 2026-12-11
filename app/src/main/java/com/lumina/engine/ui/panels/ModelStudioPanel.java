@@ -102,10 +102,10 @@ public class ModelStudioPanel implements PanelHost.Panel {
         LinearLayout col = Ui.column(c);
         col.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), 0);
 
-        // Compute max height once (screen - 100dp) so the panel never takes all the space.
+        // Compute max height once (screen - 4dp) so the panel can take almost all screen space when expanded.
         if (maxPanelHeight == 0) {
             int screenHeight = c.getResources().getDisplayMetrics().heightPixels;
-            maxPanelHeight = screenHeight - Ui.dp(c, 100);
+            maxPanelHeight = screenHeight - Ui.dp(c, 4);
         }
 
         LinearLayout head = Ui.row(c);
@@ -125,8 +125,8 @@ public class ModelStudioPanel implements PanelHost.Panel {
                 collapseBtn.setText(isChecked ? "▣" : "□");
                 if (list != null) list.setVisibility(isChecked ? View.GONE : View.VISIBLE);
                 if (empty != null) empty.setVisibility(isChecked ? View.GONE : View.VISIBLE);
-                // Collapsed height: just title area
-                int collapsedH = Math.min(maxPanelHeight, Ui.dp(c, 100));
+                // Collapsed height: just title area (smaller when collapsed)
+                int collapsedH = Math.min(maxPanelHeight, Ui.dp(c, 35));
                 col.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, collapsedH));
             }
         });
