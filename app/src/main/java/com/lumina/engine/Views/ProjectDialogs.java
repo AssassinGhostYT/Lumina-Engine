@@ -299,6 +299,14 @@ public final class ProjectDialogs {
         writeOrientation(a, dir, landscape);
         writeProjectLanguage(dir, language);
         if (!"2D".equals(projectType)) write3D(a, dir, projectType);
+        // The name field may still own the IME: close it before the editor takes over, otherwise
+        // the keyboard can stay over the freshly opened project.
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(name.getWindowToken(), 0);
+        } catch (Throwable ignored) { }
+        name.clearFocus();
         dialog.dismiss();
         if (!upload) {
             done.on(dir);
