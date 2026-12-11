@@ -296,7 +296,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
             rlp.gravity = Gravity.END | Gravity.TOP;
             rlp.setMarginEnd(Ui.dp(c, 6));
-            rlp.topMargin = Ui.dp(c, 6);
+            // Start below the floating top tools bar so it never covers the first icons.
+            rlp.topMargin = Ui.dp(c, 42);
             rlp.bottomMargin = Ui.dp(c, 6);
             middle.addView(panelScroll, rlp);
 
@@ -309,7 +310,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
             tlp.gravity = Gravity.START | Gravity.TOP;
             tlp.setMarginStart(Ui.dp(c, 6));
-            tlp.topMargin = Ui.dp(c, 6);
+            // Same offset as the right rail: clear the floating top tools bar.
+            tlp.topMargin = Ui.dp(c, 42);
             tlp.bottomMargin = Ui.dp(c, 6);
             middle.addView(toolsScroll, tlp);
         }
