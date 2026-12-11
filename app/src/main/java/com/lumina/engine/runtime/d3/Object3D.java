@@ -42,6 +42,7 @@ public class Object3D extends Actor implements PlayerItem {
 
 	public ModelInstance instance, lowInstance;
 	public AnimationController anim;
+                public AnimationStateMachine animStateMachine; // usa los nombres Animation_Idle/Run/Reload del def
 	public final Vector3 position = new Vector3(), scale = new Vector3(1, 1, 1);
 	public final Quaternion rotation = new Quaternion();
 	/** Last rotation set in degrees (x, y, z) - what the blocks read back. */
