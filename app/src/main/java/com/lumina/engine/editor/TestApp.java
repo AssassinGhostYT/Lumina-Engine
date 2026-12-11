@@ -44,6 +44,7 @@ public class TestApp implements ApplicationListener {
 	ProjectAssetLoader projectAssetLoader;
 	volatile StageImp stageImp;
 	/** The game is running but held on the current frame (Pause / Play in the editor). */
+    HudAmmo hudAmmo;
 	volatile boolean playPaused;
 	LoadingStage loadingStage;
 	int width=-1,height = -1,currentEditorPos = 0;
@@ -870,6 +871,16 @@ public class TestApp implements ApplicationListener {
 	        renderIn();
 	    } catch(Exception ex){
 	        Gdx.files.external("logs/renderIn.error.txt").writeString(Utils.getStackTraceString(ex)+"\n",false);
+        // HUD de munición
+        BitmapFont font = getFont("fonts/default.fnt");
+        if (font != null) {
+            hudAmmo = new HudAmmo(font);
+            hudAmmo.update(editor.weaponComponent != null ? editor.weaponComponent.currentAmo : 0, 
+                            editor.weaponComponent != null ? editor.weaponComponent.reserveAmmo : 0);
+        } else {
+            hudAmmo = null;
+        }
+        updateGameComponents();
 	    }
 	    Runnable hook = frameHook;
         updateGameComponents();
