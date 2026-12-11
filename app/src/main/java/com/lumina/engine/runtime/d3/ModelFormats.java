@@ -1,4 +1,5 @@
 package com.lumina.engine.runtime.d3;
+import java.util.regex.Pattern;
 
 import com.badlogic.gdx.files.FileHandle;
 
@@ -18,7 +19,7 @@ import java.util.regex.Pattern;
 public final class ModelFormats {
     /** Extensions offered by the model pickers (without the dot). */
     public static final String[] EXTENSIONS = {
-            "glb", "gltf", "fbx", "obj", "blend", "dae", "3ds", "3mf", "ac", "amf", "ase", "assbin",
+            "glb", "gltf", "fbx", "obj", "blend", "dae", "3ds", "pskx", "psk", "pskx-converter", "3mf", "ac", "amf", "ase", "assbin",
             "b3d", "cob", "csm", "dxf", "ifc", "irr", "lwo", "lws", "md2", "md3", "md5mesh", "ms3d",
             "ndo", "off", "ogex", "ogre", "ply", "q3o", "q3s", "raw", "sib", "smd", "stl", "ter", "x", "x3d"
     };
@@ -83,7 +84,7 @@ public final class ModelFormats {
 
     /** Human readable list for an error message. */
     public static String list() {
-        return ".glb, .gltf, .fbx, .obj, .blend, .dae, .3ds, .stl, .ply, .x, .lwo, .smd, .ms3d, ...";
+        return ".glb, .gltf, .fbx, .obj, .blend, .dae, .3ds, .stl, .ply, .x, .lwo, .smd, .ms3d, .pskx, .psk, .pskx-converter, ...";
     }
 
     /**
