@@ -121,14 +121,15 @@
                     android:layout_height="match_parent"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="26dp"
+                    android:paddingStart="20dp"
                     android:paddingEnd="0dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
+                        android:layout_marginEnd="2dp"
                         android:layout_weight="1"
+                        android:gravity="end"
                         android:orientation="vertical">
 
                         <TextView
@@ -149,12 +150,12 @@
                             android:layout_marginTop="6dp"
                             android:lineSpacingExtra="1dp"
                             android:text="Organiza, edita y gestiona tus creaciones fácilmente."
-                            android:textColor="#DDF5FFF8"
+                            android:textColor="#FFFFFFFF"
                             android:textSize="11sp" />
                     </LinearLayout>
 
                     <ImageView
-                        android:layout_width="152dp"
+                        android:layout_width="142dp"
                         android:layout_height="162dp"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
@@ -199,12 +200,15 @@
                     android:src="@drawable/home_join" />
             </LinearLayout>
 
-            <TextView
+            <ImageView
                 android:id="@+id/btn_clone_github"
-                style="@style/HomeButton.Secondary"
                 android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Clone from GitHub" />
+                android:adjustViewBounds="true"
+                android:contentDescription="Clonar desde GitHub"
+                android:scaleType="fitCenter"
+                android:src="@drawable/home_github" />
 
             <LinearLayout
                 android:layout_width="match_parent"
