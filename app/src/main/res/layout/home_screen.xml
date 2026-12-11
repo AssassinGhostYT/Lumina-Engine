@@ -135,6 +135,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:gravity="end"
                             android:shadowColor="#CC000000"
                             android:shadowDx="0"
                             android:shadowDy="1"
@@ -148,6 +149,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
+                            android:gravity="end"
                             android:lineSpacingExtra="1dp"
                             android:text="Organiza, edita y gestiona tus creaciones fácilmente."
                             android:textColor="#FFFFFFFF"

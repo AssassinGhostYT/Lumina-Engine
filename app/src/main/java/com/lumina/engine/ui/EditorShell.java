@@ -284,20 +284,43 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         if (land) {
             buildDockedWorkspace(c, middle, keepPanel);
         } else {
-            // Portrait: one scrollable rail on the right holds the panel icons and the editor
-            // tools, so the bottom stays free for the Logcat / errors dock.
+            // Portrait: one narrow, scrollable rail on the right with the panel icons and the
+            // editor tools. The rails use WRAP_CONTENT widths so the ScrollView hugs the right
+            // edge instead of becoming a full-width bar that covers the viewport.
+            LinearLayout rail = buildRail(c);
+            rail.setBackground(null);
+            rail.setGravity(Gravity.CENTER_HORIZONTAL);
+            LinearLayout tools = buildTools(c, true);
+            tools.setBackground(null);
+            tools.setGravity(Gravity.CENTER_HORIZONTAL);
+
             LinearLayout side = Ui.column(c);
-            side.addView(buildRail(c), Ui.matchWrap());
-            View sideGap = new View(c);
-            side.addView(sideGap, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 6)));
-            side.addView(buildTools(c, true), Ui.matchWrap());
+            side.setGravity(Gravity.CENTER_HORIZONTAL);
+            side.setBackground(Ui.rounded(0xE6181A1E, Ui.dp(c, 12), Ui.BORDER, 1));
+            side.setPadding(Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4));
+            side.addView(rail, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            View divider = new View(c);
+            divider.setBackgroundColor(Ui.BORDER);
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                    Math.max(1, Ui.dp(c, 24)), Math.max(1, Ui.dp(c, 0.7f)));
+            dlp.topMargin = Ui.dp(c, 4);
+            dlp.bottomMargin = Ui.dp(c, 4);
+            side.addView(divider, dlp);
+            side.addView(tools, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            View scroll = wrapScroll(c, side, true);
+            side.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
             rlp.gravity = Gravity.END | Gravity.TOP;
             rlp.setMarginEnd(Ui.dp(c, 6));
             rlp.topMargin = Ui.dp(c, 6);
             rlp.bottomMargin = Ui.dp(c, 6);
-            middle.addView(wrapScroll(c, side, true), rlp);
+            middle.addView(scroll, rlp);
         }
 
         runBar = shield(buildRunBar(c), false);

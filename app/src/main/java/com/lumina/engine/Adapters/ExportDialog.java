@@ -2,8 +2,12 @@ package com.lumina.engine.Adapters;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Typeface;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.text.InputType;
 import android.view.Gravity;
@@ -19,11 +23,13 @@ import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.widget.SwitchCompat;
+import android.app.Activity;
 import com.lumina.engine.Helpers.ExportPresets;
 import com.lumina.engine.Helpers.ExportThread;
 import com.lumina.engine.Helpers.FileUtil;
 import com.lumina.engine.R;
 import com.lumina.engine.ui.FilePickerDialog;
+import com.lumina.engine.ui.ProjectIconCropDialog;
 import com.lumina.engine.ui.Tr;
 import com.lumina.engine.ui.Ui;
 import java.io.File;
@@ -59,6 +65,56 @@ public class ExportDialog {
 	/** Copies the image returned by the gallery into project/icon and refreshes the preview. */
 	public static void onGalleryResult(Context context,Uri uri){
 		if(uri == null || iconProject == null || iconProject.isEmpty()) return;
+		if(!(context instanceof Activity)){
+			copyIconDirect(context,uri);
+			return;
+		}
+		final Activity activity = (Activity) context;
+		final String project = iconProject;
+		new Thread(() -> {
+			Bitmap bitmap = null;
+			File temp = null;
+			try{
+				temp = new File(activity.getCacheDir(),"project_icon_pick.img");
+				try(InputStream in = activity.getContentResolver().openInputStream(uri);
+					FileOutputStream out = new FileOutputStream(temp)){
+					if(in == null) return;
+					byte[] buf = new byte[8192];
+					int n;
+					while((n = in.read(buf)) > 0) out.write(buf,0,n);
+				}
+				BitmapFactory.Options bounds = new BitmapFactory.Options();
+				bounds.inJustDecodeBounds = true;
+				BitmapFactory.decodeFile(temp.getAbsolutePath(),bounds);
+				int sample = 1;
+				while(Math.max(bounds.outWidth,bounds.outHeight) / (sample * 2) >= 1600) sample *= 2;
+				BitmapFactory.Options options = new BitmapFactory.Options();
+				options.inSampleSize = sample;
+				bitmap = BitmapFactory.decodeFile(temp.getAbsolutePath(),options);
+				if(bitmap != null) bitmap = applyExif(bitmap,temp.getAbsolutePath());
+			}catch(Throwable ignored){
+				bitmap = null;
+			}
+			final Bitmap decoded = bitmap;
+			final File picked = temp;
+			activity.runOnUiThread(() -> {
+				if(decoded == null){
+					Ui.toast(activity,"No se pudo leer la imagen");
+					if(picked != null) picked.delete();
+					return;
+				}
+				ProjectIconCropDialog.show(activity,decoded,new File(project),() -> {
+					imgPath = new File(new File(project,"icon"),"icon.png").getAbsolutePath();
+					showIcon(project);
+					if(iconDone != null){ Runnable done = iconDone; iconDone = null; done.run(); }
+				});
+				if(picked != null) picked.delete();
+			});
+		},"project-icon-decode").start();
+	}
+
+	/** Fallback when there is no Activity to host the cropper (keeps the old direct copy). */
+	private static void copyIconDirect(Context context,Uri uri){
 		InputStream in = null;
 		FileOutputStream out = null;
 		try {
@@ -88,6 +144,30 @@ public class ExportDialog {
 		} finally {
 			try { if(in != null) in.close(); } catch(Throwable ignored){}
 			try { if(out != null) out.close(); } catch(Throwable ignored){}
+		}
+	}
+
+	/** Applies the EXIF rotation of a gallery picture before it goes to the cropper. */
+	private static Bitmap applyExif(Bitmap bitmap,String path){
+		try{
+			ExifInterface exif = new ExifInterface(path);
+			int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL);
+			Matrix matrix = new Matrix();
+			switch(orientation){
+				case ExifInterface.ORIENTATION_ROTATE_90: matrix.postRotate(90); break;
+				case ExifInterface.ORIENTATION_ROTATE_180: matrix.postRotate(180); break;
+				case ExifInterface.ORIENTATION_ROTATE_270: matrix.postRotate(270); break;
+				case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: matrix.postScale(-1,1); break;
+				case ExifInterface.ORIENTATION_FLIP_VERTICAL: matrix.postScale(1,-1); break;
+				case ExifInterface.ORIENTATION_TRANSPOSE: matrix.postRotate(90); matrix.postScale(-1,1); break;
+				case ExifInterface.ORIENTATION_TRANSVERSE: matrix.postRotate(270); matrix.postScale(-1,1); break;
+				default: return bitmap;
+			}
+			Bitmap rotated = Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),matrix,true);
+			if(rotated != bitmap) bitmap.recycle();
+			return rotated;
+		}catch(Throwable ignored){
+			return bitmap;
 		}
 	}
 
@@ -188,7 +268,7 @@ public class ExportDialog {
 		iconLabel.setGravity(Gravity.CENTER);
 		iconLabel.setPadding(0,Ui.dp(context,10),0,0);
 		iconCard.addView(iconLabel);
-		TextView iconHint = Ui.text(context,t("export_icon_hint","Square picture, from the project images"),11.5f,Ui.TEXT_3);
+		TextView iconHint = Ui.text(context,t("export_icon_hint","700 × 400 px (7:4), la proporción de la tarjeta"),11.5f,Ui.TEXT_3);
 		iconHint.setGravity(Gravity.CENTER);
 		iconCard.addView(iconHint);
 		showIcon(project);
