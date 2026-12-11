@@ -113,6 +113,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private TextView titleView, indexingChip;
     private String tool = "grid", axis = "none";
     private boolean playing = false, projectOpen = false;
+    /** The first build happens while this view is still GONE; rebuild once a project opens. */
+    private boolean rebuildOnShow = true;
     /** Landscape  docks (left: scene/files, right: inspector/events/...). */
     private DockHost leftDock, rightDock, filesDock;
     private LinearLayout leftColumn, leftDocks, leftCollapsedRail;
@@ -2406,6 +2408,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     public void onProjectClosed() {
         com.lumina.engine.ui.tutorial.Tutorial.onProjectClosed();
         projectOpen = false;
+        rebuildOnShow = true;
         prefabPath = null;
         prefabTemp = null;
         prefabReturn = null;
@@ -2436,7 +2439,16 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     }
 
     private void updateVisibility() {
-        setVisibility(projectOpen && !playing && !toolOpen ? VISIBLE : GONE);
+        boolean show = projectOpen && !playing && !toolOpen;
+        boolean wasVisible = getVisibility() == VISIBLE;
+        setVisibility(show ? VISIBLE : GONE);
+        if (show && !wasVisible && rebuildOnShow) {
+            rebuildOnShow = false;
+            // The constructor built the chrome while this view was GONE, so portrait projects
+            // (which never trigger an orientation change) could keep a stale/empty rail layout.
+            // Rebuild once the shell is really visible and has a size.
+            post(this::build);
+        }
     }
 
     /** A full-screen LibGDX tool opened / closed (see TestApp.NativeHooks): hide the editor chrome while it is open, restore it on close. */
