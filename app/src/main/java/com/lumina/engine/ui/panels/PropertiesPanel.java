@@ -725,7 +725,7 @@ public class PropertiesPanel implements PanelHost.Panel {
                     }
                     values.put(f, String.valueOf(iv));
                     commit(() -> PropertyEditing.applyInteger(Bridge.app(), f, iv));
-                }
+                }; /* added missing semicolon */
                 e.setOnEditorActionListener((tv, id, ev) -> { apply.run(); e.clearFocus(); return false; });
                 e.setOnFocusChangeListener((v, has) -> { if (!has) apply.run(); });
                 e.setText(val);
@@ -744,7 +744,7 @@ public class PropertiesPanel implements PanelHost.Panel {
                     String nv = e.getText().toString();
                     values.put(f, nv);
                     commit(() -> PropertyEditing.applyString(Bridge.app(), f, nv));
-                }
+                }; /* missing semicolon was here */
                 e.setOnEditorActionListener((tv, id, ev) -> { apply.run(); e.clearFocus(); return false; });
                 e.setOnFocusChangeListener((v, has) -> { if (!has) apply.run(); });
                 e.setText(val);
