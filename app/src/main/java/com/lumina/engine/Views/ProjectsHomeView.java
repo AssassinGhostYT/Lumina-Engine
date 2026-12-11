@@ -122,6 +122,9 @@ public class ProjectsHomeView extends FrameLayout {
         showPage(0);
         refresh();
         askLanguageOnFirstRun();
+        // First launch: pick the project language with lenguaje.png (Java / C++ / C#).
+        if (!prefs().getBoolean("projectLangSelected", false))
+            ProjectDialogs.askDefaultLanguage(activity, null);
     }
 
 

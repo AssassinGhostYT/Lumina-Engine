@@ -1,6 +1,8 @@
 package com.lumina.engine.Views;
 
 import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -11,7 +13,9 @@ import androidx.appcompat.app.AlertDialog;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.lumina.engine.R;
 import com.lumina.engine.ui.Dialogs;
+import com.lumina.engine.ui.NeonArtPanel;
 import com.lumina.engine.ui.Snack;
 import com.lumina.engine.ui.Tr;
 import com.lumina.engine.ui.Ui;
@@ -165,95 +169,231 @@ public final class ProjectDialogs {
         return o;
     }
 
+    /**
+     * New-project panel drawn with the user's own art (pro.png). The name field, orientation,
+     * scene type, language, GitHub switch, Cancel and Create are real controls placed over the
+     * picture, so every painted button is functional.
+     */
     public static void create(Activity a, File projectsDir, OnProject done) {
-        LinearLayout col = Ui.column(a);
-        col.setPadding(Ui.dp(a, 20), Ui.dp(a, 6), Ui.dp(a, 20), 0);
-        col.addView(Ui.text(a, T("name", "Name") + " (A-Z, 0-9, _)", 12.5f, Ui.TEXT_2));
+        final NeonArtPanel panel = new NeonArtPanel(a, R.drawable.home_new_project_art);
+        final android.app.Dialog dialog = NeonArtPanel.show(a, panel);
+
         String def = "MyGame";
         int n = 2;
         while (new File(projectsDir, def).exists()) def = "MyGame" + (n++);
-        EditText name = Ui.input(a, def, "MyGame");
+
+        final EditText name = new EditText(a);
+        name.setText(def);
         name.selectAll();
-        col.addView(name, Ui.matchWrap());
-        boolean[] land = orientationPicker(a, col, false);
-        String[] projectType = typePicker(a, col);
-        final String[] projectLanguage = {"java"};
-        col.addView(Ui.sectionLabel(a, T("project_language", "Lenguaje del proyecto")));
-        TextView languageChoice = Ui.text(a, "Java", 14, Ui.TEXT);
-        languageChoice.setGravity(Gravity.CENTER_VERTICAL);
-        languageChoice.setPadding(Ui.dp(a, 14), Ui.dp(a, 12), Ui.dp(a, 14), Ui.dp(a, 12));
-        languageChoice.setBackground(Ui.toggleBg(a));
-        languageChoice.setOnClickListener(v -> Dialogs.choose(a, T("project_language", "Lenguaje del proyecto"), new String[]{"Java", "C++", "C#"}, i -> {
-            projectLanguage[0] = i == 0 ? "java" : (i == 1 ? "cpp" : "csharp");
-            languageChoice.setText(i == 0 ? "Java" : (i == 1 ? "C++" : "C#"));
-        }));
-        col.addView(languageChoice, Ui.matchWrap());
-        TextView tip = Ui.text(a, T("home_orientation_tip", "You can change it later from Edit project."), 11.5f, Ui.TEXT_3);
-        tip.setPadding(0, Ui.dp(a, 8), 0, 0);
-        col.addView(tip);
-        final com.lumina.engine.git.ui.UploadForm upload = new com.lumina.engine.git.ui.UploadForm(a, col, def);
-        name.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int x, int y, int z) {}
-            public void onTextChanged(CharSequence s, int x, int y, int z) {}
-            public void afterTextChanged(android.text.Editable s) {
-                upload.projectNameChanged(s.toString().trim().replace(" ", "_"));
-            }
+        name.setSingleLine(true);
+        name.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        name.setTextColor(Color.WHITE);
+        name.setHintTextColor(0x99FFFFFF);
+        name.setHint("MyGame");
+        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        name.setGravity(Gravity.CENTER_VERTICAL);
+        name.setIncludeFontPadding(false);
+        name.setBackground(null);
+        name.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0);
+        name.setShadowLayer(2, 0, 1, 0xCC000000);
+        panel.addAt(name, 0.135f, 0.216f, 0.900f, 0.260f);
+
+        final boolean[] land = {false};
+        View vertical = panel.addHotspot(0.104f, 0.336f, 0.494f, 0.480f);
+        View horizontal = panel.addHotspot(0.544f, 0.336f, 0.937f, 0.480f);
+        vertical.setSelected(true);
+        vertical.setOnClickListener(v -> {
+            land[0] = false;
+            vertical.setSelected(true);
+            horizontal.setSelected(false);
         });
-        android.widget.ScrollView scroll = new android.widget.ScrollView(a);
-        scroll.addView(col);
-        AlertDialog d = new AlertDialog.Builder(a)
-                .setTitle(T("home_new_project", "New project"))
-                .setView(scroll)
-                .setPositiveButton(T("home_create", "Create"), null)
-                .setNegativeButton(T("cancel", "Cancel"), null)
-                .create();
-        d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String nm = name.getText().toString().trim().replace(" ", "_");
-            String err = Dialogs.checkName(nm);
-            if (err == null && new File(projectsDir, nm).exists()) err = T("projectConflict", "A project with this name already exists");
-            if (err != null) {
-                name.setError(err);
-                return;
-            }
-            String uerr = upload.validate();
-            if (uerr != null) {
-                Snack.show(uerr);
-                return;
-            }
-            File dir = new File(projectsDir, nm);
-            if (!dir.mkdirs()) {
-                name.setError(T("ui_failed", "Failed"));
-                return;
-            }
-            for (String p : new String[]{"sounds", "anims", "images", "files", "icon"}) new File(dir, p).mkdirs();
-            writeOrientation(a, dir, land[0]);
-            writeProjectLanguage(dir, projectLanguage[0]);
-            if (!"2D".equals(projectType[0])) write3D(a, dir, projectType[0]);
-            d.dismiss();
-            if (!upload.enabled()) {
-                done.on(dir);
-                return;
-            }
-            final String rn = upload.repoName(), rd = upload.description();
-            final boolean priv = upload.isPrivate();
-            final com.lumina.engine.git.ui.BusyDialog busy =
-                    new com.lumina.engine.git.ui.BusyDialog(a, T("gh_uploading", "Uploading to GitHub"), false).show();
-            com.lumina.engine.git.GitHubSession.background(() -> {
-                String fail = null;
-                try {
-                    com.lumina.engine.git.ProjectGit.publish(a, dir, rn, rd, priv, busy);
-                } catch (Exception e) {
-                    fail = e.getMessage() == null ? e.toString() : e.getMessage();
-                }
-                final String f = fail;
-                Ui.ui(() -> {
-                    busy.dismiss();
-                    Snack.show(f == null ? T("gh_uploaded", "Uploaded to GitHub") : T("gh_upload_failed", "Upload failed") + ": " + f);
-                    done.on(dir);
-                });
+        horizontal.setOnClickListener(v -> {
+            land[0] = true;
+            horizontal.setSelected(true);
+            vertical.setSelected(false);
+        });
+
+        final String[] projectType = {"2D"};
+        final String[] typeValues = {"2D", "2.5D", "3D"};
+        View twoD = panel.addHotspot(0.102f, 0.548f, 0.365f, 0.656f);
+        View twoHalf = panel.addHotspot(0.404f, 0.548f, 0.681f, 0.656f);
+        View threeD = panel.addHotspot(0.692f, 0.548f, 0.940f, 0.656f);
+        final View[] typeViews = {twoD, twoHalf, threeD};
+        twoD.setSelected(true);
+        for (int i = 0; i < typeViews.length; i++) {
+            final int index = i;
+            typeViews[i].setOnClickListener(v -> {
+                projectType[0] = typeValues[index];
+                for (int k = 0; k < typeViews.length; k++) typeViews[k].setSelected(k == index);
             });
+        }
+
+        final String[] projectLanguage = {defaultLanguage(a)};
+        TextView languageChoice = new TextView(a);
+        languageChoice.setText(languageLabel(projectLanguage[0]));
+        languageChoice.setTextColor(Color.WHITE);
+        languageChoice.setTextSize(15);
+        languageChoice.setGravity(Gravity.CENTER_VERTICAL);
+        languageChoice.setPadding(Ui.dp(a, 18), 0, Ui.dp(a, 12), 0);
+        languageChoice.setShadowLayer(2, 0, 1, 0xCC000000);
+        languageChoice.setBackground(Ui.rounded(0xE6061506, Ui.dp(a, 11), 0xFF2FA968, Math.max(1, Ui.dp(a, 1))));
+        languageChoice.setOnClickListener(v -> showLanguagePicker(a, projectLanguage[0], code -> {
+            projectLanguage[0] = code;
+            languageChoice.setText(languageLabel(code));
+            rememberLanguage(a, code);
         }));
-        d.show();
+        panel.addAt(languageChoice, 0.128f, 0.717f, 0.918f, 0.769f);
+
+        final boolean[] upload = {false};
+        final TextView check = Ui.text(a, "✓", 20, Ui.ACCENT);
+        check.setGravity(Gravity.CENTER);
+        check.setTypeface(Typeface.DEFAULT_BOLD);
+        check.setShadowLayer(3, 0, 0, 0xFF42E6A0);
+        check.setVisibility(View.GONE);
+        panel.addAt(check, 0.111f, 0.811f, 0.180f, 0.851f);
+        View github = panel.addHotspot(0.100f, 0.804f, 0.790f, 0.856f);
+        github.setOnClickListener(v -> {
+            if (upload[0]) {
+                upload[0] = false;
+                check.setVisibility(View.GONE);
+                return;
+            }
+            if (!com.lumina.engine.git.GitHubSession.connected(a)) {
+                Snack.show(T("gh_need_connect", "Connect your GitHub account first."));
+                com.lumina.engine.git.ui.GitHubConnect.show(a, () -> { });
+                return;
+            }
+            upload[0] = true;
+            check.setVisibility(View.VISIBLE);
+        });
+
+        View cancel = panel.addHotspot(0.102f, 0.858f, 0.498f, 0.933f);
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        View create = panel.addHotspot(0.523f, 0.858f, 0.929f, 0.933f);
+        create.setOnClickListener(v -> createProject(a, projectsDir, dialog, name, land[0],
+                projectType[0], projectLanguage[0], upload[0], done));
+    }
+
+    private static void createProject(Activity a, File projectsDir, android.app.Dialog dialog,
+                                      EditText name, boolean landscape, String projectType,
+                                      String language, boolean upload, OnProject done) {
+        String nm = name.getText().toString().trim().replace(" ", "_");
+        String err = Dialogs.checkName(nm);
+        if (err == null && new File(projectsDir, nm).exists())
+            err = T("projectConflict", "A project with this name already exists");
+        if (err != null) {
+            name.setError(err);
+            Snack.show(err);
+            return;
+        }
+        if (upload && !com.lumina.engine.git.GitHubSession.connected(a)) {
+            Snack.show(T("gh_need_connect", "Connect your GitHub account first."));
+            return;
+        }
+        File dir = new File(projectsDir, nm);
+        if (!dir.mkdirs()) {
+            Snack.show(T("ui_failed", "Failed"));
+            return;
+        }
+        for (String p : new String[]{"sounds", "anims", "images", "files", "icon"}) new File(dir, p).mkdirs();
+        writeOrientation(a, dir, landscape);
+        writeProjectLanguage(dir, language);
+        if (!"2D".equals(projectType)) write3D(a, dir, projectType);
+        dialog.dismiss();
+        if (!upload) {
+            done.on(dir);
+            return;
+        }
+        final String rn = com.lumina.engine.git.ui.UploadForm.sanitize(nm);
+        final com.lumina.engine.git.ui.BusyDialog busy =
+                new com.lumina.engine.git.ui.BusyDialog(a, T("gh_uploading", "Uploading to GitHub"), false).show();
+        com.lumina.engine.git.GitHubSession.background(() -> {
+            String fail = null;
+            try {
+                com.lumina.engine.git.ProjectGit.publish(a, dir, rn, "", true, busy);
+            } catch (Exception e) {
+                fail = e.getMessage() == null ? e.toString() : e.getMessage();
+            }
+            final String f = fail;
+            Ui.ui(() -> {
+                busy.dismiss();
+                Snack.show(f == null ? T("gh_uploaded", "Uploaded to GitHub")
+                        : T("gh_upload_failed", "Upload failed") + ": " + f);
+                done.on(dir);
+            });
+        });
+    }
+
+    public interface LanguagePick { void on(String code); }
+
+    private static String languageLabel(String code) {
+        if ("cpp".equals(code)) return "C++";
+        if ("csharp".equals(code)) return "C#";
+        return "Java";
+    }
+
+    /** The language chosen the last time (Java by default). */
+    public static String defaultLanguage(Activity a) {
+        if (com.lumina.engine.Helpers.EngineSettings.get() == null)
+            com.lumina.engine.Helpers.EngineSettings.init(a);
+        return com.lumina.engine.Helpers.EngineSettings.get().getString("defaultProjectLanguage", "java");
+    }
+
+    private static void rememberLanguage(Activity a, String code) {
+        if (com.lumina.engine.Helpers.EngineSettings.get() == null)
+            com.lumina.engine.Helpers.EngineSettings.init(a);
+        com.lumina.engine.Helpers.EngineSettings.get().edit()
+                .putString("defaultProjectLanguage", code)
+                .putBoolean("projectLangSelected", true).apply();
+    }
+
+    /**
+     * First-run language chooser made from lenguaje.png. Stores the preference and reports
+     * back; cancel keeps the current language and also marks the step as seen.
+     */
+    public static void askDefaultLanguage(Activity a, Runnable done) {
+        if (com.lumina.engine.Helpers.EngineSettings.get() == null)
+            com.lumina.engine.Helpers.EngineSettings.init(a);
+        showLanguagePicker(a, defaultLanguage(a), code -> {
+            rememberLanguage(a, code);
+            if (done != null) done.run();
+        }, () -> {
+            com.lumina.engine.Helpers.EngineSettings.get().edit()
+                    .putBoolean("projectLangSelected", true).apply();
+            if (done != null) done.run();
+        });
+    }
+
+    public static void showLanguagePicker(Activity a, String current, LanguagePick pick) {
+        showLanguagePicker(a, current, pick, null);
+    }
+
+    /** Language chooser drawn with lenguaje.png: Java / C++ / C# rows plus Cancel. */
+    public static void showLanguagePicker(Activity a, String current, LanguagePick pick, Runnable cancelled) {
+        final NeonArtPanel panel = new NeonArtPanel(a, R.drawable.home_language_art);
+        final android.app.Dialog dialog = NeonArtPanel.show(a, panel);
+        final View[] rows = {
+                panel.addHotspot(0.055f, 0.221f, 0.973f, 0.383f),
+                panel.addHotspot(0.055f, 0.402f, 0.975f, 0.569f),
+                panel.addHotspot(0.055f, 0.585f, 0.975f, 0.751f)};
+        final String[] codes = {"java", "cpp", "csharp"};
+        for (int i = 0; i < rows.length; i++) {
+            final int index = i;
+            rows[i].setSelected(codes[i].equals(current));
+            rows[i].setOnClickListener(v -> {
+                for (int k = 0; k < rows.length; k++) rows[k].setSelected(k == index);
+                dialog.dismiss();
+                pick.on(codes[index]);
+            });
+        }
+        View cancel = panel.addHotspot(0.040f, 0.781f, 0.980f, 0.930f);
+        cancel.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (cancelled != null) cancelled.run();
+        });
+        dialog.setOnCancelListener(d -> {
+            if (cancelled != null) cancelled.run();
+        });
     }
 
     public static void edit(Activity a, File project, Runnable done) {
