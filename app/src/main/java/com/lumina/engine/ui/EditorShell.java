@@ -284,35 +284,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         if (land) {
             buildDockedWorkspace(c, middle, keepPanel);
         } else {
-            // Portrait: one narrow, scrollable rail on the right with the panel icons and the
-            // editor tools. The rails use WRAP_CONTENT widths so the ScrollView hugs the right
-            // edge instead of becoming a full-width bar that covers the viewport.
-            LinearLayout rail = buildRail(c);
-            rail.setBackground(null);
-            rail.setGravity(Gravity.CENTER_HORIZONTAL);
-            LinearLayout tools = buildTools(c, true);
-            tools.setBackground(null);
-            tools.setGravity(Gravity.CENTER_HORIZONTAL);
-
-            LinearLayout side = Ui.column(c);
-            side.setGravity(Gravity.CENTER_HORIZONTAL);
-            side.setBackground(Ui.rounded(0xE6181A1E, Ui.dp(c, 12), Ui.BORDER, 1));
-            side.setPadding(Ui.dp(c, 3), Ui.dp(c, 4), Ui.dp(c, 3), Ui.dp(c, 4));
-            side.addView(rail, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            View divider = new View(c);
-            divider.setBackgroundColor(Ui.BORDER);
-            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                    Math.max(1, Ui.dp(c, 24)), Math.max(1, Ui.dp(c, 0.7f)));
-            dlp.topMargin = Ui.dp(c, 4);
-            dlp.bottomMargin = Ui.dp(c, 4);
-            side.addView(divider, dlp);
-            side.addView(tools, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            View scroll = wrapScroll(c, side, true);
-            side.setLayoutParams(new FrameLayout.LayoutParams(
+            // Portrait: the panel icons stay in a narrow rail on the right, while the editor
+            // tools that used to live in the bottom bar get their own narrow rail on the left.
+            // Each rail is scrollable and WRAP_CONTENT, so neither stretches across the viewport.
+            LinearLayout panelsRail = buildRail(c);
+            panelsRail.setGravity(Gravity.CENTER_HORIZONTAL);
+            View panelScroll = wrapScroll(c, panelsRail, true);
+            panelsRail.setLayoutParams(new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -320,7 +298,20 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rlp.setMarginEnd(Ui.dp(c, 6));
             rlp.topMargin = Ui.dp(c, 6);
             rlp.bottomMargin = Ui.dp(c, 6);
-            middle.addView(scroll, rlp);
+            middle.addView(panelScroll, rlp);
+
+            LinearLayout tools = buildTools(c, true);
+            tools.setGravity(Gravity.CENTER_HORIZONTAL);
+            View toolsScroll = wrapScroll(c, tools, true);
+            tools.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            tlp.gravity = Gravity.START | Gravity.TOP;
+            tlp.setMarginStart(Ui.dp(c, 6));
+            tlp.topMargin = Ui.dp(c, 6);
+            tlp.bottomMargin = Ui.dp(c, 6);
+            middle.addView(toolsScroll, tlp);
         }
 
         runBar = shield(buildRunBar(c), false);
