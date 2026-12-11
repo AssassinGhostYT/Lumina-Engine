@@ -75,7 +75,19 @@ public final class Assets3D {
 				f = glb;
 			}
 			if (ModelFormats.isGltf(f)) {
-				a = loadGltf(f);
+				try {
+					a = loadGltf(f);
+				} catch (Throwable first) {
+					// Some exporters write a GLB whose images use "uri" instead of a bufferView, and/or skins whose
+					// inverseBindMatrices 4th row is not (0,0,0,1). Repair a cached copy and retry before Assimp.
+					FileHandle fixed = GlbFixer.repair(f);
+					if (fixed == null) throw first;
+					try {
+						a = loadGltf(fixed);
+					} catch (Throwable second) {
+						throw new RuntimeException(String.valueOf(first.getMessage()) + " (repaired: " + second.getMessage() + ")", second);
+					}
+				}
 				Materials3D.fixImported(a.scene.model);
 				MODELS.put(k, a);
 				return a;
@@ -135,6 +147,40 @@ public final class Assets3D {
 
 	private static String cacheKey(String path) {
 		return (projectPath == null ? "" : projectPath) + "|" + path;
+	}
+
+	/**
+	 * Default texture assigned to a model in Model Studio. It lives in a "model.glb.texture" sidecar next to the
+	 * model (an image path like "/zombie.png"), so a model whose texture comes in a separate file uses it even when
+	 * the glTF does not point to it. Empty when none was assigned.
+	 */
+	public static String modelTexture(String modelPath) {
+		FileHandle model = file(modelPath, "models");
+		if (model == null) return "";
+		FileHandle sidecar = model.sibling(model.name() + ".texture");
+		if (!sidecar.exists()) return "";
+		try {
+			return sidecar.readString("UTF-8").trim();
+		} catch (Throwable t) {
+			return "";
+		}
+	}
+
+	/** Saves (or clears, with an empty path) the default texture of a model. */
+	public static boolean setModelTexture(String modelPath, String texturePath) {
+		FileHandle model = file(modelPath, "models");
+		if (model == null) return false;
+		try {
+			FileHandle sidecar = model.sibling(model.name() + ".texture");
+			String value = texturePath == null ? "" : texturePath.trim();
+			if (value.isEmpty()) {
+				return !sidecar.exists() || sidecar.delete();
+			}
+			sidecar.writeString(value, false, "UTF-8");
+			return true;
+		} catch (Throwable t) {
+			return false;
+		}
 	}
 
 	public static String error(String path) {

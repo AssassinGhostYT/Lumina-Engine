@@ -55,6 +55,10 @@ public class ModelStudioPanel implements PanelHost.Panel {
     private static final Set<String> LOADING = new HashSet<>();
     /** Above this size the list keeps the cube icon: opening Model Studio must stay instant with heavy files. */
     private static final long AUTO_THUMB_MAX_BYTES = 24L * 1024 * 1024;
+    /** Altura máxima que el panel puede tener (pantalla - 100dp). */
+    private int maxPanelHeight = 0;
+    /** Visto si el panel está colapsado (solo título) o expandido (lista completa). */
+    private boolean panelCollapsed = false;
     private final java.util.ArrayDeque<ThumbJob> thumbQueue = new java.util.ArrayDeque<>();
     private boolean thumbRunning;
 
@@ -93,15 +97,36 @@ public class ModelStudioPanel implements PanelHost.Panel {
         LinearLayout col = Ui.column(c);
         col.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), 0);
 
+        // Compute max height once (screen - 100dp) so the panel never takes all the space.
+        if (maxPanelHeight == 0) {
+            int screenHeight = c.getResources().getDisplayMetrics().heightPixels;
+            maxPanelHeight = screenHeight - Ui.dp(c, 100);
+        }
+
         LinearLayout head = Ui.row(c);
         TextView title = Ui.text(c, Tr.t("ui_model_studio", "Model Studio").toUpperCase(Locale.ROOT), 10, Ui.ACCENT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setLetterSpacing(0.06f);
         head.addView(title, Ui.weight(1));
-        ImageView refresh = toolButton(c, R.drawable.ic_lumina_refresh, Tr.t("ui_model_refresh", "Refresh models"));
-        refresh.setOnClickListener(v -> refresh());
-        ImageView imp = toolButton(c, R.drawable.ic_lumina_upload, Tr.t("ui_import_models", "Import models"));
-        imp.setOnClickListener(v -> importModels());
+
+        // Collapse/Expand button: □ when expanded, ▣ when collapsed
+        ToggleButton collapseBtn = new ToggleButton(c);
+        collapseBtn.setText(panelCollapsed ? "▣" : "□");
+        collapseBtn.setBackground(Ui.rounded(0xFF101214, Ui.dp(c, 24)));
+        collapseBtn.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 2));
+        collapseBtn.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                panelCollapsed = isChecked;
+                collapseBtn.setText(isChecked ? "▣" : "□");
+                if (list != null) list.setVisibility(isChecked ? GONE : VISIBLE);
+                if (search != null) search.setVisibility(isChecked ? GONE : VISIBLE);
+                if (empty != null) empty.setVisibility(isChecked ? GONE : VISIBLE);
+                // Collapsed height: just title + search bar area
+                int collapsedH = Math.min(maxPanelHeight, Ui.dp(c, 80));
+                col.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, collapsedH));
+            }
+        });
+        head.addView(collapseBtn, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
         head.addView(refresh);
         head.addView(imp);
         col.addView(head, Ui.matchWrap());
@@ -341,9 +366,9 @@ public class ModelStudioPanel implements PanelHost.Panel {
         final LinearLayout row;
         final ImageView thumb;
         final TextView name, info;
-        final ImageView add, more;
+        final ImageView add, more, delete;
 
-        Holder(LinearLayout row, ImageView thumb, TextView name, TextView info, ImageView add, ImageView more) {
+        Holder(LinearLayout row, ImageView thumb, TextView name, TextView info, ImageView add, ImageView more, ImageView delete) {
             super(row);
             this.row = row;
             this.thumb = thumb;
@@ -351,6 +376,7 @@ public class ModelStudioPanel implements PanelHost.Panel {
             this.info = info;
             this.add = add;
             this.more = more;
+            this.delete = delete;
         }
     }
 
@@ -393,9 +419,16 @@ public class ModelStudioPanel implements PanelHost.Panel {
             more.setBackground(Ui.ripple(0, Ui.dp(c, 14)));
             more.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
             more.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
-            row.addView(add);
-            row.addView(more);
-            return new Holder(row, thumb, name, info, add, more);
+            // Delete button (trash can) – shows a confirmation and refreshes the list
+            ImageView delete = new ImageView(c);
+            delete.setImageResource(R.drawable.ic_lumina_delete);
+            delete.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFF5252));
+            delete.setBackground(Ui.ripple(0, Ui.dp(c, 14)));
+            delete.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
+            delete.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
+            row.addView(delete);
+
+            return new Holder(row, thumb, name, info, add, more, delete);
         }
 
         @Override
@@ -409,6 +442,14 @@ public class ModelStudioPanel implements PanelHost.Panel {
             h.thumb.setImageResource(R.drawable.ic_lumina_cube);
             listThumb(h.thumb, f, Ui.dp(c, 64));
             h.row.setOnClickListener(v -> preview(c, f));
+
+            // Delete button: confirms and refreshes the list
+            h.delete.setOnClickListener(v -> {
+                Dialogs.confirm(c, "Confirm", "Delete this model?",
+                        "OK", () -> refresh());
+            });
+
+            // Long-click shows the IconMenu with more options
             h.row.setOnLongClickListener(v -> { menu(c, h.more, f); return true; });
             h.add.setOnClickListener(v -> addToScene(c, f));
             h.more.setOnClickListener(v -> menu(c, h.more, f));
