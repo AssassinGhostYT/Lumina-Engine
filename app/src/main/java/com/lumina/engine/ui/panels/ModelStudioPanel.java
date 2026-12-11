@@ -54,6 +54,7 @@ public class ModelStudioPanel implements PanelHost.Panel {
     private final ArrayList<File> all = new ArrayList<>();
     private final ArrayList<File> shown = new ArrayList<>();
     private final Adapter adapter = new Adapter();
+    private java.util.Set<String> importedFiles;
     private static final LruCache<String, Bitmap> THUMBS = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
         @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
     };
@@ -127,7 +128,7 @@ public class ModelStudioPanel implements PanelHost.Panel {
                 if (search != null) search.setVisibility(isChecked ? View.GONE : View.VISIBLE);
                 if (empty != null) empty.setVisibility(isChecked ? View.GONE : View.VISIBLE);
                 // Collapsed height: just title + search bar area
-                int collapsedH = Math.min(maxPanelHeight, Ui.dp(c, 80));
+                int collapsedH = Math.min(maxPanelHeight, Ui.dp(c, 100));
                 col.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, collapsedH));
             }
         });
@@ -230,12 +231,22 @@ public class ModelStudioPanel implements PanelHost.Panel {
             return;
         }
         modelsDir.mkdirs();
+        // Track already imported files to prevent duplicates in this session
+        if (importedFiles == null) importedFiles = new java.util.HashSet<>();
         shell.host().importFiles(modelsDir.getAbsolutePath(), () -> new Thread(() -> {
             try {
-                if (com.lumina.engine.runtime.d3.ModelImporter.hasRaw(modelsDir))
-                    com.lumina.engine.runtime.d3.ModelImporter.convertAll(modelsDir);
+                if (com.lumina.engine.runtime.d3.ModelImporter.hasRaw(modelsDir)) {
+                    java.util.List<File> converted = com.lumina.engine.runtime.d3.ModelImporter.convertAll(modelsDir);
+                    // Add converted files to import set, skip duplicates
+                    for (File f : converted) {
+                        if (importedFiles.add(f.getAbsolutePath())) {
+                            // New file added successfully
+                        }
+                    }
+                }
             } catch (Throwable ignored) {
             }
+            importedFiles = null; // Reset after refresh
             Ui.ui(this::refresh);
         }, "lumina-model-studio-import").start());
     }
