@@ -295,7 +295,6 @@ public class ProjectsHomeView extends FrameLayout {
         SimpleDateFormat format = new SimpleDateFormat("MMM d, yyyy HH:mm", Locale.ENGLISH);
         int shown = 0;
         boolean sharedHeader = false;
-        LinearLayout cardRow = null;
         for (TeamSettings.Membership team : TeamSettings.shared(activity)) {
             if (team == null || team.projectPath == null) continue;
             if (team.ownerId != null && team.ownerId.equals(team.memberId)) continue;
@@ -310,37 +309,14 @@ public class ProjectsHomeView extends FrameLayout {
                 projectsList.addView(header);
                 sharedHeader = true;
             }
-            if (cardRow == null) {
-                cardRow = Ui.row(activity);
-                cardRow.setPadding(0, 0, 0, Ui.dp(activity, 8));
-                projectsList.addView(cardRow, Ui.matchWrap());
-            }
-            View card = createProjectCard(dir, label, T("team_shared", "Equipo compartido"));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(Ui.dp(activity, 4), 0, Ui.dp(activity, 4), 0);
-            cardRow.addView(card, lp);
-            if (cardRow.getChildCount() >= 2) cardRow = null;
+            addProjectCard(createProjectCard(dir, label, T("team_shared", "Equipo compartido")));
             shown++;
-        }
-        if (cardRow != null) {
-            if (cardRow.getChildCount() == 1) addCardFiller(cardRow);
-            cardRow = null;
         }
         for (File project : all) {
             if (!project.getName().toLowerCase(Locale.ROOT).contains(query)) continue;
-            if (cardRow == null) {
-                cardRow = Ui.row(activity);
-                cardRow.setPadding(0, 0, 0, Ui.dp(activity, 8));
-                projectsList.addView(cardRow, Ui.matchWrap());
-            }
-            View card = createProjectCard(project, project.getName(), format.format(new Date(project.lastModified())));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(Ui.dp(activity, 4), 0, Ui.dp(activity, 4), 0);
-            cardRow.addView(card, lp);
-            if (cardRow.getChildCount() >= 2) cardRow = null;
+            addProjectCard(createProjectCard(project, project.getName(), format.format(new Date(project.lastModified()))));
             shown++;
         }
-        if (cardRow != null && cardRow.getChildCount() == 1) addCardFiller(cardRow);
         projectsEmpty.setText(all.isEmpty() ? T("home_no_projects", "No projects yet") : T("home_no_match", "No matching projects"));
         projectsEmpty.setVisibility(shown == 0 ? VISIBLE : GONE);
     }
@@ -470,66 +446,50 @@ public class ProjectsHomeView extends FrameLayout {
         menu.show();
     }
 
-    private void addCardFiller(LinearLayout row) {
-        View filler = new View(activity);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1f);
-        lp.setMargins(Ui.dp(activity, 4), 0, Ui.dp(activity, 4), 0);
-        row.addView(filler, lp);
+    private void addProjectCard(View card) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = Ui.dp(activity, 9);
+        projectsList.addView(card, lp);
     }
 
     private View createProjectCard(File project, String label, String date) {
         File custom = projectIcon(project);
-        LinearLayout card = Ui.row(activity);
-        card.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        card.setMinimumHeight(Ui.dp(activity, 64));
-        card.setPadding(Ui.dp(activity, 8), Ui.dp(activity, 7), Ui.dp(activity, 4), Ui.dp(activity, 7));
-        card.setClickable(true);
-        card.setFocusable(true);
-        android.graphics.drawable.GradientDrawable cardBg = Ui.rounded(Ui.SURFACE_2, Ui.dp(activity, 10), Ui.BORDER, Ui.dp(activity, 1));
-        card.setBackground(new android.graphics.drawable.RippleDrawable(
-                ColorStateList.valueOf(0x33FFFFFF), cardBg, Ui.rounded(0xFFFFFFFF, Ui.dp(activity, 10))));
+        ProjectCard card = (ProjectCard) LayoutInflater.from(activity)
+                .inflate(R.layout.home_item_project, projectsList, false);
 
-        FrameLayout thumb = new FrameLayout(activity);
-        thumb.setBackground(Ui.rounded(custom != null ? Ui.SURFACE_3 : Ui.SURFACE, Ui.dp(activity, 9)));
+        ((TextView) card.findViewById(R.id.project_name)).setText(label);
+        ((TextView) card.findViewById(R.id.project_date)).setText(date);
+
+        final FrameLayout thumb = card.findViewById(R.id.project_thumb);
         thumb.setClipToOutline(true);
+        thumb.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View view, android.graphics.Outline outline) {
+                int radius = Math.max(1, Math.round(Math.min(view.getWidth(), view.getHeight()) * 0.11f));
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
         ImageView cover = new ImageView(activity);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        thumb.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        thumb.addView(cover, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (custom != null) {
-            FilePickerDialog.thumb(cover, custom, Ui.dp(activity, 120));
+            FilePickerDialog.thumb(cover, custom, Ui.dp(activity, 200));
         } else {
             ImageView icon = new ImageView(activity);
             icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            icon.setPadding(Ui.dp(activity, 6), Ui.dp(activity, 6), Ui.dp(activity, 6), Ui.dp(activity, 6));
+            int pad = Ui.dp(activity, 8);
+            icon.setPadding(pad, pad, pad, pad);
             icon.setImageResource(R.drawable.home_folder);
-            thumb.addView(icon, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            thumb.addView(icon, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        card.addView(thumb, new LinearLayout.LayoutParams(Ui.dp(activity, 46), Ui.dp(activity, 46)));
 
-        LinearLayout content = Ui.column(activity);
-        content.setPadding(Ui.dp(activity, 10), 0, Ui.dp(activity, 4), 0);
-        TextView name = Ui.text(activity, label, 14, Ui.TEXT);
-        name.setTypeface(null, android.graphics.Typeface.BOLD);
-        name.setMaxLines(1);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        content.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView when = Ui.text(activity, date, 11, Ui.TEXT_3);
-        when.setMaxLines(1);
-        when.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams dateLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dateLp.topMargin = Ui.dp(activity, 2);
-        content.addView(when, dateLp);
-        card.addView(content, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView menu = Ui.text(activity, "⋮", 18, Ui.TEXT_2);
-        menu.setGravity(android.view.Gravity.CENTER);
-        menu.setTypeface(null, android.graphics.Typeface.BOLD);
-        menu.setBackground(Ui.ripple(0, Ui.dp(activity, 19)));
-        card.addView(menu, new LinearLayout.LayoutParams(Ui.dp(activity, 34), Ui.dp(activity, 46)));
+        View menu = card.findViewById(R.id.project_menu);
+        menu.setContentDescription(T("home_project_options", "Opciones del proyecto"));
+        menu.setOnClickListener(v -> showProjectMenu(project, menu));
 
         card.setOnClickListener(v -> openProject(project));
-        menu.setOnClickListener(v -> showProjectMenu(project, menu));
         card.setContentDescription(label);
         return card;
     }

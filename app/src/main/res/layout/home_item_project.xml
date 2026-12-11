@@ -1,58 +1,144 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Project card frame: the left socket holds the project icon / cover, the middle
+     column shows the name and last update, and the baked-in 3 dots on the right
+     open the project menu. The custom root keeps the 1794:470 ratio of the art. -->
+<com.lumina.engine.Views.ProjectCard xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="58dp"
-    android:background="@drawable/home_row_bg"
+    android:layout_height="wrap_content"
+    android:background="@drawable/home_project"
     android:clickable="true"
-    android:focusable="true"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingStart="12dp">
+    android:focusable="true">
 
-    <TextView
-        android:layout_width="30dp"
-        android:layout_height="30dp"
-        android:background="@drawable/home_icon_box"
-        android:gravity="center"
-        android:text="2D"
-        android:textColor="@color/home_text_secondary"
-        android:textSize="11sp"
-        android:textStyle="bold" />
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/g_project_thumb_start"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.052" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/g_project_thumb_end"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.385" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/g_project_thumb_top"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.14" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/g_project_thumb_bottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.86" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/g_project_content_start"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.415" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/g_project_content_end"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.855" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/g_project_menu_start"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.865" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/g_project_menu_end"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.985" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/g_project_menu_top"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.15" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/g_project_menu_bottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        app:layout_constraintGuide_percent="0.85" />
+
+    <FrameLayout
+        android:id="@+id/project_thumb"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clipToOutline="true"
+        app:layout_constraintBottom_toBottomOf="@id/g_project_thumb_bottom"
+        app:layout_constraintEnd_toStartOf="@id/g_project_thumb_end"
+        app:layout_constraintStart_toStartOf="@id/g_project_thumb_start"
+        app:layout_constraintTop_toTopOf="@id/g_project_thumb_top" />
 
     <LinearLayout
+        android:id="@+id/project_content"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/g_project_content_end"
+        app:layout_constraintStart_toStartOf="@id/g_project_content_start"
+        app:layout_constraintTop_toTopOf="parent">
 
         <TextView
             android:id="@+id/project_name"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
+            android:shadowColor="#CC000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="3"
             android:textColor="@color/home_text"
-            android:textSize="16sp"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/project_date"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/home_text_muted"
-            android:textSize="12sp" />
+            android:shadowColor="#CC000000"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="3"
+            android:textColor="#FFFFFFFF"
+            android:textSize="11sp" />
     </LinearLayout>
 
-    <TextView
+    <View
         android:id="@+id/project_menu"
-        android:layout_width="44dp"
-        android:layout_height="match_parent"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
-        android:gravity="center"
-        android:text="⋮"
-        android:textColor="@color/home_text_secondary"
-        android:textSize="20sp"
-        android:textStyle="bold" />
-</LinearLayout>
+        android:clickable="true"
+        android:focusable="true"
+        app:layout_constraintBottom_toBottomOf="@id/g_project_menu_bottom"
+        app:layout_constraintEnd_toStartOf="@id/g_project_menu_end"
+        app:layout_constraintStart_toStartOf="@id/g_project_menu_start"
+        app:layout_constraintTop_toTopOf="@id/g_project_menu_top" />
+</com.lumina.engine.Views.ProjectCard>
