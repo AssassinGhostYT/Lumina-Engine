@@ -2,6 +2,7 @@ package com.lumina.engine.ui.panels;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CompoundButton;
+import android.widget.Button;
 import android.widget.ToggleButton;
 
 import android.content.Context;

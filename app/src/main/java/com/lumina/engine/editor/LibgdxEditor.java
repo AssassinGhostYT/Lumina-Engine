@@ -36,6 +36,7 @@ import com.lumina.engine.editor.ui.PointPicker;
 import com.lumina.engine.editor.utils.CameraController;
 import com.lumina.engine.editor.utils.EditorAction;
 import com.lumina.engine.editor.utils.PropertiesHolder;
+import com.lumina.engine.runtime.d3.WeaponComponent;
 import com.lumina.engine.runtime.Utils.ProjectAssetLoader;
 import java.util.Comparator;
 import java.util.Collections;

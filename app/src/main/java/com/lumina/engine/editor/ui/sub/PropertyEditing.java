@@ -377,7 +377,9 @@ public final class PropertyEditing {
             propertySet.put(field, i);
             String[] oldValues = new String[] {field, old};
             String[] newValues = new String[] {field, String.valueOf(i)};
-            EditorAction action = kids == null
+            EditorAction action;
+            java.util.List<Actor> kids = editor.getEditTargets();
+            action = kids == null
                     ? EditorAction.propertiesChanged(editor, editor.getSelectedActor().getName(), field, newValues, oldValues)
                     : EditorAction.propertiesChangedQuiet(editor, editor.getSelectedActor().getName(), field, newValues, oldValues);
             editor.updateProperties();
