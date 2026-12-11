@@ -115,6 +115,10 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     private boolean playing = false, projectOpen = false;
     /** The first build happens while this view is still GONE; rebuild once a project opens. */
     private boolean rebuildOnShow = true;
+    /** A rebuild was requested but the shell had no size yet (portrait projects never rotate, so wait for the first layout). */
+    private boolean pendingBuild = false;
+    private int builtWidth = -1, builtHeight = -1;
+    private boolean builtLandscape = false;
     /** Landscape  docks (left: scene/files, right: inspector/events/...). */
     private DockHost leftDock, rightDock, filesDock;
     private LinearLayout leftColumn, leftDocks, leftCollapsedRail;
@@ -2362,6 +2366,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         Ui.ui(() -> {
             projectOpen = true;
             updateVisibility();
+            postDelayed(this::ensureChromeVisible, 3000);
             if (Bridge.ready()) Bridge.query(() -> new Object[]{Bridge.editor().getProject().getPath(), Bridge.app().hasTempSceneOpen()}, r -> {
                 projectPathCache = (String) r[0];
                 // the hidden scene vanished behind our back (project reloaded): leave prefab mode
@@ -2409,6 +2414,8 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         com.lumina.engine.ui.tutorial.Tutorial.onProjectClosed();
         projectOpen = false;
         rebuildOnShow = true;
+        pendingBuild = false;
+        builtWidth = builtHeight = -1;
         prefabPath = null;
         prefabTemp = null;
         prefabReturn = null;
@@ -2442,12 +2449,85 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         boolean show = projectOpen && !playing && !toolOpen;
         boolean wasVisible = getVisibility() == VISIBLE;
         setVisibility(show ? VISIBLE : GONE);
-        if (show && !wasVisible && rebuildOnShow) {
-            rebuildOnShow = false;
-            // The constructor built the chrome while this view was GONE, so portrait projects
-            // (which never trigger an orientation change) could keep a stale/empty rail layout.
-            // Rebuild once the shell is really visible and has a size.
-            post(this::build);
+        if (show && (rebuildOnShow || !wasVisible)) {
+            // The constructor built the chrome while this view was GONE. Landscape projects rebuild
+            // through the orientation change; portrait projects never rotate, so ask for a rebuild
+            // as soon as the shell is really shown and measured.
+            requestBuildWhenReady();
+        }
+    }
+
+    /**
+     * Rebuild the chrome only when the shell is visible and has a real size. Retries a couple of times
+     * (and from onLayout/onSizeChanged) because on the very first portrait project the window can still
+     * be settling when the project load finishes.
+     */
+    private void requestBuildWhenReady() {
+        pendingBuild = true;
+        post(this::buildWhenReady);
+        postDelayed(this::buildWhenReady, 250);
+        postDelayed(this::buildWhenReady, 900);
+    }
+
+    private void buildWhenReady() {
+        if (!pendingBuild) return;
+        if (playing || toolOpen) { pendingBuild = false; return; }
+        if (!projectOpen) return; // updateVisibility will ask again once the project is shown
+        if (getVisibility() != VISIBLE) setVisibility(VISIBLE);
+        if (getWidth() <= 0 || getHeight() <= 0) return; // onLayout / onSizeChanged will retry
+        pendingBuild = false;
+        rebuildOnShow = false;
+        rebuildNow();
+        chrome.requestLayout();
+        invalidate();
+    }
+
+    private void rebuildNow() {
+        build();
+        builtWidth = getWidth();
+        builtHeight = getHeight();
+        builtLandscape = Ui.isLandscape(activity);
+    }
+
+    /** Safety net: if a freshly opened project somehow leaves the shell hidden or empty, restore it. */
+    private void ensureChromeVisible() {
+        if (!projectOpen || playing || toolOpen) return;
+        if (getVisibility() != VISIBLE || chrome.getChildCount() == 0) {
+            rebuildOnShow = true;
+            updateVisibility();
+            if (chrome.getChildCount() == 0 && getWidth() > 0 && getHeight() > 0) rebuildNow();
+        }
+    }
+
+    /** A project is about to open: build the chrome ahead of time so it is ready when the shell appears. */
+    public void prepareForProjectOpen() {
+        Ui.ui(() -> {
+            rebuildOnShow = true;
+            build();
+            requestBuildWhenReady();
+        });
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (pendingBuild && w > 0 && h > 0) post(this::buildWhenReady);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        int w = r - l, h = b - t;
+        if (w <= 0 || h <= 0) return;
+        if (pendingBuild) {
+            post(this::buildWhenReady);
+            return;
+        }
+        // The chrome was built for the other orientation (or before the window had a size):
+        // rebuild now that the view is measured.
+        if (projectOpen && getVisibility() == VISIBLE && !playing && !toolOpen
+                && builtWidth != w && builtLandscape != Ui.isLandscape(activity)) {
+            requestBuildWhenReady();
         }
     }
 
@@ -2507,7 +2587,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
     @Override
     protected void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        post(this::build);
+        post(this::rebuildNow);
     }
 
     @Override
