@@ -47,7 +47,6 @@ public class ModelStudioPanel implements PanelHost.Panel {
     private View root;
     private RecyclerView list;
     private TextView empty;
-    private EditText search;
     private String projectPath = "";
     private File modelsDir;
     private boolean pending;
@@ -125,9 +124,8 @@ public class ModelStudioPanel implements PanelHost.Panel {
                 panelCollapsed = isChecked;
                 collapseBtn.setText(isChecked ? "▣" : "□");
                 if (list != null) list.setVisibility(isChecked ? View.GONE : View.VISIBLE);
-                if (search != null) search.setVisibility(isChecked ? View.GONE : View.VISIBLE);
                 if (empty != null) empty.setVisibility(isChecked ? View.GONE : View.VISIBLE);
-                // Collapsed height: just title + search bar area
+                // Collapsed height: just title area
                 int collapsedH = Math.min(maxPanelHeight, Ui.dp(c, 100));
                 col.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, collapsedH));
             }
@@ -140,14 +138,6 @@ public class ModelStudioPanel implements PanelHost.Panel {
         imp.setText(Tr.t("ui_model_import", "Import"));
         head.addView(imp, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
         col.addView(head, Ui.matchWrap());
-
-        search = Ui.input(c, "", Tr.t("ui_search", "Search..."));
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int d) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int d) {}
-            @Override public void afterTextChanged(Editable s) { filter(); }
-        });
-        col.addView(search, Ui.margins(Ui.matchWrap(), c, 2, 2, 2, 6));
 
         empty = Ui.text(c, Tr.t("ui_models_empty", "No 3D models yet. Import .glb, .gltf, .fbx, .obj..."), 12, Ui.TEXT_3);
         empty.setGravity(Gravity.CENTER);
@@ -195,10 +185,9 @@ public class ModelStudioPanel implements PanelHost.Panel {
 
     private void filter() {
         if (list == null) return;
-        String q = search == null ? "" : search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        // Since search bar is removed, show all models
         shown.clear();
-        for (File f : all)
-            if (q.isEmpty() || f.getName().toLowerCase(Locale.ROOT).contains(q)) shown.add(f);
+        for (File f : all) shown.add(f);
         adapter.notifyDataSetChanged();
         if (empty != null) empty.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
     }
