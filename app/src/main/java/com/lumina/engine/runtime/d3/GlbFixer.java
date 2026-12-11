@@ -133,11 +133,11 @@ final class GlbFixer {
             if (!changed) return null;
 
             // Final structural validation
-            JsonValue images = root.get('images');
-            JsonValue bufferViews = root.get('bufferViews');
+            JsonValue images = root.get("images");
+            JsonValue bufferViews = root.get("bufferViews");
             if (images != null && images.isArray() && bufferViews == null) {
                 bufferViews = new JsonValue(JsonValue.ValueType.array);
-                root.addChild('bufferViews', bufferViews);
+                root.addChild("bufferViews", bufferViews);
             }
             
             JsonValue buffer0 = buffers.get(0);
