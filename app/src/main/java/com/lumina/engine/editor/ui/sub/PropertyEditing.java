@@ -369,6 +369,23 @@ public final class PropertyEditing {
     }
 
     /** type "string" (name / Text). Returns an error message, or null when applied. */
+    public static void applyInteger(TestApp app, String field, int i) {
+        try {
+            LibgdxEditor editor = app.getEditor();
+            PropertySet<String, Object> propertySet = ps(editor);
+            String old = propertySet.getString(field);
+            propertySet.put(field, i);
+            String[] oldValues = new String[] {field, old};
+            String[] newValues = new String[] {field, String.valueOf(i)};
+            EditorAction action = kids == null
+                    ? EditorAction.propertiesChanged(editor, editor.getSelectedActor().getName(), field, newValues, oldValues)
+                    : EditorAction.propertiesChangedQuiet(editor, editor.getSelectedActor().getName(), field, newValues, oldValues);
+            editor.updateProperties();
+            editor.getSaveState();
+            if (action != null) action.updateItemProperties();
+        } catch (Exception ignored) {}
+    }
+
     public static String applyString(TestApp app, String field, String value) {
         LibgdxEditor editor = app.getEditor();
         if (field.equals("name")) {

@@ -135,8 +135,8 @@ final class GlbFixer {
             JsonValue buffer0 = buffers.get(0);
             buffer0.remove("uri");
             JsonValue byteLength = buffer0.get("byteLength");
-            if (byteLength != null) byteLength.set(binBytes.length);
-            else buffer0.addChild("byteLength", new JsonValue(binBytes.length));
+            if (byteLength != null) byteLength.set(String.valueOf(binBytes.length));
+            else buffer0.addChild("byteLength", new JsonValue(String.valueOf(binBytes.length)));
 
             byte[] json = root.toJson(JsonWriter.OutputType.json).getBytes(StandardCharsets.UTF_8);
             int jsonPad = (json.length + 3) & ~3;

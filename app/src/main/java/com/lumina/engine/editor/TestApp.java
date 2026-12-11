@@ -890,6 +890,12 @@ public class TestApp implements ApplicationListener {
 	    }
 	}
 	
+	private void updateGameComponents() {
+		if (hudAmmo != null && editor != null && editor.weaponComponent != null) {
+			hudAmmo.update(editor.weaponComponent.currentAmo, editor.weaponComponent.reserveAmmo);
+		}
+	}
+
 	private void renderIn(){
 		if(!VisUI.isLoaded())
 			ThemeLoader.loadTheme();
