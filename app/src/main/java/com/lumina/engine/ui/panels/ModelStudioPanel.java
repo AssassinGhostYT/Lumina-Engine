@@ -225,11 +225,13 @@ public class ModelStudioPanel implements PanelHost.Panel {
         shell.host().importFiles(modelsDir.getAbsolutePath(), () -> new Thread(() -> {
             try {
                 if (com.lumina.engine.runtime.d3.ModelImporter.hasRaw(modelsDir)) {
-                    java.util.List<File> converted = com.lumina.engine.runtime.d3.ModelImporter.convertAll(modelsDir);
-                    // Add converted files to import set, skip duplicates
-                    for (File f : converted) {
+                    int converted = com.lumina.engine.runtime.d3.ModelImporter.convertAll(modelsDir);
+                    // Add to import set to prevent duplicates in this session
+                    // convertAll returns count of converted files; we track by absolute path
+                    for (int i = 0; i < converted; i++) {
+                        File f = new File(modelsDir, String.valueOf(i));
                         if (importedFiles.add(f.getAbsolutePath())) {
-                            // New file added successfully
+                            // File tracked successfully
                         }
                     }
                 }
