@@ -242,7 +242,7 @@ public final class ProjectDialogs {
             languageChoice.setText(languageLabel(code));
             rememberLanguage(a, code);
         }));
-        panel.addAt(languageChoice, 0.128f, 0.717f, 0.918f, 0.769f);
+        panel.addAt(languageChoice, 0.112f, 0.717f, 0.920f, 0.769f);
 
         final boolean[] upload = {false};
         final TextView check = Ui.text(a, "✓", 20, Ui.ACCENT);
