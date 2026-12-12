@@ -65,6 +65,7 @@ public final class Assets3D {
 			ERRORS.put(k, "model not found: " + path);
 			return null;
 		}
+		FileHandle repaired = null;
 		try {
 			if (ModelImporter.isRaw(f)) {
 				FileHandle glb = ModelImporter.convert(f);
@@ -80,10 +81,10 @@ public final class Assets3D {
 				} catch (Throwable first) {
 					// Some exporters write a GLB whose images use "uri" instead of a bufferView, and/or skins whose
 					// inverseBindMatrices 4th row is not (0,0,0,1). Repair a cached copy and retry before Assimp.
-					FileHandle fixed = GlbFixer.repair(f);
-					if (fixed == null) throw first;
+					repaired = GlbFixer.repair(f);
+					if (repaired == null) throw first;
 					try {
-						a = loadGltf(fixed);
+						a = loadGltf(repaired);
 					} catch (Throwable second) {
 						throw new RuntimeException(String.valueOf(first.getMessage()) + " (repaired: " + second.getMessage() + ")", second);
 					}
@@ -98,8 +99,9 @@ public final class Assets3D {
 			String error = String.valueOf(t);
 			if (ModelFormats.isGltf(f)) {
 				// Draco / meshopt / a required extension gdx-gltf does not implement: let Assimp decode it and
-				// write a plain GLB that gdx-gltf can read. The original file is never modified.
-				File fallback = ModelImporter.convertFallback(f.file());
+				// write a plain GLB that gdx-gltf can read. Prefer the repaired copy (images in the BIN chunk and
+				// the inverseBindMatrices already normalized), otherwise Assimp would reject the original again.
+				File fallback = ModelImporter.convertFallback(repaired != null ? repaired.file() : f.file());
 				if (fallback != null) {
 					try {
 						a = loadGltf(Gdx.files.absolute(fallback.getAbsolutePath()));

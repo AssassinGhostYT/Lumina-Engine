@@ -236,7 +236,7 @@ public class AddItemPanel implements PanelHost.Panel {
                                java.util.ArrayList<com.lumina.engine.Helpers.UnityMaterial> materials) {
         // Assimp may take a few seconds: convert on a worker, then add the elements on the GL thread
         new Thread(() -> {
-            final java.util.ArrayList<String> ready = new java.util.ArrayList<>();
+            final java.util.LinkedHashMap<String, String> ready = new java.util.LinkedHashMap<>();
             String firstError = "";
             for (java.io.File m : models) {
                 com.badlogic.gdx.files.FileHandle fh = com.badlogic.gdx.Gdx.files.absolute(m.getAbsolutePath());
@@ -255,7 +255,13 @@ public class AddItemPanel implements PanelHost.Panel {
                     if (!rootMaterials.isEmpty())
                         com.lumina.engine.Helpers.UnityMaterialApplier.apply(glb.file(), rootMaterials, new java.io.File(modelsDir, root));
                 }
-                ready.add("/" + rel);
+                // Several picked files can be the same model in different formats (.pskx -> .obj -> .glb):
+                // keep a single element per model, preferring the loadable .glb.
+                String path = "/" + rel;
+                String key = modelKey(rel);
+                String prev = ready.get(key);
+                if (prev == null || (!prev.toLowerCase().endsWith(".glb") && path.toLowerCase().endsWith(".glb")))
+                    ready.put(key, path);
             }
             final String error = firstError;
             Ui.ui(() -> {
@@ -267,7 +273,7 @@ public class AddItemPanel implements PanelHost.Panel {
                 Bridge.gl(() -> {
                     int added = 0;
                     String firstLoadError = "";
-                    for (String m : ready) {
+                    for (String m : ready.values()) {
                         // load each imported model once; actionAdd3D reuses this cache entry
                         com.lumina.engine.runtime.d3.Assets3D.reload(m);
                         if (com.lumina.engine.runtime.d3.Assets3D.model(m) == null) {
@@ -312,6 +318,13 @@ public class AddItemPanel implements PanelHost.Panel {
             while (r.startsWith("/") || r.startsWith("\\")) r = r.substring(1);
         }
         return r.replace('\\', '/');
+    }
+
+    /** Project path without the extension: foo/bar.obj and foo/bar.glb share the same key. */
+    private static String modelKey(String rel) {
+        int slash = rel.lastIndexOf('/');
+        int dot = rel.lastIndexOf('.');
+        return dot > slash ? rel.substring(0, dot) : rel;
     }
 
     private static String safeName(String name) {

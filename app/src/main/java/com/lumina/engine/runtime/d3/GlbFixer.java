@@ -78,18 +78,45 @@ final class GlbFixer {
 
             ByteArrayOutputStream bin = new ByteArrayOutputStream();
             if (binOff >= 0) bin.write(data, binOff, binLen);
+            File base = glb.file().getAbsoluteFile().getParentFile();
 
             boolean changed = false;
+            // Some "GLB" exporters keep buffer 0 as an external .bin: embed it so the repaired copy is self-contained.
+            if (binOff < 0 && buffers.size > 0) {
+                JsonValue buffer0 = buffers.get(0);
+                String buri = buffer0 == null ? null : buffer0.getString("uri", null);
+                byte[] ext = null;
+                if (buri != null && buri.startsWith("data:")) {
+                    int comma = buri.indexOf(',');
+                    if (comma > 5) {
+                        try {
+                            ext = android.util.Base64.decode(buri.substring(comma + 1), android.util.Base64.DEFAULT);
+                        } catch (Throwable ignored) {
+                            ext = null;
+                        }
+                    }
+                } else if (buri != null && buri.length() > 0) {
+                    File target = resolve(base, buri);
+                    if (target != null && target.isFile()) ext = readAll(target);
+                }
+                if (ext != null && ext.length > 0) {
+                    bin.write(ext, 0, ext.length);
+                    changed = true;
+                } else if (buri != null && buri.length() > 0) {
+                    // The geometry buffer is external and was not imported: a GLB needs it in the BIN chunk,
+                    // so there is nothing valid to repair here. Let the original error surface.
+                    return null;
+                }
+            }
+
             if (images != null && images.isArray()) {
-                File base = glb.file().getAbsoluteFile().getParentFile();
                 for (int i = 0; i < images.size; i++) {
                     JsonValue img = images.get(i);
                     if (img == null || img.get("bufferView") != null) continue;
                     String uri = img.getString("uri", null);
-                    if (uri == null || uri.length() == 0) continue;
                     byte[] bytes = null;
                     String mime = null;
-                    if (uri.startsWith("data:")) {
+                    if (uri != null && uri.startsWith("data:")) {
                         int comma = uri.indexOf(',');
                         if (comma > 5) {
                             String meta = uri.substring(5, comma);
@@ -101,14 +128,19 @@ final class GlbFixer {
                                 bytes = null;
                             }
                         }
-                    } else {
+                    } else if (uri != null && uri.length() > 0) {
                         File target = resolve(base, uri);
                         if (target != null && target.isFile()) {
                             bytes = readAll(target);
                             if (bytes != null) mime = mimeOf(target.getName());
                         }
                     }
-                    if (bytes == null || bytes.length == 0) continue;
+                    if (bytes == null || bytes.length == 0) {
+                        // The texture is not next to the GLB (the user imported only the model): a GLB needs every
+                        // image in the BIN chunk. Embed a 1x1 placeholder so the geometry and the skin still load.
+                        bytes = placeholderPng();
+                        mime = "image/png";
+                    }
                     while ((bin.size() & 3) != 0) bin.write(0);
                     int offset = bin.size();
                     bin.write(bytes, 0, bytes.length);
@@ -136,8 +168,8 @@ final class GlbFixer {
             JsonValue buffer0 = buffers.get(0);
             buffer0.remove("uri");
             JsonValue byteLength = buffer0.get("byteLength");
-            if (byteLength != null) byteLength.set(String.valueOf(binBytes.length));
-            else buffer0.addChild("byteLength", new JsonValue(String.valueOf(binBytes.length)));
+            if (byteLength != null) byteLength.set((long) binBytes.length, null);
+            else buffer0.addChild("byteLength", new JsonValue((long) binBytes.length));
 
             byte[] json = root.toJson(JsonWriter.OutputType.json).getBytes(StandardCharsets.UTF_8);
             int jsonPad = (json.length + 3) & ~3;
@@ -197,17 +229,36 @@ final class GlbFixer {
                 for (int m = 0; m < count; m++) {
                     int off = base + m * stride;
                     if (off + 64 > bin.length) break;
-                    float x = Float.intBitsToFloat(leInt(bin, off + 48));
-                    float y = Float.intBitsToFloat(leInt(bin, off + 52));
-                    float z = Float.intBitsToFloat(leInt(bin, off + 56));
-                    float w = Float.intBitsToFloat(leInt(bin, off + 60));
-                    if (x != 0f || y != 0f || z != 0f || w != 1f) {
-                        putInt(bin, off + 48, 0);
-                        putInt(bin, off + 52, 0);
-                        putInt(bin, off + 56, 0);
+                    // In glTF (column-major) the bottom row is m[3], m[7], m[11], m[15]; the translation lives in
+                    // m[12..14]. Assimp validates exactly those four values.
+                    float m3 = f(bin, off + 12);
+                    float m7 = f(bin, off + 28);
+                    float m11 = f(bin, off + 44);
+                    float m15 = f(bin, off + 60);
+                    if (m3 == 0f && m7 == 0f && m11 == 0f && m15 == 1f) continue;
+                    float m12 = f(bin, off + 48);
+                    float m13 = f(bin, off + 52);
+                    float m14 = f(bin, off + 56);
+                    if (m12 == 0f && m13 == 0f && m14 == 0f && m15 == 1f) {
+                        // (0,0,0,1) is in the last COLUMN and the translation in m[3],m[7],m[11]: the exporter wrote
+                        // the matrix row-major (transposed). Transposing keeps the bind pose intact.
+                        for (int r = 0; r < 4; r++) {
+                            for (int c = r + 1; c < 4; c++) {
+                                int a = off + (r * 4 + c) * 4;
+                                int b = off + (c * 4 + r) * 4;
+                                int va = leInt(bin, a);
+                                putInt(bin, a, leInt(bin, b));
+                                putInt(bin, b, va);
+                            }
+                        }
+                    } else {
+                        // Unrecognizable matrix: force a valid affine bottom row so Assimp accepts the file.
+                        putInt(bin, off + 12, 0);
+                        putInt(bin, off + 28, 0);
+                        putInt(bin, off + 44, 0);
                         putInt(bin, off + 60, 0x3F800000); // 1f
-                        fixed = true;
                     }
+                    fixed = true;
                 }
             }
         } catch (Throwable ignored) {
@@ -262,8 +313,23 @@ final class GlbFixer {
         return dot > 0 ? name.substring(0, dot) : name;
     }
 
+    /** 1x1 white PNG used for images that point to a file that was not imported with the model. */
+    private static byte[] PLACEHOLDER;
+
+    private static byte[] placeholderPng() {
+        if (PLACEHOLDER == null)
+            PLACEHOLDER = android.util.Base64.decode(
+                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC",
+                    android.util.Base64.DEFAULT);
+        return PLACEHOLDER;
+    }
+
     private static int leInt(byte[] b, int i) {
         return (b[i] & 0xFF) | ((b[i + 1] & 0xFF) << 8) | ((b[i + 2] & 0xFF) << 16) | ((b[i + 3] & 0xFF) << 24);
+    }
+
+    private static float f(byte[] b, int i) {
+        return Float.intBitsToFloat(leInt(b, i));
     }
 
     private static void putInt(byte[] b, int i, int v) {
