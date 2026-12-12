@@ -448,7 +448,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             row.addView(leftColumn, new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT));
 
             leftResizer = leftColumnResizer(c, minLeft, screen - rightWidth - minViewport);
-            row.addView(leftResizer, new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
+            row.addView(leftResizer, new LinearLayout.LayoutParams(Ui.dp(c, 16), ViewGroup.LayoutParams.MATCH_PARENT));
         } else {
             leftDock = new DockHost(c, false);
             leftDock.add(elements);
@@ -471,7 +471,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             row.addView(leftDock, new LinearLayout.LayoutParams(leftWidth, ViewGroup.LayoutParams.MATCH_PARENT));
 
             row.addView(dockResizer(c, leftDock, minLeft, screen - rightWidth - minViewport, true),
-                    new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
+                    new LinearLayout.LayoutParams(Ui.dp(c, 16), ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
         FrameLayout viewport = new FrameLayout(c);
@@ -495,7 +495,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             rightDock.setOnSizeChanged(() -> { syncRightDockVisibility(); layoutConsoles(Ui.isLandscape(activity)); updateWorkspaceButtons(); syncGizmoInset(); });
 
             rightResizer = dockResizer(c, rightDock, minRight, screen - leftWidth - minViewport, false);
-            row.addView(rightResizer, new LinearLayout.LayoutParams(Ui.dp(c, 4), ViewGroup.LayoutParams.MATCH_PARENT));
+            row.addView(rightResizer, new LinearLayout.LayoutParams(Ui.dp(c, 16), ViewGroup.LayoutParams.MATCH_PARENT));
             row.addView(rightDock, new LinearLayout.LayoutParams(rightWidth, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
@@ -623,7 +623,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         FrameLayout handle = new FrameLayout(c);
         View line = new View(c);
         line.setBackgroundColor(Ui.BORDER);
-        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), ViewGroup.LayoutParams.MATCH_PARENT);
+        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(Math.max(2, Ui.dp(c, 2f)), ViewGroup.LayoutParams.MATCH_PARENT);
         lineLp.gravity = Gravity.CENTER_HORIZONTAL;
         handle.addView(line, lineLp);
         handle.setClickable(true);
@@ -665,7 +665,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         FrameLayout handle = new FrameLayout(c);
         View line = new View(c);
         line.setBackgroundColor(Ui.BORDER);
-        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(Math.max(1, Ui.dp(c, 0.7f)), ViewGroup.LayoutParams.MATCH_PARENT);
+        FrameLayout.LayoutParams lineLp = new FrameLayout.LayoutParams(Math.max(2, Ui.dp(c, 2f)), ViewGroup.LayoutParams.MATCH_PARENT);
         lineLp.gravity = Gravity.CENTER_HORIZONTAL;
         handle.addView(line, lineLp);
         handle.setClickable(true);

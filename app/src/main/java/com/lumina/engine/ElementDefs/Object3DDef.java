@@ -28,7 +28,7 @@ public class Object3DDef extends ItemDef {
 	public boolean Visible = true, Active = true;
 
 	// ---- material
-	public String Color = "#FFFFFF", Texture = "", Normal_Map = "", Emissive = "#000000";
+	public String Color = "#FFFFFF", Texture = "", Normal_Map = "", RMA_Map = "", Emissive = "#000000";
 	public float Texture_Repeat_X = 1, Texture_Repeat_Y = 1, Opacity = 1, Metallic = 0, Roughness = 0.8f, Emissive_Intensity = 1, Shininess = 16;
 	/** Keep the colors / textures of the imported model (false = replace them with Color / Texture). */
 	public boolean Keep_Model_Material = true;

@@ -215,9 +215,11 @@ public class Object3D extends Actor implements PlayerItem {
 	public void applyLook() {
 		if (instance == null || water != null) return;
 		Materials3D.Look look = new Materials3D.Look();
+		boolean repeat = def.Texture_Repeat_X != 1 || def.Texture_Repeat_Y != 1;
 		look.color = Materials3D.color(def.Color, Color.WHITE);
-		look.texture = Assets3D.texture(def.Texture, def.Texture_Repeat_X != 1 || def.Texture_Repeat_Y != 1);
-		look.normalMap = Assets3D.texture(def.Normal_Map, def.Texture_Repeat_X != 1 || def.Texture_Repeat_Y != 1);
+		look.texture = Assets3D.texture(def.Texture, repeat);
+		look.normalMap = Assets3D.texture(def.Normal_Map, repeat);
+		look.rma = Assets3D.rmaTexture(def.RMA_Map, repeat);
 		look.repeatX = def.Texture_Repeat_X;
 		look.repeatY = def.Texture_Repeat_Y;
 		look.opacity = def.Opacity;
