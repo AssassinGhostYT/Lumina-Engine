@@ -5,7 +5,7 @@ plugins {
 // Android configuration MUST come first
 android {
     namespace 'com.lumina.engine'
-    compileSdk 33
+    compileSdk 36
     defaultConfig {
         applicationId "com.lumina.engine.runtime"
         minSdk 21
