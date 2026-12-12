@@ -1,13 +1,9 @@
 package com.lumina.engine.runtime.d3;
 
 import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.graphics.Color;
-import com.badlogic.gdx.graphics.Material;
-import com.badlogic.gdx.graphics.Mesh;
-import com.badlogic.gdx.graphics.glutils.ShaderProgram;
 import com.badlogic.gdx.files.FileHandle;
+import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
-import com.badlogic.gdx.utils.SerializationException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -30,66 +26,47 @@ public class GenericMaterialImporter {
     /** Parse material parameters JSON and return a map of settings */
     public static Map<String, Object> parseMaterialParameters(JsonValue params) {
         Map<String, Object> settings = new HashMap<>();
-
         if (params == null) return settings;
 
-        // Blend mode
-        int blendMode = params.get("BlendMode", 0);
-        settings.put("blendMode", blendMode);
-
-        // Shading model
-        int shadingModel = params.get("ShadingModel", 0);
-        settings.put("shadingModel", shadingModel);
+        // Blend mode / shading model
+        settings.put("blendMode", params.getInt("BlendMode", 0));
+        settings.put("shadingModel", params.getInt("ShadingModel", 0));
 
         // Scalars
         JsonValue scalars = params.get("Scalars");
         if (scalars != null && scalars.isObject()) {
-            settings.put("zMaskContrast", scalars.get("ZMaskContrast", 5.0f));
-            settings.put("zMaskPowerMultiplier", scalars.get("ZMaskPowerMultiplier", 1.0f));
-            settings.put("refractionDepthBias", scalars.get("RefractionDepthBias", 0.0f));
+            settings.put("zMaskContrast", scalars.getFloat("ZMaskContrast", 5.0f));
+            settings.put("zMaskPowerMultiplier", scalars.getFloat("ZMaskPowerMultiplier", 1.0f));
+            settings.put("refractionDepthBias", scalars.getFloat("RefractionDepthBias", 0.0f));
         }
 
-        // Colors (empty by default, can be extended)
-        JsonValue colors = params.get("Colors");
-        if (colors != null && colors.isObject()) {
-            // Placeholder for future color parsing
-        }
-
-        // Parse BasePropertyOverrides
-        JsonValue props = params.get("Properties", JsonValue.Value.nullType).get("BasePropertyOverrides");
-        if (props != null && props.isObject()) {
-            settings.put("ditheredLODTransition", props.get("DitheredLODTransition", true));
-            settings.put("opacityMaskClipValue", props.get("OpacityMaskClipValue", 0.3333f));
+        // BasePropertyOverrides (may live under Parameters.Properties)
+        JsonValue properties = params.get("Properties");
+        if (properties != null && properties.isObject()) {
+            JsonValue overrides = properties.get("BasePropertyOverrides");
+            if (overrides != null && overrides.isObject()) {
+                settings.put("ditheredLODTransition", overrides.getBoolean("DitheredLODTransition", true));
+                settings.put("opacityMaskClipValue", overrides.getFloat("OpacityMaskClipValue", 0.3333f));
+            }
         }
 
         return settings;
     }
 
-    /** Parse texture references from JSON Textures section */
+    /** Parse texture references from JSON Textures section.
+     * @return array of texture paths: [diffuse, normal, rma] (missing entries omitted) */
     public static String[] parseTexturePaths(JsonValue textures) {
         if (textures == null) return new String[0];
 
-        HashMap<String, String> texMap = new HashMap<>();
+        java.util.List<String> paths = new java.util.ArrayList<>();
+        String diffuse = firstString(textures, "PM_Diffuse", "Albedo", "Diffuse");
+        if (diffuse != null) paths.add(diffuse);
+        String normals = firstString(textures, "PM_Normals", "Normal");
+        if (normals != null) paths.add(normals);
+        String rma = firstString(textures, "PM_SpecularMasks", "RMA");
+        if (rma != null) paths.add(rma);
 
-        // Use PM_ prefixed textures first, fall back to generic names
-        String diffuse = textures.get("PM_Diffuse") != null ? textures.get("PM_Diffuse").asString()
-                : textures.get("Diffuse") != null ? textures.get("Diffuse").asString() : null;
-        if (diffuse != null) texMap.put("diffuse", diffuse);
-
-        String normals = textures.get("PM_Normals") != null ? textures.get("PM_Normals").asString()
-                : textures.get("Normal") != null ? textures.get("Normal").asString() : null;
-        if (normals != null) texMap.put("normal", normals);
-
-        String rma = textures.get("PM_SpecularMasks") != null ? textures.get("PM_SpecularMasks").asString()
-                : null;
-        if (rma != null) texMap.put("rma", rma);
-
-        String[] result = new String[texMap.size()];
-        int i = 0;
-        for (String key : texMap.keySet()) {
-            result[i++] = texMap.get(key);
-        }
-        return result;
+        return paths.toArray(new String[0]);
     }
 
     /** Parse full material JSON and extract all settings */
@@ -98,34 +75,38 @@ public class GenericMaterialImporter {
 
         try {
             String json = file.readString();
-            JsonValue root = new JsonValue(json);
+            JsonValue root = new JsonReader().parse(json);
 
             if (root != null) {
                 // Parse textures
                 JsonValue textures = root.get("Textures");
-                if (textures != null) {
-                    String[] texPaths = parseTexturePaths(textures);
-                    result.put("diffusePath", texPaths.length > 0 ? texPaths[0] : null);
-                    result.put("normalPath", texPaths.length > 1 ? texPaths[1] : null);
-                    result.put("rmaPath", texPaths.length > 2 ? texPaths[2] : null);
+                if (textures != null && textures.isObject()) {
+                    result.put("diffusePath", firstString(textures, "PM_Diffuse", "Albedo", "Diffuse"));
+                    result.put("normalPath", firstString(textures, "PM_Normals", "Normal"));
+                    result.put("rmaPath", firstString(textures, "PM_SpecularMasks", "RMA"));
                 }
 
                 // Parse parameters
                 JsonValue params = root.get("Parameters");
-                if (params != null) {
-                    Map<String, Object> pSettings = parseMaterialParameters(params);
-                    result.putAll(pSettings);
-                }
-
-                // Extract blend mode for quick access
-                if (params != null) {
-                    result.put("blendMode", params.get("BlendMode", 0));
+                if (params != null && params.isObject()) {
+                    result.putAll(parseMaterialParameters(params));
                 }
             }
         } catch (Exception e) {
-            Gdx.app.error("GenericMaterialImporter", "Failed to parse material JSON: " + file.fileName(), e);
+            if (Gdx.app != null) {
+                Gdx.app.error("GenericMaterialImporter", "Failed to parse material JSON: " + file.name(), e);
+            }
         }
 
         return result;
+    }
+
+    /** Returns the first non-null string value among the given child keys. */
+    private static String firstString(JsonValue obj, String... keys) {
+        for (String key : keys) {
+            JsonValue v = obj.get(key);
+            if (v != null && v.isString()) return v.asString();
+        }
+        return null;
     }
 }

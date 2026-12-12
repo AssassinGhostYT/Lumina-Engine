@@ -1,388 +1,329 @@
 package com.lumina.engine.runtime.d3;
 
 import com.badlogic.gdx.files.FileHandle;
-import com.badlogic.gdx.utils.JsonValue;
 
-import java.io.*;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * Converter for .pskx (Unreal ActorX) files to Lumina Engine OBJ format.
+ * Converts ActorX static mesh files (.pskx / .psk) to Wavefront OBJ.
  * <p>
- * Reads the .pskx binary format structure (VTXW0000, FACE0000/FACE3200, MATT0000, UVs)
- * and generates an OBJ file that Lumina Engine can load directly.
+ * A PSK file is a sequence of tagged chunks. Every chunk starts with a 20-byte
+ * id (for example {@code PNTS0000}), followed by three little-endian int32
+ * values: a type flag, the size of one record and the number of records. The
+ * records follow immediately. This class walks those chunks, rebuilds the
+ * triangle mesh and writes an OBJ that the existing Assimp pipeline can load.
+ * </p>
  * <p>
- * <strong>Note:</strong> This is a best-effort parser. The .pskx format is proprietary
- * Unreal format. Full support requires reverse engineering the binary structure.
- * This converter extracts what's possible from the binary data.
+ * Only the static mesh is needed; skeleton and animation chunks are skipped.
+ * The format has no embedded texture paths, so texturing uses the normal
+ * Lumina Engine material / default-texture flow.
  * </p>
  */
-public class PskxConverter {
+public final class PskxConverter {
 
-    /** Magic number for .pskx header identification */
-    private static final int PSKX_MAGIC = 0x58534B20; // "PSKX" in ASCII
+    private static final int CHUNK_ID_LEN = 20;
+    private static final int CHUNK_HEADER = 32;
 
-    /** Convert a .pskx file to OBJ format, returning the OBJ file content */
-    public static String convert(FileHandle pskxFile) {
-        Map<String, Object> result = parsePskxFile(pskxFile);
-        if (result == null || !((Boolean) result.get("success"))) {
+    /** Unreal is Z-up; OBJ consumers expect Y-up. */
+    private static final boolean CONVERT_Z_UP = true;
+    /** ActorX front faces have the opposite winding of OBJ. */
+    private static final boolean FLIP_WINDING = true;
+    /** OBJ texture coordinates have their origin at the bottom left. */
+    private static final boolean FLIP_V = true;
+
+    private PskxConverter() {
+    }
+
+    /** Converts a PSK file to OBJ text, or returns null when it holds no mesh. */
+    public static String convert(FileHandle source) {
+        if (source == null || !source.exists()) return null;
+        try {
+            return convert(source.readBytes(), baseName(source.name()));
+        } catch (Throwable t) {
             return null;
         }
-
-        // Generate OBJ content from parsed data
-        return generateObjContent(result);
     }
 
-    /** Parse the .pskx file and extract mesh data */
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> parsePskxFile(FileHandle pskxFile) {
-        Map<String, Object> result = new HashMap<>();
-        result.put("success", false);
+    /** Converts PSK bytes to OBJ text, or returns null when it holds no mesh. */
+    public static String convert(byte[] data, String name) {
+        if (data == null || data.length < CHUNK_HEADER) return null;
 
-        File file = pskxFile.file();
-        if (!file.exists()) {
-            result.put("error", "File not found: " + pskxFile.file().getAbsolutePath());
-            return result;
+        Mesh mesh = new Mesh();
+        walkChunks(mesh, data);
+        if (mesh.points.isEmpty()) {
+            // Not a standard sequential PSK: look for the tags anywhere.
+            mesh = new Mesh();
+            scanChunks(mesh, data);
         }
+        if (mesh.points.isEmpty() || mesh.faces.isEmpty()) return null;
+        return writeObj(mesh, name);
+    }
 
+    /** Converts {@code source} and writes the OBJ to {@code target}. */
+    public static boolean convertToFile(FileHandle source, FileHandle target) {
+        String obj = convert(source);
+        if (obj == null || obj.length() == 0) return false;
         try {
-            // Read the file bytes
-            byte[] fileBytes = new byte[(int) file.length()];
-            try (FileInputStream fis = new FileInputStream(file)) {
-                fis.read(fileBytes);
-            }
-
-            // Check for PSKX magic header
-            if (fileBytes.length < 12) {
-                result.put("error", "File too small to be a .pskx");
-                return result;
-            }
-
-            // Check magic bytes "PSKX"
-            byte[] magicBytes = new byte[4];
-            System.arraycopy(fileBytes, 0, magicBytes, 0, 4);
-            String magic = new String(magicBytes, StandardCharsets.US_ASCII);
-            if (!magic.equals("PSKX")) {
-                result.put("error", "Not a .pskx file: magic bytes mismatch");
-                return result;
-            }
-
-            // Parse the header structure
-            // Typical .pskx structure:
-            // - Header (128 bytes)
-            // - Vertex data (VTXW0000)
-            // - Face data (FACE0000 or FACE3200)
-            // - Material data (MATT0000)
-            // - UV data
-
-            // Try to extract vertices
-            List<float[]> vertices = extractVertices(fileBytes);
-            // Try to extract faces
-            List<int[]> faces = extractFaces(fileBytes);
-            // Try to extract UVs
-            List<float[]> uvs = extractUVs(fileBytes);
-            // Try to extract materials
-            Map<String, String> materials = extractMaterials(fileBytes);
-
-            // If we couldn't extract any meaningful data, return failure
-            if (vertices == null || vertices.isEmpty()) {
-                result.put("error", "No vertex data found in .pskx file");
-                return result;
-            }
-
-            result.put("success", true);
-            result.put("vertexCount", vertices.size());
-            result.put("faceCount", faces != null ? faces.size() : 0);
-            result.put("vertexData", vertices);
-            result.put("faceData", faces);
-            result.put("uvData", uvs);
-            result.put("materials", materials);
-
-            return result;
-        } catch (Exception e) {
-            result.put("error", e.getMessage());
-            e.printStackTrace();
-            return result;
+            target.writeString(obj, false, "UTF-8");
+            return true;
+        } catch (Throwable t) {
+            return false;
         }
     }
 
-    /** Extract vertex data from .pskx file */
-    @SuppressWarnings("unchecked")
-    private static List<float[]> extractVertices(byte[] fileBytes) {
-        List<float[]> vertices = new ArrayList<>();
+    // ------------------------------------------------------------------ parsing
 
-        // Try to find VTXW0000 marker and parse vertex data
-        // The .pskx format typically has vertices as 3 floats (x, y, z)
-        // Stride is typically 12 bytes (3 floats * 4 bytes each)
+    private static final class Wedge {
+        int pointIndex;
+        float u;
+        float v;
+    }
 
-        try {
-            // Search for VTXW0000 marker
-            String content = new String(fileBytes, StandardCharsets.US_ASCII);
-            String marker = "VTXW0000";
+    private static final class Mesh {
+        final List<float[]> points = new ArrayList<>();
+        final List<Wedge> wedges = new ArrayList<>();
+        final List<int[]> faces = new ArrayList<>();
+        final List<String> materials = new ArrayList<>();
+    }
 
-            int markerPos = content.indexOf(marker);
-            if (markerPos < 0) {
-                // Try lowercase or alternate format
-                marker = "vtxw0000";
-                markerPos = content.indexOf(marker);
-            }
-
-            if (markerPos >= 0) {
-                // After the marker, try to read vertex data
-                // The data typically follows immediately
-                int dataStart = markerPos + marker.length();
-
-                // Try to parse float values from the binary data after the marker
-                // This is a simplified approach - real .pskx parsing is more complex
-                ByteBuffer buffer = ByteBuffer.wrap(fileBytes);
-
-                // Try to read vertices as floats starting from marker position
-                for (int i = 0; i < 100 && markerPos + i * 12 + 12 <= fileBytes.length; i++) {
-                    float x = buffer.getFloat(markerPos + i * 12);
-                    float y = buffer.getFloat(markerPos + i * 12 + 4);
-                    float z = buffer.getFloat(markerPos + i * 12 + 8);
-                    vertices.add(new float[]{x, y, z});
-                }
-            }
-
-            // If we couldn't find VTXW0000, try a more generic approach
-            // Look for float triplets that could be vertices (y-coordinate should be negative typically for up-axis)
-            if (vertices.isEmpty()) {
-                // Try to find float triplets in the binary data
-                ByteBuffer buffer = ByteBuffer.wrap(fileBytes);
-                for (int i = 0; i + 12 < fileBytes.length && i < 500; i += 12) {
-                    float x = buffer.getFloat(i);
-                    float y = buffer.getFloat(i + 4);
-                    float z = buffer.getFloat(i + 8);
-
-                    // Simple validation: if y is negative (typical for up-axis up models)
-                    // and values seem reasonable, accept as a vertex
-                    if (y < 0 && x != 0 && z != 0) {
-                        vertices.add(new float[]{x, y, z});
-                    }
-                }
-            }
-
-            return vertices;
-        } catch (Exception e) {
-            return new ArrayList<>();
+    /** Walks the PSK chunk list from the first byte. */
+    private static void walkChunks(Mesh mesh, byte[] data) {
+        int pos = 0;
+        while (pos + CHUNK_HEADER <= data.length) {
+            int next = parseChunkAt(mesh, data, pos);
+            if (next <= pos) break;
+            pos = next;
         }
     }
 
-    /** Extract face data (triangles) from .pskx file */
-    @SuppressWarnings("unchecked")
-    private static List<int[]> extractFaces(byte[] fileBytes) {
-        List<int[]> faces = new ArrayList<>();
+    /**
+     * Fallback for files where the first chunk header is not at offset 0:
+     * scans for known tag bytes and parses every chunk found.
+     */
+    private static void scanChunks(Mesh mesh, byte[] data) {
+        int pos = 0;
+        while (pos + CHUNK_HEADER <= data.length) {
+            int next = parseChunkAt(mesh, data, pos);
+            if (next > pos) {
+                pos = next;
+            } else {
+                pos++;
+            }
+        }
+    }
 
-        try {
-            String content = new String(fileBytes, StandardCharsets.US_ASCII);
+    /**
+     * Reads one chunk header at {@code pos}. When the id is known its records
+     * are parsed; unknown chunks are skipped. Returns the offset after the
+     * chunk data, or -1 when the header is not valid at that position.
+     */
+    private static int parseChunkAt(Mesh mesh, byte[] data, int pos) {
+        if (pos < 0 || pos + CHUNK_HEADER > data.length) return -1;
+        String id = readAscii(data, pos, CHUNK_ID_LEN).trim();
+        if (id.length() == 0) return -1;
 
-            // Search for FACE0000 or FACE3200 markers
-            String marker1 = "FACE0000";
-            String marker2 = "FACE3200";
+        int dataSize = leInt(data, pos + 24);
+        int dataCount = leInt(data, pos + 28);
+        long total = (long) dataSize * (long) dataCount;
+        int start = pos + CHUNK_HEADER;
+        if (dataSize < 0 || dataCount < 0 || total < 0) return -1;
+        if (total > Integer.MAX_VALUE || start + total > data.length) return -1;
 
-            int markerPos1 = content.indexOf(marker1);
-            int markerPos2 = content.indexOf(marker2);
+        if (!isKnownTag(id)) {
+            // Unknown but well-formed chunk (ACTR header, skeleton, ...): skip it.
+            return start + (int) total;
+        }
 
-            // If we find the markers, try to parse face indices
-            if (markerPos1 >= 0 || markerPos2 >= 0) {
-                int pos = markerPos1 >= 0 ? markerPos1 : markerPos2;
-                String marker = markerPos1 >= 0 ? marker1 : marker2;
+        int size = dataSize;
+        if (id.startsWith("PNTS")) {
+            parsePoints(mesh, data, start, size, dataCount);
+        } else if (id.startsWith("VTXW")) {
+            parseWedges(mesh, data, start, size, dataCount);
+        } else if (id.startsWith("FACE3200")) {
+            parseFaces32(mesh, data, start, size, dataCount);
+        } else if (id.startsWith("FACE0000")) {
+            parseFaces16(mesh, data, start, size, dataCount);
+        } else if (id.startsWith("MATT")) {
+            parseMaterials(mesh, data, start, size, dataCount);
+        }
+        return start + (int) total;
+    }
 
-                // After the marker, try to read face indices
-                // Faces are typically defined by 3 vertex indices (triangle)
-                ByteBuffer buffer = ByteBuffer.wrap(fileBytes);
+    private static boolean isKnownTag(String id) {
+        return id.startsWith("PNTS") || id.startsWith("VTXW") || id.startsWith("FACE") || id.startsWith("MATT");
+    }
 
-                // Try to read face indices as integers
-                int maxFaces = 500;
-                for (int i = 0; i < maxFaces; i++) {
-                    int v1 = buffer.getInt(markerPos + i * 12);
-                    int v2 = buffer.getInt(markerPos + i * 12 + 4);
-                    int v3 = buffer.getInt(markerPos + i * 12 + 8);
+    private static void parsePoints(Mesh mesh, byte[] data, int start, int size, int count) {
+        if (size < 12) return;
+        for (int i = 0; i < count; i++) {
+            int off = start + i * size;
+            if (off + 12 > data.length) break;
+            mesh.points.add(new float[]{leFloat(data, off), leFloat(data, off + 4), leFloat(data, off + 8)});
+        }
+    }
 
-                    // Simple validation: vertex indices should be positive
-                    if (v1 >= 0 && v2 >= 0 && v3 >= 0) {
-                        faces.add(new int[]{v1, v2, v3});
-                    } else {
+    private static void parseWedges(Mesh mesh, byte[] data, int start, int size, int count) {
+        if (size < 12) return;
+        for (int i = 0; i < count; i++) {
+            int off = start + i * size;
+            if (off + 12 > data.length) break;
+            Wedge w = new Wedge();
+            // The point index is a 16-bit value in ActorX; the high 16 bits are
+            // reserved and read as zero, so a 32-bit field keeps the same value.
+            w.pointIndex = leShort(data, off);
+            w.u = leFloat(data, off + 4);
+            w.v = leFloat(data, off + 8);
+            mesh.wedges.add(w);
+        }
+    }
+
+    private static void parseFaces16(Mesh mesh, byte[] data, int start, int size, int count) {
+        if (size < 6) return;
+        for (int i = 0; i < count; i++) {
+            int off = start + i * size;
+            if (off + 6 > data.length) break;
+            mesh.faces.add(new int[]{leShort(data, off), leShort(data, off + 2), leShort(data, off + 4)});
+        }
+    }
+
+    private static void parseFaces32(Mesh mesh, byte[] data, int start, int size, int count) {
+        if (size < 12) return;
+        for (int i = 0; i < count; i++) {
+            int off = start + i * size;
+            if (off + 12 > data.length) break;
+            mesh.faces.add(new int[]{leInt(data, off), leInt(data, off + 4), leInt(data, off + 8)});
+        }
+    }
+
+    private static void parseMaterials(Mesh mesh, byte[] data, int start, int size, int count) {
+        if (size <= 0) return;
+        int len = Math.min(size, 64);
+        for (int i = 0; i < count; i++) {
+            int off = start + i * size;
+            if (off + len > data.length) break;
+            String name = readAscii(data, off, len).trim();
+            int nul = name.indexOf('\0');
+            if (nul >= 0) name = name.substring(0, nul).trim();
+            mesh.materials.add(name);
+        }
+    }
+
+    // ------------------------------------------------------------------ output
+
+    private static String writeObj(Mesh mesh, String name) {
+        int pointCount = mesh.points.size();
+        int wedgeCount = mesh.wedges.size();
+        boolean haveUv = wedgeCount > 0;
+        StringBuilder obj = new StringBuilder(64 + pointCount * 32 + mesh.faces.size() * 24);
+
+        obj.append("# Converted from ActorX PSK by Lumina Engine\n");
+        obj.append("o ").append(sanitize(name)).append('\n');
+
+        for (float[] p : mesh.points) {
+            if (CONVERT_Z_UP) {
+                obj.append("v ").append(p[0]).append(' ').append(p[2]).append(' ').append(-p[1]).append('\n');
+            } else {
+                obj.append("v ").append(p[0]).append(' ').append(p[1]).append(' ').append(p[2]).append('\n');
+            }
+        }
+
+        if (haveUv) {
+            for (Wedge w : mesh.wedges) {
+                float v = FLIP_V ? 1f - w.v : w.v;
+                obj.append("vt ").append(w.u).append(' ').append(v).append('\n');
+            }
+        }
+
+        int written = 0;
+        for (int[] face : mesh.faces) {
+            int a = face[0], b = face[1], c = face[2];
+            boolean wedgesOk = haveUv && a < wedgeCount && b < wedgeCount && c < wedgeCount;
+            boolean pointsOk = a < pointCount && b < pointCount && c < pointCount;
+            if (!wedgesOk && !pointsOk) continue;
+
+            int[] v = new int[3];
+            int[] t = new int[3];
+            if (wedgesOk) {
+                for (int k = 0; k < 3; k++) {
+                    int wi = face[k];
+                    int pi = mesh.wedges.get(wi).pointIndex;
+                    if (pi < 0 || pi >= pointCount) {
+                        wedgesOk = false;
                         break;
                     }
+                    v[k] = pi + 1;
+                    t[k] = wi + 1;
                 }
-            } else {
-                // If no markers found, try a different approach:
-                // Parse face indices from the binary data assuming triangle faces
-                ByteBuffer buffer = ByteBuffer.wrap(fileBytes);
-
-                int maxFaces = 500;
-                for (int i = 0; i + 12 < fileBytes.length && i < maxFaces * 12; i += 12) {
-                    int v1 = buffer.getInt(i);
-                    int v2 = buffer.getFloat(i + 4) != 0 ? (int) buffer.getFloat(i + 4) : 0;
-                    int v3 = buffer.getFloat(i + 8) != 0 ? (int) buffer.getFloat(i + 8) : 0;
-
-                    // Simple validation
-                    if (v1 >= 0 && v2 >= 0 && v3 >= 0 && v1 != v2 && v2 != v3 && v1 != v3) {
-                        faces.add(new int[]{v1, v2, v3});
-                    }
+            }
+            if (!wedgesOk) {
+                if (!pointsOk) continue;
+                for (int k = 0; k < 3; k++) {
+                    v[k] = face[k] + 1;
+                    t[k] = face[k] + 1;
                 }
             }
 
-            return faces;
-        } catch (Exception e) {
-            return new ArrayList<>();
+            if (FLIP_WINDING) {
+                obj.append("f ").append(corner(v[2], haveUv ? t[2] : 0))
+                        .append(' ').append(corner(v[1], haveUv ? t[1] : 0))
+                        .append(' ').append(corner(v[0], haveUv ? t[0] : 0)).append('\n');
+            } else {
+                obj.append("f ").append(corner(v[0], haveUv ? t[0] : 0))
+                        .append(' ').append(corner(v[1], haveUv ? t[1] : 0))
+                        .append(' ').append(corner(v[2], haveUv ? t[2] : 0)).append('\n');
+            }
+            written++;
         }
+
+        return written == 0 ? null : obj.toString();
     }
 
-    /** Extract UV data from .pskx file */
-    @SuppressWarnings("unchecked")
-    private static List<float[]> extractUVs(byte[] fileBytes) {
-        List<float[]> uvs = new ArrayList<>();
-
-        try {
-            String content = new String(fileBytes, StandardCharsets.US_ASCII);
-
-            // Search for UV marker or texture coordinate data
-            // .pskx files may have UV data embedded
-
-            // Try to find UV-related content
-            String marker = "UV";
-            int markerPos = content.indexOf(marker);
-
-            if (markerPos >= 0) {
-                // Try to extract UV pairs from the vicinity of the marker
-                ByteBuffer buffer = ByteBuffer.wrap(fileBytes);
-
-                // Try to read UV pairs (2 floats each) from the vicinity
-                int startPos = markerPos;
-                for (int i = 0; i < 100 && startPos + i * 8 < fileBytes.length; i++) {
-                    float u = buffer.getFloat(markerPos + i * 8);
-                    float v = buffer.getFloat(markerPos + i * 8 + 4);
-                    // UV coordinates typically range 0-1
-                    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
-                        uvs.add(new float[]{u, v});
-                    }
-                }
-            } else {
-                // If no UV marker found, try to extract UV-like data from the binary
-                // by looking for float pairs in reasonable ranges
-                ByteBuffer buffer = ByteBuffer.wrap(fileBytes);
-
-                for (int i = 0; i + 8 < fileBytes.length && i < 200; i += 8) {
-                    float u = buffer.getFloat(i);
-                    float v = buffer.getFloat(i + 4);
-
-                    // UV coordinates typically range 0-1
-                    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
-                        uvs.add(new float[]{u, v});
-                    }
-                }
-            }
-
-            return uvs;
-        } catch (Exception e) {
-            return new ArrayList<>();
-        }
+    private static String corner(int vertex, int uv) {
+        return uv > 0 ? vertex + "/" + uv : Integer.toString(vertex);
     }
 
-    /** Extract material names from .pskx file */
-    @SuppressWarnings("unchecked")
-    private static Map<String, String> extractMaterials(byte[] fileBytes) {
-        Map<String, String> materials = new HashMap<>();
-
-        try {
-            String content = new String(fileBytes, StandardCharsets.US_ASCII);
-
-            // Search for MATT0000 marker which typically defines materials
-            int markerPos = content.indexOf("MATT0000");
-
-            if (markerPos >= 0) {
-                // Try to extract material names following the marker
-                String markerText = content.substring(markerPos, markerPos + 200);
-                // Extract material names (typically quoted strings)
-                Pattern pattern = Pattern.compile("\"([^\"]+)\"");
-                Matcher matcher = pattern.matcher(markerText);
-
-                int materialCount = 0;
-                while (matcher.find() && materialCount < 20) {
-                    materials.put(matcher.group(), matcher.group());
-                    materialCount++;
-                }
-            } else {
-                // If no MATT0000 marker, try to find material names by looking for
-                // common material-related keywords followed by quoted strings
-                Pattern pattern = Pattern.compile("\"([a-zA-Z0-9_.\\\\/\\-]+)\"");
-                Matcher matcher = pattern.matcher(content);
-
-                int materialCount = 0;
-                while (matcher.find() && materialCount < 20) {
-                    String name = matcher.group(1);
-                    // Filter out very short or very long names, and names that look like numbers
-                    if (name.length() > 2 && name.length() < 50) {
-                        // Check if it doesn't look like a number
-                        try {
-                            Double.parseDouble(name);
-                            continue; // Skip if it's a number
-                        } catch (NumberFormatException e) {
-                            materials.put(name, name);
-                            materialCount++;
-                        }
-                    }
-                }
-            }
-
-            return materials;
-        } catch (Exception e) {
-            return new HashMap<>();
+    private static String sanitize(String name) {
+        if (name == null || name.length() == 0) return "pskx_mesh";
+        StringBuilder out = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            out.append(Character.isLetterOrDigit(c) || c == '_' || c == '-' ? c : '_');
         }
+        return out.toString();
     }
 
-    /** Generate OBJ file content from parsed data */
-    private static String generateObjContent(Map<String, Object> parsed) {
-        List<float[]> vertices = (List<float[]>) parsed.get("vertexData");
-        List<int[]> faces = (List<int[]>) parsed.get("faceData");
-        List<float[]> uvs = (List<float[]>) parsed.get("uvData");
-        Map<String, String> materials = (Map<String, String>) parsed.get("materials");
+    // ------------------------------------------------------------------ bytes
 
-        if (vertices == null || vertices.isEmpty() || faces == null || faces.isEmpty()) {
-            return null;
+    private static String readAscii(byte[] data, int off, int len) {
+        StringBuilder out = new StringBuilder(len);
+        int end = Math.min(off + len, data.length);
+        for (int i = off; i < end; i++) {
+            int c = data[i] & 0xFF;
+            if (c == 0) break;
+            out.append((char) c);
         }
+        return out.toString();
+    }
 
-        StringBuilder objContent = new StringBuilder();
+    private static int leShort(byte[] b, int off) {
+        return (b[off] & 0xFF) | ((b[off + 1] & 0xFF) << 8);
+    }
 
-        // Write vertex data
-        for (float[] vertex : vertices) {
-            objContent.append("v " + vertex[0] + " " + vertex[1] + " " + vertex[2] + "\n");
-        }
+    private static int leInt(byte[] b, int off) {
+        return (b[off] & 0xFF)
+                | ((b[off + 1] & 0xFF) << 8)
+                | ((b[off + 2] & 0xFF) << 16)
+                | ((b[off + 3] & 0xFF) << 24);
+    }
 
-        // Write UV coordinates if available
-        if (uvs != null && !uvs.isEmpty()) {
-            for (float[] uv : uvs) {
-                objContent.append("vt " + uv[0] + " " + uv[1] + "\n");
-            }
-        }
+    private static float leFloat(byte[] b, int off) {
+        return Float.intBitsToFloat(leInt(b, off));
+    }
 
-        // Write face data (OBJ uses 1-based indexing)
-        for (int[] face : faces) {
-            // OBJ format: v/vt/vn (vertex/uv/normal)
-            // We only have v and vt, no normals, so we use v/vt
-            int v1 = faces.get(0)[0] + 1;
-            int v2 = faces.get(0)[1] + 1;
-            int v3 = faces.get(0)[2] + 1;
-
-            if (uvs != null && !uvs.isEmpty()) {
-                objContent.append("f " + v1 + "/" + (faces.indexOf(faces.get(0)) + 1) + "/" + (faces.indexOf(faces.get(0)) + 1) + " ");
-                objContent.append(v2 + 1 + "/" + (faces.indexOf(faces.get(0)) + 1) + "/" + (faces.indexOf(faces.get(0)) + 1) + " ");
-                objContent.append(v3 + 1 + "/" + (faces.indexOf(faces.get(0)) + 1) + "/" + (faces.indexOf(faces.get(0)) + 1) + "\n");
-            } else {
-                objContent.append("f " + v1 + " " + v2 + " " + v3 + "\n");
-            }
-        }
-
-        return objContent.toString();
+    private static String baseName(String name) {
+        if (name == null) return "pskx_mesh";
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
     }
 }

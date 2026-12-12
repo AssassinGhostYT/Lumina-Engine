@@ -1,6 +1,7 @@
 package com.lumina.engine.runtime.d3;
 
 import com.badlogic.gdx.utils.JsonValue;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -34,7 +35,7 @@ public class MaterialImporterRegistry {
     }
 
     /** Parse JSON using the appropriate importer.
-     * @return null if no importer can handle the structure */
+     * @return the parsed settings (never null; falls back to a basic parse) */
     public Map<String, Object> parse(JsonValue json) {
         for (MaterialImporter importer : importers) {
             if (importer.canHandle(json)) {
@@ -50,29 +51,39 @@ public class MaterialImporterRegistry {
         Map<String, Object> settings = new HashMap<>();
         if (json == null) return settings;
 
-        // Try to extract common fields
+        // Try to extract common texture fields
         JsonValue textures = json.get("Textures");
         if (textures != null && textures.isObject()) {
-            String diffuse = textures.get("PM_Diffuse") != null ? textures.get("PM_Diffuse").asString()
-                    : textures.get("Diffuse") != null ? textures.get("Diffuse").asString() : null;
+            String diffuse = firstString(textures, "PM_Diffuse", "Diffuse", "Albedo");
             if (diffuse != null) settings.put("diffusePath", diffuse);
 
-            String normals = textures.get("PM_Normals") != null ? textures.get("PM_Normals").asString()
-                    : textures.get("Normal") != null ? textures.get("Normal").asString() : null;
+            String normals = firstString(textures, "PM_Normals", "Normal");
             if (normals != null) settings.put("normalPath", normals);
         }
 
         JsonValue params = json.get("Parameters");
-        if (params != null) {
-            settings.put("blendMode", params.get("BlendMode", 0));
-            settings.put("shadingModel", params.get("ShadingModel", 0));
+        if (params != null && params.isObject()) {
+            settings.put("blendMode", params.getInt("BlendMode", 0));
+            settings.put("shadingModel", params.getInt("ShadingModel", 0));
         }
 
-        JsonValue props = json.get("Properties", JsonValue.Value.nullType).get("BasePropertyOverrides");
-        if (props != null && props.isObject()) {
-            settings.put("opacityMaskClipValue", props.get("OpacityMaskClipValue", 0.3333f));
+        JsonValue properties = json.get("Properties");
+        if (properties != null && properties.isObject()) {
+            JsonValue overrides = properties.get("BasePropertyOverrides");
+            if (overrides != null && overrides.isObject()) {
+                settings.put("opacityMaskClipValue", overrides.getFloat("OpacityMaskClipValue", 0.3333f));
+            }
         }
 
         return settings;
+    }
+
+    /** Returns the first non-null string value among the given child keys. */
+    private static String firstString(JsonValue obj, String... keys) {
+        for (String key : keys) {
+            JsonValue v = obj.get(key);
+            if (v != null && v.isString()) return v.asString();
+        }
+        return null;
     }
 }

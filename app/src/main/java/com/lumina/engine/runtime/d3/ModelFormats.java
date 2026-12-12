@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 public final class ModelFormats {
     /** Extensions offered by the model pickers (without the dot). */
     public static final String[] EXTENSIONS = {
-            "glb", "gltf", "fbx", "obj", "blend", "dae", "3ds", "pskx", "psk", "pskx-converter", "3mf", "ac", "amf", "ase", "assbin",
+            "glb", "gltf", "fbx", "obj", "blend", "dae", "3ds", "pskx", "psk", "3mf", "ac", "amf", "ase", "assbin",
             "b3d", "cob", "csm", "dxf", "ifc", "irr", "lwo", "lws", "md2", "md3", "md5mesh", "ms3d",
             "ndo", "off", "ogex", "ogre", "ply", "q3o", "q3s", "raw", "sib", "smd", "stl", "ter", "x", "x3d"
     };
@@ -66,6 +66,16 @@ public final class ModelFormats {
         return file != null && isRaw(file.name());
     }
 
+    /** ActorX PSK / PSKX static mesh files, converted to OBJ before Assimp runs. */
+    public static boolean isPskx(String name) {
+        String ext = extension(name);
+        return "pskx".equals(ext) || "psk".equals(ext);
+    }
+
+    public static boolean isPskx(FileHandle file) {
+        return file != null && isPskx(file.name());
+    }
+
     /** Any model file the importer can accept, including GLB / GLTF used as an Assimp fallback. */
     public static boolean isConvertible(String name) {
         return MODELS.contains(extension(name));
@@ -84,7 +94,7 @@ public final class ModelFormats {
 
     /** Human readable list for an error message. */
     public static String list() {
-        return ".glb, .gltf, .fbx, .obj, .blend, .dae, .3ds, .stl, .ply, .x, .lwo, .smd, .ms3d, .pskx, .psk, .pskx-converter, ...";
+        return ".glb, .gltf, .fbx, .obj, .blend, .dae, .3ds, .stl, .ply, .x, .lwo, .smd, .ms3d, .pskx, .psk, ...";
     }
 
     /**
