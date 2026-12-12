@@ -41,6 +41,10 @@ public class ModelStudioPanel implements PanelHost.Panel {
     private View root;
     private RecyclerView list;
     private TextView empty;
+    private LinearLayout fullBtn;
+    private ImageView fullIcon;
+    private TextView fullLabel;
+    private AlertDialog createDlg;
     private String projectPath = "";
     private File modelsDir;
     private boolean pending;
@@ -85,6 +89,138 @@ public class ModelStudioPanel implements PanelHost.Panel {
         return b;
     }
 
+    /** Small labelled chip used by the studio tools bar. */
+    private LinearLayout toolChip(Context c, int icon, String label, Runnable onTap) {
+        LinearLayout chip = Ui.row(c);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(Ui.dp(c, 8), Ui.dp(c, 5), Ui.dp(c, 10), Ui.dp(c, 5));
+        chip.setBackground(Ui.ripple(Ui.SURFACE_2, Ui.dp(c, 14)));
+        chip.addView(Ui.smallIcon(c, icon, Ui.ACCENT, 14));
+        TextView t = Ui.text(c, label, 11.5f, Ui.TEXT_2);
+        t.setPadding(Ui.dp(c, 5), 0, 0, 0);
+        t.setMaxLines(1);
+        chip.addView(t);
+        chip.setOnClickListener(v -> onTap.run());
+        chip.setLayoutParams(Ui.margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT), c, 0, 0, 6, 0));
+        return chip;
+    }
+
+    /** Opens another editor tool; if the studio is the full screen sheet, that tool opens the same way. */
+    private void openTool(PanelHost.Panel p) {
+        if (p == null) return;
+        shell.showPanel(p);
+    }
+
+    /** True when the studio is the floating sheet (not the side dock). */
+    private boolean inSheet() {
+        return shell.panels.current() == this;
+    }
+
+    private boolean isFullScreen() {
+        return inSheet() && shell.panels.isExpanded();
+    }
+
+    /**
+     * The studio is a dock tab, and docks cannot cover the screen. This moves it to the floating sheet maximized;
+     * a second tap puts it back in its dock at the normal size.
+     */
+    private void toggleFullScreen() {
+        if (isFullScreen()) {
+            shell.panels.hide();
+            shell.showPanel(this);
+        } else {
+            shell.panels.show(this);
+            shell.panels.setExpanded(true);
+        }
+        refreshFullButton();
+    }
+
+    private void refreshFullButton() {
+        if (fullBtn == null || fullLabel == null) return;
+        boolean full = isFullScreen();
+        fullLabel.setText(Tr.t(full ? "ui_studio_restore" : "ui_studio_full", full ? "Restore" : "Full"));
+        fullBtn.setContentDescription(Tr.t("ui_studio_fullscreen", "Full screen"));
+        if (fullIcon != null)
+            fullIcon.setImageResource(full ? R.drawable.ic_lumina_expand_less : R.drawable.ic_lumina_fit);
+    }
+
+    /** Shapes, models and import: the studio creation tools. */
+    private void createDialog(Context c) {
+        LinearLayout col = Ui.column(c);
+        col.setPadding(Ui.dp(c, 14), Ui.dp(c, 6), Ui.dp(c, 14), 0);
+        TextView hint = Ui.text(c, Tr.t("ui_studio_create_hint",
+                "Pick a shape to add it to the 3D scene. Set its size, texture and animation in the Inspector."), 12, Ui.TEXT_3);
+        hint.setPadding(0, 0, 0, Ui.dp(c, 8));
+        col.addView(hint);
+
+        android.widget.GridLayout grid = new android.widget.GridLayout(c);
+        grid.setColumnCount(2);
+        for (String[] s : AddItemPanel.SHAPES_3D) {
+            LinearLayout card = shapeCard(c, s);
+            android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams(
+                    android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED),
+                    android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f));
+            lp.width = 0;
+            lp.setMargins(Ui.dp(c, 3), Ui.dp(c, 3), Ui.dp(c, 3), Ui.dp(c, 3));
+            grid.addView(card, lp);
+        }
+        col.addView(grid, Ui.matchWrap());
+
+        LinearLayout imp = Ui.button(c, R.drawable.ic_lumina_upload,
+                Tr.t("ui_model_import", "Import model"), true, v -> {
+                    closeCreate();
+                    importModels();
+                });
+        col.addView(imp, Ui.margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 42)), c, 3, 8, 3, 4));
+        LinearLayout model = Ui.button(c, R.drawable.ic_lumina_view3d,
+                Tr.t("ui_studio_custom_model", "Custom model (from Add element)"), false, v -> {
+                    closeCreate();
+                    openTool(shell.addItem);
+                });
+        col.addView(model, Ui.margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(c, 42)), c, 3, 4, 3, 10));
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(c);
+        scroll.addView(col);
+        AlertDialog d = new AlertDialog.Builder(c)
+                .setTitle(Tr.t("ui_studio_create", "Create"))
+                .setView(scroll)
+                .setNegativeButton(Tr.t("close", "Close"), null)
+                .create();
+        createDlg = d;
+        d.setOnDismissListener(x -> { if (createDlg == d) createDlg = null; });
+        d.show();
+    }
+
+    /** Closes the Create sheet before running an action that changes the screen. */
+    private void closeCreate() {
+        if (createDlg == null) return;
+        AlertDialog d = createDlg;
+        createDlg = null;
+        d.dismiss();
+    }
+
+    private LinearLayout shapeCard(Context c, String[] s) {
+        LinearLayout card = Ui.row(c);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(Ui.dp(c, 9), Ui.dp(c, 8), Ui.dp(c, 8), Ui.dp(c, 8));
+        card.setBackground(Ui.ripple(Ui.SURFACE_2, Ui.dp(c, 10)));
+        card.addView(Ui.smallIcon(c, ElementsPanel.typeIcon(s[2]), ElementsPanel.typeColor(s[2]), 22));
+        TextView t = Ui.text(c, Tr.t(s[0], s[1]), 12.5f, Ui.TEXT);
+        t.setMaxLines(2);
+        t.setPadding(Ui.dp(c, 8), 0, 0, 0);
+        card.addView(t, Ui.weight(1));
+        card.setOnClickListener(v -> addShape(c, s[5], s[6], Tr.t(s[0], s[1])));
+        return card;
+    }
+
+    private void addShape(Context c, String kind, String preset, String label) {
+        closeCreate();
+        if (inSheet()) shell.panels.hide(); // reveal the viewport where the new shape appears
+        Bridge.gl(() -> Bridge.controls().actionAdd3D(kind, preset));
+        Ui.toast(c, Tr.t("ui_added", "Added") + ": " + label);
+    }
+
     @Override
     public View view(Context c) {
         if (root != null) return root;
@@ -109,7 +245,44 @@ public class ModelStudioPanel implements PanelHost.Panel {
         importBtn.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
         importBtn.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
         head.addView(importBtn);
+        // Full screen / restore: the studio normally lives in a side dock, so it needs its own maximize button.
+        fullBtn = Ui.row(c);
+        fullBtn.setGravity(Gravity.CENTER_VERTICAL);
+        fullBtn.setPadding(Ui.dp(c, 6), Ui.dp(c, 3), Ui.dp(c, 7), Ui.dp(c, 3));
+        fullBtn.setBackground(Ui.ripple(Ui.SURFACE_2, Ui.dp(c, 14)));
+        fullBtn.setContentDescription(Tr.t("ui_studio_fullscreen", "Full screen"));
+        fullBtn.addView(Ui.smallIcon(c, R.drawable.ic_lumina_fit, Ui.ACCENT, 14));
+        fullIcon = (ImageView) fullBtn.getChildAt(0);
+        fullLabel = Ui.text(c, "", 11, Ui.TEXT);
+        fullLabel.setPadding(Ui.dp(c, 4), 0, 0, 0);
+        fullLabel.setMaxLines(1);
+        fullBtn.addView(fullLabel);
+        fullBtn.setOnClickListener(v -> toggleFullScreen());
+        head.addView(fullBtn, Ui.margins(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), c, 4, 0, 0, 0));
         col.addView(head, Ui.matchWrap());
+
+        // Studio tools: one tap to the animation, timeline, textures, sound and creation tools.
+        android.widget.HorizontalScrollView toolsScroll = new android.widget.HorizontalScrollView(c);
+        toolsScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout tools = Ui.row(c);
+        tools.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 2));
+        tools.addView(toolChip(c, R.drawable.ic_lumina_animation, Tr.t("ui_studio_animate", "Animate"),
+                () -> openTool(shell.animation)));
+        tools.addView(toolChip(c, R.drawable.ic_lumina_history, Tr.t("ui_studio_timeline", "Timeline"),
+                () -> openTool(shell.timeline)));
+        tools.addView(toolChip(c, R.drawable.ic_lumina_palette, Tr.t("ui_studio_textures", "Textures"),
+                () -> openTool(shell.properties)));
+        tools.addView(toolChip(c, R.drawable.ic_lumina_sound, Tr.t("ui_studio_sounds", "Sounds"), () -> {
+            shell.files.openFolder("sounds");
+            openTool(shell.files);
+        }));
+        tools.addView(toolChip(c, R.drawable.ic_lumina_add, Tr.t("ui_studio_create", "Create"), () -> createDialog(c)));
+        tools.addView(toolChip(c, R.drawable.ic_lumina_folder, Tr.t("ui_studio_files", "Files"), () -> {
+            shell.files.openFolder("models");
+            openTool(shell.files);
+        }));
+        toolsScroll.addView(tools);
+        col.addView(toolsScroll, Ui.matchWrap());
 
         empty = Ui.text(c, Tr.t("ui_models_empty",
                 "No 3D models yet. Tap the upload arrow to import .glb, .gltf, .fbx, .obj, .pskx..."), 12, Ui.TEXT_3);
@@ -124,10 +297,12 @@ public class ModelStudioPanel implements PanelHost.Panel {
         list.setItemAnimator(null);
         col.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         root = col;
+        shell.panels.setOnExpandedChanged(this::refreshFullButton);
+        refreshFullButton();
         return root;
     }
 
-    @Override public void onShown() { refresh(); }
+    @Override public void onShown() { refreshFullButton(); refresh(); }
 
     public void onEditorChanged() {
         if (shell.isPanelShowing(this)) refresh();
