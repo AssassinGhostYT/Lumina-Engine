@@ -215,6 +215,49 @@ public final class Assets3D {
 		}
 	}
 
+	/**
+	 * An Unreal RMA texture (R = roughness, G = metallic, B = ambient occlusion) converted to the glTF
+	 * metallic-roughness / occlusion layout (R = AO, G = roughness, B = metallic). Cached like {@link #texture}.
+	 * The returned texture feeds both the metallic-roughness and the occlusion samplers of the PBR shader.
+	 */
+	public static Texture rmaTexture(String path, boolean repeat) {
+		if (path == null || path.length() == 0) return null;
+		String key = cacheKey(path) + "|rma" + (repeat ? "|r" : "");
+		Texture t = TEXTURES.get(key);
+		if (t != null) return t;
+		Pixmap src = pixmap(path);
+		if (src == null) return null;
+		Pixmap work = src;
+		try {
+			int w = src.getWidth(), h = src.getHeight();
+			// Big PNGs (4K) are decoded as RGBA8888: swizzle in place instead of allocating a second copy.
+			if (src.getFormat() != Pixmap.Format.RGBA8888) {
+				Pixmap rgba = new Pixmap(w, h, Pixmap.Format.RGBA8888);
+				rgba.setBlending(Pixmap.Blending.None);
+				rgba.drawPixmap(src, 0, 0);
+				work = rgba;
+			}
+			java.nio.ByteBuffer px = work.getPixels();
+			int n = w * h * 4;
+			for (int i = 0; i < n; i += 4) {
+				byte r = px.get(i), g = px.get(i + 1), b = px.get(i + 2); // R = roughness, G = metallic, B = AO
+				px.put(i, b);       // occlusion -> R
+				px.put(i + 1, r);   // roughness -> G
+				px.put(i + 2, g);   // metallic  -> B
+			}
+			t = new Texture(work, true);
+			t.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
+			if (repeat) t.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat);
+			TEXTURES.put(key, t);
+			return t;
+		} catch (Throwable e) {
+			return null;
+		} finally {
+			if (work != src) work.dispose();
+			src.dispose();
+		}
+	}
+
 	/** A picture merged into a tileset page at export ("Merge images into tilesets"), or null. */
 	private static Pixmap mergedPixmap(String path) {
 		if (com.lumina.engine.runtime.Utils.AtlasIndex.isEmpty() || path == null) return null;

@@ -533,7 +533,7 @@ public class PropertiesPanel implements PanelHost.Panel {
             }
             if (empty) {
                 // a group / pivot: transform, visibility and physics only
-                if (in(f, "Color", "Texture", "Texture Repeat X", "Texture Repeat Y", "Normal Map", "Opacity", "Metallic", "Roughness", "Shininess",
+                if (in(f, "Color", "Texture", "Texture Repeat X", "Texture Repeat Y", "Normal Map", "RMA Map", "Opacity", "Metallic", "Roughness", "Shininess",
                         "Emissive", "Emissive Intensity", "Unlit", "Double Sided", "Cast Shadows", "Receive Shadows", "Outline", "Billboard",
                         "Render Order", "Shader", "Shader Params", "LOD Distance")) return false;
             }

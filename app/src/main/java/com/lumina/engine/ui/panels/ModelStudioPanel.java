@@ -1,10 +1,4 @@
 package com.lumina.engine.ui.panels;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.CompoundButton;
-import android.widget.Button;
-import android.widget.ToggleButton;
-
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
@@ -53,17 +47,12 @@ public class ModelStudioPanel implements PanelHost.Panel {
     private final ArrayList<File> all = new ArrayList<>();
     private final ArrayList<File> shown = new ArrayList<>();
     private final Adapter adapter = new Adapter();
-    private java.util.Set<String> importedFiles;
     private static final LruCache<String, Bitmap> THUMBS = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
         @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
     };
     private static final Set<String> LOADING = new HashSet<>();
     /** Above this size the list keeps the cube icon: opening Model Studio must stay instant with heavy files. */
     private static final long AUTO_THUMB_MAX_BYTES = 24L * 1024 * 1024;
-    /** Altura máxima que el panel puede tener (pantalla - 100dp). */
-    private int maxPanelHeight = 0;
-    /** Visto si el panel está colapsado (solo título) o expandido (lista completa). */
-    private boolean panelCollapsed = false;
     private final java.util.ArrayDeque<ThumbJob> thumbQueue = new java.util.ArrayDeque<>();
     private boolean thumbRunning;
 
@@ -102,46 +91,31 @@ public class ModelStudioPanel implements PanelHost.Panel {
         LinearLayout col = Ui.column(c);
         col.setPadding(Ui.dp(c, 6), Ui.dp(c, 4), Ui.dp(c, 6), 0);
 
-        // Compute max height once (screen - 4dp) so the panel can take almost all screen space when expanded.
-        if (maxPanelHeight == 0) {
-            int screenHeight = c.getResources().getDisplayMetrics().heightPixels;
-            maxPanelHeight = screenHeight - Ui.dp(c, 4);
-        }
-
         LinearLayout head = Ui.row(c);
         TextView title = Ui.text(c, Tr.t("ui_model_studio", "Model Studio").toUpperCase(Locale.ROOT), 10, Ui.ACCENT);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setLetterSpacing(0.06f);
         head.addView(title, Ui.weight(1));
 
-        // Collapse/Expand button: □ when expanded, ▣ when collapsed
-        ToggleButton collapseBtn = new ToggleButton(c);
-        collapseBtn.setText(panelCollapsed ? "▣" : "□");
-        collapseBtn.setBackground(Ui.rounded(0xFF101214, Ui.dp(c, 24)));
-        collapseBtn.setPadding(Ui.dp(c, 4), Ui.dp(c, 2), Ui.dp(c, 4), Ui.dp(c, 2));
-        collapseBtn.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                panelCollapsed = isChecked;
-                collapseBtn.setText(isChecked ? "▣" : "□");
-                if (list != null) list.setVisibility(isChecked ? View.GONE : View.VISIBLE);
-                if (empty != null) empty.setVisibility(isChecked ? View.GONE : View.VISIBLE);
-                // Collapsed height: just title area (smaller when collapsed)
-                int collapsedH = Math.min(maxPanelHeight, Ui.dp(c, 35));
-                col.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, collapsedH));
-            }
-        });
-        head.addView(collapseBtn, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
-        Button refresh = new Button(c);
-        refresh.setText(Tr.t("ui_model_refresh", "Refresh"));
-        head.addView(refresh, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
-        Button imp = new Button(c);
-        imp.setText(Tr.t("ui_model_import", "Import"));
-        head.addView(imp, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
+        // Header actions: refresh + import (the dock header already collapses the whole panel).
+        ImageView refreshBtn = Ui.iconButton(c, R.drawable.ic_lumina_refresh,
+                Tr.t("ui_model_refresh", "Refresh"), v -> refresh());
+        refreshBtn.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 28), Ui.dp(c, 28)));
+        refreshBtn.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
+        head.addView(refreshBtn);
+        ImageView importBtn = Ui.iconButton(c, R.drawable.ic_lumina_upload,
+                Tr.t("ui_model_import", "Import model"), v -> importModels());
+        importBtn.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(c, 28), Ui.dp(c, 28)));
+        importBtn.setPadding(Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5), Ui.dp(c, 5));
+        importBtn.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
+        head.addView(importBtn);
         col.addView(head, Ui.matchWrap());
 
-        empty = Ui.text(c, Tr.t("ui_models_empty", "No 3D models yet. Import .glb, .gltf, .fbx, .obj..."), 12, Ui.TEXT_3);
+        empty = Ui.text(c, Tr.t("ui_models_empty",
+                "No 3D models yet. Tap the upload arrow to import .glb, .gltf, .fbx, .obj, .pskx..."), 12, Ui.TEXT_3);
         empty.setGravity(Gravity.CENTER);
-        empty.setPadding(0, Ui.dp(c, 24), 0, 0);
+        empty.setPadding(Ui.dp(c, 12), Ui.dp(c, 24), Ui.dp(c, 12), 0);
+        empty.setOnClickListener(v -> importModels());
         col.addView(empty, Ui.matchWrap());
 
         list = new RecyclerView(c);
@@ -220,24 +194,12 @@ public class ModelStudioPanel implements PanelHost.Panel {
             return;
         }
         modelsDir.mkdirs();
-        // Track already imported files to prevent duplicates in this session
-        if (importedFiles == null) importedFiles = new java.util.HashSet<>();
         shell.host().importFiles(modelsDir.getAbsolutePath(), () -> new Thread(() -> {
             try {
-                if (com.lumina.engine.runtime.d3.ModelImporter.hasRaw(modelsDir)) {
-                    int converted = com.lumina.engine.runtime.d3.ModelImporter.convertAll(modelsDir);
-                    // Add to import set to prevent duplicates in this session
-                    // convertAll returns count of converted files; we track by absolute path
-                    for (int i = 0; i < converted; i++) {
-                        File f = new File(modelsDir, String.valueOf(i));
-                        if (importedFiles.add(f.getAbsolutePath())) {
-                            // File tracked successfully
-                        }
-                    }
-                }
+                if (com.lumina.engine.runtime.d3.ModelImporter.hasRaw(modelsDir))
+                    com.lumina.engine.runtime.d3.ModelImporter.convertAll(modelsDir);
             } catch (Throwable ignored) {
             }
-            importedFiles = null; // Reset after refresh
             Ui.ui(this::refresh);
         }, "lumina-model-studio-import").start());
     }

@@ -48,34 +48,37 @@ public final class Materials3D {
 	public static void apply(ModelInstance mi, Look look, boolean replace) {
 		for (Material mat : mi.materials) {
 			if (!replace) {
-				// keep the model's material, only opacity / emission / double side / tint multiply
+				// Keep the model's material, but an explicitly assigned texture / normal / RMA still overrides
+				// only that slot: "Keep Model Material" keeps the imported maps the user did not replace.
 				if (look.opacity < 1f) setOpacity(mat, look.opacity);
 				if (look.doubleSided) mat.set(IntAttribute.createCullFace(0));
 				if (look.tintModel && look.color != null) {
 					ColorAttribute d = (ColorAttribute) mat.get(ColorAttribute.Diffuse);
 					if (d != null) d.color.mul(look.color);
 				}
+				if (look.texture != null) setTexture(mat, look.texture, look.repeatX, look.repeatY);
+				if (look.normalMap != null) setNormalMap(mat, look.normalMap, look.repeatX, look.repeatY);
+				if (look.rma != null) setRma(mat, look.rma, look.repeatX, look.repeatY);
 				continue;
 			}
 			Color c = look.color == null ? Color.WHITE : look.color;
 			mat.set(ColorAttribute.createDiffuse(c));
 			mat.set(PBRColorAttribute.createBaseColorFactor(c));
-			mat.set(PBRFloatAttribute.createMetallic(look.metallic));
-			mat.set(PBRFloatAttribute.createRoughness(look.roughness));
+			if (look.rma == null) {
+				mat.set(PBRFloatAttribute.createMetallic(look.metallic));
+				mat.set(PBRFloatAttribute.createRoughness(look.roughness));
+			}
 			float spec = (1f - look.roughness) * 0.6f + look.metallic * 0.3f;
 			mat.set(ColorAttribute.createSpecular(spec, spec, spec, 1f));
 			mat.set(FloatAttribute.createShininess(Math.max(1f, look.shininess)));
-			if (look.texture != null) {
-				TextureAttribute t = TextureAttribute.createDiffuse(look.texture);
-				t.scaleU = look.repeatX;
-				t.scaleV = look.repeatY;
-				mat.set(t);
-			} else mat.remove(TextureAttribute.Diffuse);
-			if (look.normalMap != null) {
-				PBRTextureAttribute n = PBRTextureAttribute.createNormalTexture(look.normalMap);
-				n.scaleU = look.repeatX;
-				n.scaleV = look.repeatY;
-				mat.set(n);
+			if (look.texture != null) setTexture(mat, look.texture, look.repeatX, look.repeatY);
+			else mat.remove(TextureAttribute.Diffuse);
+			if (look.normalMap != null) setNormalMap(mat, look.normalMap, look.repeatX, look.repeatY);
+			else mat.remove(PBRTextureAttribute.NormalTexture);
+			if (look.rma != null) setRma(mat, look.rma, look.repeatX, look.repeatY);
+			else {
+				mat.remove(PBRTextureAttribute.MetallicRoughnessTexture);
+				mat.remove(PBRTextureAttribute.OcclusionTexture);
 			}
 			if (look.emissive != null && (look.emissive.r + look.emissive.g + look.emissive.b) > 0.001f) {
 				Color e = new Color(look.emissive).mul(look.emissiveIntensity);
@@ -90,6 +93,39 @@ public final class Materials3D {
 			if (look.doubleSided) mat.set(IntAttribute.createCullFace(0));
 			else mat.remove(IntAttribute.CullFace);
 		}
+	}
+
+	private static void setTexture(Material mat, Texture texture, float repeatX, float repeatY) {
+		PBRTextureAttribute t = PBRTextureAttribute.createBaseColorTexture(texture);
+		t.scaleU = repeatX;
+		t.scaleV = repeatY;
+		mat.set(t);
+	}
+
+	private static void setNormalMap(Material mat, Texture texture, float repeatX, float repeatY) {
+		PBRTextureAttribute n = PBRTextureAttribute.createNormalTexture(texture);
+		n.scaleU = repeatX;
+		n.scaleV = repeatY;
+		mat.set(n);
+	}
+
+	/**
+	 * RMA texture of Unreal (R = roughness, G = metallic, B = ambient occlusion), already swizzled to the glTF
+	 * metallic-roughness layout (R = AO, G = roughness, B = metallic) by {@link Assets3D#rmaTexture}.
+	 * The factors go to 1 so the packed values are used as written in the texture.
+	 */
+	private static void setRma(Material mat, Texture texture, float repeatX, float repeatY) {
+		PBRTextureAttribute mr = PBRTextureAttribute.createMetallicRoughnessTexture(texture);
+		mr.scaleU = repeatX;
+		mr.scaleV = repeatY;
+		mat.set(mr);
+		PBRTextureAttribute oc = PBRTextureAttribute.createOcclusionTexture(texture);
+		oc.scaleU = repeatX;
+		oc.scaleV = repeatY;
+		mat.set(oc);
+		mat.set(PBRFloatAttribute.createMetallic(1f));
+		mat.set(PBRFloatAttribute.createRoughness(1f));
+		mat.set(PBRFloatAttribute.createOcclusionStrength(1f));
 	}
 
 	public static void setOpacity(Material mat, float opacity) {
@@ -109,7 +145,7 @@ public final class Materials3D {
 	/** All the inputs of a look. */
 	public static class Look {
 		public Color color = new Color(Color.WHITE), emissive;
-		public Texture texture, normalMap;
+		public Texture texture, normalMap, rma;
 		public float repeatX = 1, repeatY = 1, opacity = 1, metallic = 0, roughness = 0.8f, emissiveIntensity = 1, shininess = 16;
 		public boolean doubleSided, tintModel;
 	}
