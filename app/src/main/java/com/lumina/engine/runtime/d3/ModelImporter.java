@@ -69,12 +69,35 @@ public final class ModelImporter {
         if (source == null || !isRaw(source)) return source;
         LAST_ERROR.set("");
         try {
+            // Assimp has no ActorX reader, so .pskx / .psk first become a sibling .obj
+            // (static mesh only) and then take the normal Assimp -> GLB path.
+            File input = source;
+            if (ModelFormats.isPskx(source.getName())) {
+                input = pskxToObj(source);
+                if (input == null) return null;
+            }
             File out = new File(parent(source), baseName(source.getName()) + ".glb");
-            return convertTo(source, out);
+            return convertTo(input, out);
         } catch (Throwable t) {
             LAST_ERROR.set(String.valueOf(t));
             return null;
         }
+    }
+
+    /** Converts a .pskx / .psk to a sibling .obj, reusing an up to date one. Null on failure. */
+    private static File pskxToObj(File source) {
+        File obj = new File(parent(source), baseName(source.getName()) + ".obj");
+        if (obj.isFile() && obj.length() > 0 && obj.lastModified() >= source.lastModified()) return obj;
+        if (obj.isFile() && !obj.delete()) {
+            LAST_ERROR.set("cannot replace " + obj.getName());
+            return null;
+        }
+        if (!PskxConverter.convertToFile(new FileHandle(source), new FileHandle(obj))) {
+            LAST_ERROR.set("cannot convert " + source.getName()
+                    + " to OBJ (no static mesh found; only static PSK/PSKX meshes are supported)");
+            return null;
+        }
+        return obj;
     }
 
     /**
