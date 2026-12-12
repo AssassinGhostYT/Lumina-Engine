@@ -50,6 +50,8 @@ public class PanelHost extends FrameLayout {
     private final LinearLayout navRow;
     private java.util.List<Panel> navPanels = new java.util.ArrayList<>();
     private java.util.function.Consumer<Panel> navGo;
+    private Runnable onExpandedChanged;
+    private ImageView expandBtn;
 
     public PanelHost(Context c) {
         super(c);
@@ -92,6 +94,7 @@ public class PanelHost extends FrameLayout {
         actions = Ui.row(c);
         header.addView(actions);
         ImageView expand = Ui.iconButton(c, R.drawable.ic_lumina_fit, Tr.t("ui_expand", "Expand"), v -> toggleExpanded());
+        expandBtn = expand;
         header.addView(expand);
         ImageView close = Ui.iconButton(c, R.drawable.ic_lumina_close, Tr.t("close", "Close"), v -> hide());
         com.lumina.engine.ui.tutorial.Tut.tag(close, "panel:close");
@@ -210,8 +213,32 @@ public class PanelHost extends FrameLayout {
     }
 
     private void toggleExpanded() {
-        expanded = !expanded;
+        setExpanded(!expanded);
+    }
+
+    /** True while the sheet covers almost the whole screen. */
+    public boolean isExpanded() {
+        return expanded;
+    }
+
+    /** Maximizes (or restores) the sheet. A panel can use it to offer its own "full screen" button. */
+    public void setExpanded(boolean on) {
+        if (expanded == on) return;
+        expanded = on;
         layoutSheet();
+        applyExpandedIcon();
+        if (onExpandedChanged != null) onExpandedChanged.run();
+    }
+
+    private void applyExpandedIcon() {
+        if (expandBtn == null) return;
+        expandBtn.setImageResource(expanded ? R.drawable.ic_lumina_expand_less : R.drawable.ic_lumina_fit);
+        expandBtn.setContentDescription(Tr.t(expanded ? "ui_restore" : "ui_expand", expanded ? "Restore" : "Expand"));
+    }
+
+    /** Called whenever the sheet is maximized or restored (header icon or a panel button). */
+    public void setOnExpandedChanged(Runnable r) {
+        onExpandedChanged = r;
     }
 
     private void layoutSheet() {
@@ -254,7 +281,11 @@ public class PanelHost extends FrameLayout {
                         if (land && !Ui.isRtl(c)) d = -d;
                         if (!land) d = -d;
                         int size = (int) Math.max(screen * 0.22f, Math.min(screen * 0.96f, startSize + d));
-                        expanded = false;
+                        if (expanded) {
+                            expanded = false;
+                            applyExpandedIcon();
+                            if (onExpandedChanged != null) onExpandedChanged.run();
+                        }
                         sizeFraction = size / (float) screen;
                         layoutSheet();
                         return true;
