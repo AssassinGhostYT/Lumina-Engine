@@ -153,8 +153,33 @@ public class ModelStudioPanel implements PanelHost.Panel {
         if (files == null) return;
         for (File f : files) {
             if (f.isDirectory()) collect(f, out, depth + 1);
-            else if (com.lumina.engine.runtime.d3.ModelFormats.isModel(f.getName())) out.add(f);
+            else if (com.lumina.engine.runtime.d3.ModelFormats.isModel(f.getName()) && !isIntermediate(f)) out.add(f);
         }
+    }
+
+    /**
+     * One model, one row. The internal {@code *.assimp.glb} fallback is never listed, and a {@code .glb} generated
+     * from a raw source next to it ({@code foo.obj} / {@code foo.pskx} -> {@code foo.glb}) is hidden so the list shows
+     * the format that was actually imported. Preview and "Add to scene" convert it on demand.
+     */
+    private static boolean isIntermediate(File f) {
+        String name = f.getName();
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".assimp.glb")) return true;
+        if (!lower.endsWith(".glb")) return false;
+        int dot = name.lastIndexOf('.');
+        if (dot <= 0) return false;
+        String base = name.substring(0, dot);
+        File dir = f.getParentFile();
+        File[] siblings = dir == null ? null : dir.listFiles();
+        if (siblings == null) return false;
+        for (File s : siblings) {
+            if (s == null || !com.lumina.engine.runtime.d3.ModelFormats.isRaw(s.getName())) continue;
+            String sn = s.getName();
+            int sd = sn.lastIndexOf('.');
+            if (sd > 0 && sn.substring(0, sd).equalsIgnoreCase(base)) return true;
+        }
+        return false;
     }
 
     private void filter() {
@@ -167,12 +192,26 @@ public class ModelStudioPanel implements PanelHost.Panel {
     }
 
     private String modelPath(File f) {
-        if (modelsDir == null) return f.getAbsolutePath();
+        if (modelsDir == null) return loadable(f).getAbsolutePath();
+        File loadable = loadable(f);
         String base = modelsDir.getAbsolutePath();
-        String path = f.getAbsolutePath();
+        String path = loadable.getAbsolutePath();
         if (path.startsWith(base + File.separator))
             return "/" + path.substring(base.length() + 1).replace(File.separatorChar, '/');
-        return "/" + f.getName();
+        return "/" + loadable.getName();
+    }
+
+    /**
+     * The file the engine loads: for an imported raw model (.obj, .pskx, .fbx...) that is the converted .glb next to
+     * it, so preview and "Add to scene" share one cache entry. The list still shows the imported name.
+     */
+    private static File loadable(File f) {
+        if (f == null || !com.lumina.engine.runtime.d3.ModelFormats.isRaw(f.getName())) return f;
+        String name = f.getName();
+        int dot = name.lastIndexOf('.');
+        if (dot <= 0) return f;
+        File glb = new File(f.getParentFile(), name.substring(0, dot) + ".glb");
+        return glb.isFile() && glb.length() > 0 ? glb : f;
     }
 
     private String relative(File f) {
@@ -206,6 +245,31 @@ public class ModelStudioPanel implements PanelHost.Panel {
 
     private void addToScene(Context c, File f) {
         shell.files.addModelToScene(c, f);
+    }
+
+    /**
+     * Removes a model and the files generated from it, so deleting {@code foo.pskx} does not leave {@code foo.glb}
+     * behind (which would be listed as a second model).
+     */
+    private static void deleteModel(File f) {
+        if (f == null) return;
+        String name = f.getName();
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        File dir = f.getParentFile();
+        f.delete();
+        // Forget cached thumbnails of the deleted file (key = absolutePath@lastModified:size).
+        String thumbPrefix = f.getAbsolutePath() + "@";
+        for (String k : new HashSet<>(THUMBS.snapshot().keySet()))
+            if (k.startsWith(thumbPrefix)) THUMBS.remove(k);
+        new File(dir, name + ".texture").delete();
+        if (com.lumina.engine.runtime.d3.ModelFormats.isRaw(name)) {
+            // Converted output + the .obj bridge used by the .pskx / .psk importer.
+            new File(dir, base + ".glb").delete();
+            new File(dir, base + ".assimp.glb").delete();
+            new File(dir, base + ".glb.texture").delete();
+            if (com.lumina.engine.runtime.d3.ModelFormats.isPskx(name)) new File(dir, base + ".obj").delete();
+        }
     }
 
     private void menu(Context c, View anchor, File f) {
@@ -416,10 +480,14 @@ public class ModelStudioPanel implements PanelHost.Panel {
             listThumb(h.thumb, f, Ui.dp(c, 64));
             h.row.setOnClickListener(v -> preview(c, f));
 
-            // Delete button: confirms and refreshes the list
+            // Delete button: confirms, removes the model (and its generated files) and refreshes the list
             h.delete.setOnClickListener(v -> {
-                Dialogs.confirm(c, "Confirm", "Delete this model?",
-                        "OK", () -> refresh());
+                Dialogs.confirm(c, Tr.t("ui_delete", "Delete"),
+                        Tr.t("ui_delete_model", "Delete this model?") + "\n" + f.getName(),
+                        Tr.t("ui_delete", "Delete"), () -> {
+                            deleteModel(f);
+                            refresh();
+                        });
             });
 
             // Long-click shows the IconMenu with more options

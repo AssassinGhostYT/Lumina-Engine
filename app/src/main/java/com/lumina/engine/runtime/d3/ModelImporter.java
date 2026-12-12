@@ -69,15 +69,22 @@ public final class ModelImporter {
         if (source == null || !isRaw(source)) return source;
         LAST_ERROR.set("");
         try {
+            // Reuse an up to date GLB before decoding / converting anything again.
+            File out = new File(parent(source), baseName(source.getName()) + ".glb");
+            if (out.isFile() && out.length() > 0 && out.lastModified() >= source.lastModified()) return out;
             // Assimp has no ActorX reader, so .pskx / .psk first become a sibling .obj
             // (static mesh only) and then take the normal Assimp -> GLB path.
             File input = source;
+            File intermediate = null;
             if (ModelFormats.isPskx(source.getName())) {
                 input = pskxToObj(source);
                 if (input == null) return null;
+                intermediate = input;
             }
-            File out = new File(parent(source), baseName(source.getName()) + ".glb");
-            return convertTo(input, out);
+            File result = convertTo(input, out);
+            // The OBJ is only a bridge to Assimp: do not leave it in models/ (it would show up as a second model).
+            if (result != null && intermediate != null && intermediate.isFile()) intermediate.delete();
+            return result;
         } catch (Throwable t) {
             LAST_ERROR.set(String.valueOf(t));
             return null;
