@@ -139,7 +139,7 @@ public class NeonArtPanel extends FrameLayout {
     }
 
     /** Shows this art panel in a dim, full-screen, scrollable dialog. */
-    public static Dialog show(Activity activity, NeonArtPanel panel) {
+    public static Dialog show(Activity activity, View panel) {
         Dialog dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         FrameLayout root = new FrameLayout(activity);
