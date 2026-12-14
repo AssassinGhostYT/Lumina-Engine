@@ -84,7 +84,7 @@ public class ProjectsHomeView extends FrameLayout {
     private static final String[] LANG_CODES = {"es", "en", "fr", "br", "ru", "ar"};
     private static final String[] COMPILERS = {"javac", "ecj"};
     private static final String PREF_SHOW_ADS = "showAds";
-    private static final String DISCORD_URL = "https://discord.gg/Y6R26gaAA";
+    private static final String DISCORD_URL = "https://discord.gg/Kd4B6EHQR";
 
     private final Activity activity;
     private final Host host;
