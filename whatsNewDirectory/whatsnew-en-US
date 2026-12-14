@@ -1,7 +1,7 @@
-Nebulon Engine 1.0.7
-- New N logo on the launcher icon, splash and home header
-- The app is named Nebulon Engine everywhere
-- Removed the remaining Lumina branding from the store
-- Same app and projects; package unchanged
-- Broader Play Store availability on tablets, desktop and XR
+Nebulon Engine 1.0.8
+- Model Studio: full-screen/restore button and tools bar
+- New project screen rebuilt with the new artwork
+- .pskx/.psk model support and model textures (D/N/RMA)
+- Fixed GLB models with broken images or skeleton matrices
+- Updated Discord invite link
 - Fixes and translations
