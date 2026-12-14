@@ -1,3 +1,22 @@
+## Nebulon Engine 1.0.8
+
+### Model Studio y creación
+
+- El estudio de modelos tiene botón de **pantalla completa** y **restaurar**.
+- Barra de herramientas: animación, timeline, texturas, sonidos, crear modelo y archivos.
+- La pantalla de **Nuevo proyecto** usa las nuevas piezas de arte por separado y resalta la selección en verde neón.
+- Enlace de Discord actualizado.
+
+### Modelos
+
+- Soporte de archivos `.pskx` y `.psk`.
+- Texturas de modelos: color (`_D`), normal (`_N`) y materiales (`_RMA`).
+- Reparación de modelos GLB con imágenes externas o matrices de esqueleto dañadas.
+
+### Versión
+
+- Versión Android `1.0.8`, código `109`.
+
 ## Nebulon Engine 1.0.7
 
 ### Nueva marca
