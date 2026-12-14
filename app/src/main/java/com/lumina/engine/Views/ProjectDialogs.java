@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -170,14 +171,28 @@ public final class ProjectDialogs {
     }
 
     /**
-     * New-project panel drawn with the user's own art (pro.png). The name field, orientation,
-     * scene type, language, GitHub switch, Cancel and Create are real controls placed over the
-     * picture, so every painted button is functional.
+     * New-project panel built from the separate art pieces (header, name, orientation, scene type,
+     * language, GitHub, cancel and create) over the panel background. Every painted control is a real
+     * hotspot placed over its own picture, so the artwork and the hit areas stay aligned on any screen.
      */
     public static void create(Activity a, File projectsDir, OnProject done) {
-        final NeonArtPanel panel = new NeonArtPanel(a, R.drawable.home_new_project_art);
-        final android.app.Dialog dialog = NeonArtPanel.show(a, panel);
+        LinearLayout col = Ui.column(a);
+        int pad = Ui.dp(a, 14);
+        int innerW = Math.min(Ui.dp(a, 520),
+                a.getResources().getDisplayMetrics().widthPixels - Ui.dp(a, 16) - 2 * pad);
+        innerW = Math.max(Ui.dp(a, 180), innerW);
+        col.setPadding(pad, pad, pad, pad);
+        col.setBackgroundResource(R.drawable.home_new_project_bg);
+        int secW = innerW;
 
+        android.widget.ImageView header = new android.widget.ImageView(a);
+        header.setImageResource(R.drawable.home_new_project_header);
+        header.setAdjustViewBounds(true);
+        header.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        col.addView(header, new LinearLayout.LayoutParams(innerW, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // ---- project name: the field is painted in nombre.png, the EditText sits inside it ----
+        NeonArtPanel nameSec = new NeonArtPanel(a, R.drawable.home_new_project_name);
         String def = "MyGame";
         int n = 2;
         while (new File(projectsDir, def).exists()) def = "MyGame" + (n++);
@@ -194,13 +209,17 @@ public final class ProjectDialogs {
         name.setGravity(Gravity.CENTER_VERTICAL);
         name.setIncludeFontPadding(false);
         name.setBackground(null);
-        name.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0);
+        name.setPadding(Ui.dp(a, 14), 0, Ui.dp(a, 14), 0);
         name.setShadowLayer(2, 0, 1, 0xCC000000);
-        panel.addAt(name, 0.135f, 0.216f, 0.900f, 0.260f);
+        nameSec.addAt(name, 0.03f, 0.44f, 0.97f, 0.92f);
+        col.addView(nameSec, Ui.margins(new LinearLayout.LayoutParams(
+                secW, ViewGroup.LayoutParams.WRAP_CONTENT), a, 0, 3, 0, 0));
 
+        // ---- orientation: two painted cards ----
+        NeonArtPanel orientSec = new NeonArtPanel(a, R.drawable.home_new_project_orientation);
         final boolean[] land = {false};
-        View vertical = panel.addHotspot(0.104f, 0.336f, 0.494f, 0.480f);
-        View horizontal = panel.addHotspot(0.544f, 0.336f, 0.937f, 0.480f);
+        View vertical = orientSec.addHotspot(0.02f, 0.24f, 0.49f, 0.98f);
+        View horizontal = orientSec.addHotspot(0.52f, 0.24f, 0.99f, 0.98f);
         vertical.setSelected(true);
         vertical.setOnClickListener(v -> {
             land[0] = false;
@@ -212,12 +231,16 @@ public final class ProjectDialogs {
             horizontal.setSelected(true);
             vertical.setSelected(false);
         });
+        col.addView(orientSec, Ui.margins(new LinearLayout.LayoutParams(
+                secW, ViewGroup.LayoutParams.WRAP_CONTENT), a, 0, 3, 0, 0));
 
+        // ---- scene type: three painted cards ----
+        NeonArtPanel sceneSec = new NeonArtPanel(a, R.drawable.home_new_project_scenes);
         final String[] projectType = {"2D"};
         final String[] typeValues = {"2D", "2.5D", "3D"};
-        View twoD = panel.addHotspot(0.102f, 0.548f, 0.365f, 0.656f);
-        View twoHalf = panel.addHotspot(0.404f, 0.548f, 0.681f, 0.656f);
-        View threeD = panel.addHotspot(0.692f, 0.548f, 0.940f, 0.656f);
+        View twoD = sceneSec.addHotspot(0.01f, 0.24f, 0.335f, 0.985f);
+        View twoHalf = sceneSec.addHotspot(0.345f, 0.24f, 0.665f, 0.985f);
+        View threeD = sceneSec.addHotspot(0.675f, 0.24f, 0.99f, 0.985f);
         final View[] typeViews = {twoD, twoHalf, threeD};
         twoD.setSelected(true);
         for (int i = 0; i < typeViews.length; i++) {
@@ -227,35 +250,44 @@ public final class ProjectDialogs {
                 for (int k = 0; k < typeViews.length; k++) typeViews[k].setSelected(k == index);
             });
         }
+        col.addView(sceneSec, Ui.margins(new LinearLayout.LayoutParams(
+                secW, ViewGroup.LayoutParams.WRAP_CONTENT), a, 0, 3, 0, 0));
 
+        // ---- project language: the three painted buttons replace the old overlaid box ----
+        NeonArtPanel langSec = new NeonArtPanel(a, R.drawable.home_new_project_language);
         final String[] projectLanguage = {defaultLanguage(a)};
-        TextView languageChoice = new TextView(a);
-        languageChoice.setText(languageLabel(projectLanguage[0]));
-        languageChoice.setTextColor(Color.WHITE);
-        languageChoice.setTextSize(15);
-        languageChoice.setGravity(Gravity.CENTER_VERTICAL);
-        languageChoice.setPadding(Ui.dp(a, 18), 0, Ui.dp(a, 12), 0);
-        languageChoice.setShadowLayer(2, 0, 1, 0xCC000000);
-        languageChoice.setBackground(Ui.rounded(0xE6061506, Ui.dp(a, 11), 0xFF2FA968, Math.max(1, Ui.dp(a, 1))));
-        languageChoice.setOnClickListener(v -> showLanguagePicker(a, projectLanguage[0], code -> {
-            projectLanguage[0] = code;
-            languageChoice.setText(languageLabel(code));
-            rememberLanguage(a, code);
-        }));
-        panel.addAt(languageChoice, 0.112f, 0.717f, 0.920f, 0.769f);
+        final String[] langCodes = {"java", "cpp", "csharp"};
+        final View[] langViews = {
+                langSec.addHotspot(0.015f, 0.30f, 0.355f, 0.98f),
+                langSec.addHotspot(0.36f, 0.30f, 0.665f, 0.98f),
+                langSec.addHotspot(0.67f, 0.30f, 0.98f, 0.98f)};
+        for (int i = 0; i < langViews.length; i++) {
+            final int index = i;
+            langViews[i].setSelected(langCodes[i].equals(projectLanguage[0]));
+            langViews[i].setOnClickListener(v -> {
+                projectLanguage[0] = langCodes[index];
+                for (int k = 0; k < langViews.length; k++) langViews[k].setSelected(k == index);
+                rememberLanguage(a, langCodes[index]);
+            });
+        }
+        col.addView(langSec, Ui.margins(new LinearLayout.LayoutParams(
+                secW, ViewGroup.LayoutParams.WRAP_CONTENT), a, 0, 3, 0, 0));
 
+        // ---- upload to GitHub: the whole painted button toggles it ----
+        NeonArtPanel gitSec = new NeonArtPanel(a, R.drawable.home_new_project_github);
         final boolean[] upload = {false};
-        final TextView check = Ui.text(a, "✓", 20, Ui.ACCENT);
+        final TextView check = Ui.text(a, "✓", 22, Ui.ACCENT);
         check.setGravity(Gravity.CENTER);
         check.setTypeface(Typeface.DEFAULT_BOLD);
         check.setShadowLayer(3, 0, 0, 0xFF42E6A0);
         check.setVisibility(View.GONE);
-        panel.addAt(check, 0.111f, 0.811f, 0.180f, 0.851f);
-        View github = panel.addHotspot(0.100f, 0.804f, 0.790f, 0.856f);
+        gitSec.addAt(check, 0.86f, 0.10f, 0.98f, 0.90f);
+        View github = gitSec.addHotspot(0.015f, 0.03f, 0.985f, 0.97f);
         github.setOnClickListener(v -> {
             if (upload[0]) {
                 upload[0] = false;
                 check.setVisibility(View.GONE);
+                github.setSelected(false);
                 return;
             }
             if (!com.lumina.engine.git.GitHubSession.connected(a)) {
@@ -265,11 +297,33 @@ public final class ProjectDialogs {
             }
             upload[0] = true;
             check.setVisibility(View.VISIBLE);
+            github.setSelected(true);
         });
+        LinearLayout.LayoutParams gitLp = new LinearLayout.LayoutParams(
+                secW, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gitLp.setMargins(0, Ui.dp(a, 5), 0, Ui.dp(a, 2));
+        col.addView(gitSec, gitLp);
 
-        View cancel = panel.addHotspot(0.102f, 0.858f, 0.498f, 0.933f);
+        // ---- cancel / create: two painted buttons side by side ----
+        LinearLayout buttons = Ui.row(a);
+        int gap = Ui.dp(a, 8);
+        int btnW = Math.max(Ui.dp(a, 80), (secW - gap) / 2);
+        NeonArtPanel cancelSec = new NeonArtPanel(a, R.drawable.home_new_project_cancel);
+        View cancel = cancelSec.addHotspot(0.02f, 0.04f, 0.98f, 0.96f);
+        NeonArtPanel createSec = new NeonArtPanel(a, R.drawable.home_new_project_create);
+        View create = createSec.addHotspot(0.02f, 0.04f, 0.98f, 0.96f);
+        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(btnW,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        cancelLp.setMargins(0, 0, gap, 0);
+        LinearLayout.LayoutParams createLp = new LinearLayout.LayoutParams(secW - btnW - gap,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        buttons.addView(cancelSec, cancelLp);
+        buttons.addView(createSec, createLp);
+        col.addView(buttons, Ui.margins(new LinearLayout.LayoutParams(
+                secW, ViewGroup.LayoutParams.WRAP_CONTENT), a, 0, 2, 0, 0));
+
+        final android.app.Dialog dialog = NeonArtPanel.show(a, col);
         cancel.setOnClickListener(v -> dialog.dismiss());
-        View create = panel.addHotspot(0.523f, 0.858f, 0.929f, 0.933f);
         create.setOnClickListener(v -> createProject(a, projectsDir, dialog, name, land[0],
                 projectType[0], projectLanguage[0], upload[0], done));
     }
