@@ -84,22 +84,22 @@ public class NeonArtPanel extends FrameLayout {
         float radius = Ui.dp(c, 12);
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[]{android.R.attr.state_selected},
-                Ui.rounded(0x3342E6A0, radius, Ui.ACCENT, Math.max(1, Ui.dp(c, 2))));
+                Ui.rounded(0x2242E6A0, radius, 0xFF42E6A0, Math.max(1, Ui.dp(c, 2))));
         states.addState(new int[]{android.R.attr.state_pressed},
-                Ui.rounded(0x2242E6A0, radius));
+                Ui.rounded(0x1A42E6A0, radius));
         states.addState(new int[]{}, Ui.rounded(0x00000000, radius));
         return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), states,
                 Ui.rounded(Color.WHITE, radius));
     }
 
-    /** Drawable for an option row/card: accent border when selected, ripple on press. */
+    /** Drawable for an option row/card: neon-green border when selected, ripple on press. */
     public static Drawable optionBackground(Context c) {
         float radius = Ui.dp(c, 14);
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[]{android.R.attr.state_selected},
-                Ui.rounded(0x3342E6A0, radius, Ui.ACCENT, Math.max(1, Ui.dp(c, 2))));
+                Ui.rounded(0x2242E6A0, radius, 0xFF42E6A0, Math.max(1, Ui.dp(c, 2))));
         states.addState(new int[]{android.R.attr.state_pressed},
-                Ui.rounded(0x2242E6A0, radius));
+                Ui.rounded(0x1A42E6A0, radius));
         states.addState(new int[]{}, Ui.rounded(0x00000000, radius));
         return new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), states,
                 Ui.rounded(Color.WHITE, radius));

@@ -199,7 +199,8 @@ public final class ProjectDialogs {
 
         final EditText name = new EditText(a);
         name.setText(def);
-        name.selectAll();
+        name.setSelection(name.getText().length());
+        name.setHighlightColor(0x6642E6A0);
         name.setSingleLine(true);
         name.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         name.setTextColor(Color.WHITE);
@@ -276,7 +277,7 @@ public final class ProjectDialogs {
         // ---- upload to GitHub: the whole painted button toggles it ----
         NeonArtPanel gitSec = new NeonArtPanel(a, R.drawable.home_new_project_github);
         final boolean[] upload = {false};
-        final TextView check = Ui.text(a, "✓", 22, Ui.ACCENT);
+        final TextView check = Ui.text(a, "✓", 22, 0xFF42E6A0);
         check.setGravity(Gravity.CENTER);
         check.setTypeface(Typeface.DEFAULT_BOLD);
         check.setShadowLayer(3, 0, 0, 0xFF42E6A0);
