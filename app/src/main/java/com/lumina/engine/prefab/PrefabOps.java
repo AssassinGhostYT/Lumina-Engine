@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lumina.engine.Helpers.editor.Project;
+import com.lumina.engine.editor.ui.variables.VarModel;
 
 import java.io.File;
 import java.io.IOException;
@@ -245,7 +246,7 @@ public final class PrefabOps {
      * elements) and take their scripts into their own name (Script = name) so a prefab never points to
      * another element's or scene's script. The scene array is modified, the caller writes it.
      */
-    private static PrefabModel capture(String root, String scene, JsonArray arr, JsonObject rootEl, PrefabModel old) throws IOException {
+    private static PrefabModel capture(String root, String scene, JsonArray arr, JsonObject rootEl, PrefabModel old, boolean keepAllSceneVars) throws IOException {
         // Include nested prefab instances too: saving/applying an outer prefab must never drop what is inside it.
         List<JsonObject> mem = membersAll(arr, rootEl);
         // pids: keep existing ones, new ones continue after the highest in use
@@ -316,6 +317,20 @@ public final class PrefabOps {
             }
             model.nodes.add(n);
         }
+        // Event code and scripts are stored with the prefab's own node names (portable between instances);
+        // on write the names are mapped to the target instance element names.
+        Map<String, String> sceneToModel = new HashMap<>();
+        for (int i = 0; i < model.nodes.size() && i < mem.size(); i++) {
+            PrefabModel.Node n = model.nodes.get(i);
+            String actual = nm(mem.get(i));
+            if (!actual.isEmpty() && n.name != null && !n.name.isEmpty()) sceneToModel.put(actual, n.name);
+        }
+        for (PrefabModel.Node n : model.nodes) {
+            n.events = PrefabFiles.rewriteEvents(n.events, sceneToModel);
+            n.script = PrefabFiles.rewriteScript(n.script, sceneToModel);
+        }
+        model.variables = PrefabFiles.captureVariables(model, PrefabFiles.readVariables(root, scene),
+                old == null ? null : old.variables, keepAllSceneVars);
         return model;
     }
 
@@ -339,8 +354,31 @@ public final class PrefabOps {
         final List<String> created = new ArrayList<>();
     }
 
+    /** Model node names (and "<rootName>_<nodeName>" aliases of old prefabs) -> scene element names of this instance. */
+    private static Map<String, String> buildToScene(PrefabModel model, Map<String, String> actualByPid) {
+        HashMap<String, String> out = new HashMap<>();
+        String rn = model.root() != null && model.root().name != null ? model.root().name : "";
+        for (PrefabModel.Node n : model.nodes) {
+            String actual = actualByPid.get(n.pid);
+            if (actual == null || actual.isEmpty() || n.name == null || n.name.isEmpty()) continue;
+            out.put(n.name, actual);
+            if (!rn.isEmpty() && !n.name.equals(rn)) out.put(rn + "_" + n.name, actual);
+        }
+        return out;
+    }
+
+    /** Scene element names of this instance -> prefab node names. */
+    private static Map<String, String> buildToModel(PrefabModel model, Map<String, String> actualByPid) {
+        HashMap<String, String> out = new HashMap<>();
+        for (PrefabModel.Node n : model.nodes) {
+            String actual = actualByPid.get(n.pid);
+            if (actual != null && !actual.isEmpty() && n.name != null && !n.name.isEmpty()) out.put(actual, n.name);
+        }
+        return out;
+    }
+
     /** Update one existing element from its prefab node. */
-    private static void update(String root, String scene, JsonArray arr, JsonObject el, PrefabModel.Node node, boolean isRoot, double rx, double ry, boolean force, Report rep) throws IOException {
+    private static void update(String root, String scene, JsonArray arr, JsonObject el, PrefabModel.Node node, boolean isRoot, double rx, double ry, boolean force, Report rep, Map<String, String> toScene, Map<String, String> toModel) throws IOException {
         Base b = readBase(el);
         boolean known = b != null;
 
@@ -390,32 +428,54 @@ public final class PrefabOps {
         // code, only when the element keeps it under its own name
         String name = nm(el);
         if (PrefabFiles.ownsScript(el, scene)) {
-            Map<String, Map<String, String>> cur = PrefabFiles.readEvents(root, scene, name);
+            Map<String, Map<String, String>> rawEvents = PrefabFiles.readEvents(root, scene, name);
+            Map<String, Map<String, String>> curEvents = PrefabFiles.rewriteEvents(rawEvents, toModel);
             LinkedHashSet<String> evs = new LinkedHashSet<>(node.events.keySet());
             if (known) evs.addAll(b.e.keySet());
-            evs.addAll(cur.keySet());
+            evs.addAll(curEvents.keySet());
             for (String ev : evs) {
-                String ch = PrefabFiles.eventHash(cur.get(ev));
+                Map<String, String> rawFiles = rawEvents.get(ev);
+                Map<String, String> curFiles = curEvents.get(ev);
+                String ch = PrefabFiles.eventHash(curFiles);
+                String rawH = PrefabFiles.eventHash(rawFiles);
                 String bh = known ? (b.e.containsKey(ev) ? b.e.get(ev) : "") : null;
-                boolean unmodified = force || (known && ch.equals(bh));
+                boolean unmodified = force || (known && (ch.equals(bh) || rawH.equals(bh)));
                 if (!unmodified) continue;
                 Map<String, String> nf = node.events.get(ev);
-                if (!ch.equals(PrefabFiles.eventHash(nf))) PrefabFiles.writeEvent(root, scene, name, ev, nf);
+                String nh = PrefabFiles.eventHash(nf);
+                Map<String, String> desired = PrefabFiles.rewriteEventFiles(nf, toScene);
+                if (!ch.equals(nh) || !PrefabFiles.sameEventFiles(rawFiles, desired))
+                    PrefabFiles.writeEvent(root, scene, name, ev, desired);
             }
             String cs = PrefabFiles.readScript(root, scene, name);
-            String ch = cs == null ? "" : PrefabFiles.hash(cs);
-            boolean unmodified = force || (known && ch.equals(b.s));
+            String csCanon = cs == null ? null : PrefabFiles.rewriteScript(cs, toModel);
+            String ch = csCanon == null ? "" : PrefabFiles.hash(csCanon);
+            String rawCh = cs == null ? "" : PrefabFiles.hash(cs);
+            boolean unmodified = force || (known && (ch.equals(b.s) || rawCh.equals(b.s)));
             String ns = node.script == null ? "" : PrefabFiles.hash(node.script);
-            if (unmodified && !ch.equals(ns)) PrefabFiles.writeScript(root, scene, name, node.script);
+            String desired = node.script == null ? null : PrefabFiles.rewriteScript(node.script, toScene);
+            if (unmodified) {
+                boolean same = cs == null ? desired == null : desired != null && cs.equals(desired);
+                if (!ch.equals(ns) || !same) PrefabFiles.writeScript(root, scene, name, desired);
+            }
         }
         el.addProperty(K_PID, node.pid);
         el.addProperty(K_BASE, baseOf(node).toJson().toString());
     }
 
-    private static JsonObject create(String root, String scene, JsonArray arr, PrefabModel.Node node, String rootName, JsonObject parentEl, double rx, double ry, double rz, Report rep) throws IOException {
+    /** Resolves the variables a prefab needs (old prefabs may have none stored), persists them and merges them into a scene. */
+    private static void syncVariablesForScene(String root, String path, PrefabModel model, String scene, boolean persist) throws Exception {
+        List<VarModel> resolved = PrefabFiles.resolveVariables(root, model, scene);
+        if (!PrefabFiles.sameVariables(resolved, model.variables)) {
+            model.variables = resolved;
+            if (persist) PrefabStore.save(root, path, model);
+        }
+        PrefabFiles.mergeVariables(root, scene, model.variables);
+    }
+
+    private static JsonObject create(String root, String scene, JsonArray arr, PrefabModel.Node node, String name, JsonObject parentEl, double rx, double ry, double rz, Report rep, Map<String, String> toScene) throws IOException {
         JsonObject o = new JsonObject();
         for (Map.Entry<String, JsonElement> e : node.props.entrySet()) o.add(e.getKey(), e.getValue().deepCopy());
-        String name = PrefabFiles.unique(PrefabFiles.ident(rootName + "_" + node.name), PrefabFiles.names(arr));
         o.addProperty("name", name);
         o.addProperty("parent", nm(parentEl));
         o.addProperty(K_PID, node.pid);
@@ -424,8 +484,9 @@ public final class PrefabOps {
         o.addProperty("z", PrefabFiles.fmt(Math.max(0, rz + PrefabFiles.num(valueOf(node.props.get("z")), 0)))); // the editor cannot show a negative z-index
         o.addProperty("Script", name);
         PrefabFiles.deleteBody(root, scene, name); // leftovers of an old element with this name
-        for (Map.Entry<String, Map<String, String>> e : node.events.entrySet()) PrefabFiles.writeEvent(root, scene, name, e.getKey(), e.getValue());
-        PrefabFiles.writeScript(root, scene, name, node.script);
+        for (Map.Entry<String, Map<String, String>> e : node.events.entrySet())
+            PrefabFiles.writeEvent(root, scene, name, e.getKey(), PrefabFiles.rewriteEventFiles(e.getValue(), toScene));
+        PrefabFiles.writeScript(root, scene, name, PrefabFiles.rewriteScript(node.script, toScene));
         o.addProperty(K_BASE, baseOf(node).toJson().toString());
         arr.add(o);
         rep.created.add(name);
@@ -488,47 +549,71 @@ public final class PrefabOps {
         byPid.put(PrefabModel.ROOT, rootEl);
         double rx = PrefabFiles.num(PrefabFiles.str(rootEl, "x"), 0), ry = PrefabFiles.num(PrefabFiles.str(rootEl, "y"), 0), rz = PrefabFiles.num(PrefabFiles.str(rootEl, "z"), 0);
 
-        List<PrefabModel.Node> pending = new ArrayList<>(model.nodes);
         Set<String> inModel = new HashSet<>();
         for (PrefabModel.Node n : model.nodes) inModel.add(n.pid);
-        Set<JsonObject> assigned = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        assigned.add(rootEl);
+        // Plan the target element of every node first: existing elements keep their names, new ones get their
+        // final "<root>_<node>" name now, so event/script element references can be rewritten for all nodes.
+        Map<String, JsonObject> plannedEl = new HashMap<>();
+        Map<String, String> actualByPid = new HashMap<>();
+        Map<String, String> newNameByPid = new HashMap<>();
+        plannedEl.put(PrefabModel.ROOT, rootEl);
+        actualByPid.put(PrefabModel.ROOT, rootName);
+        Set<JsonObject> claimed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        claimed.add(rootEl);
+        LinkedHashSet<String> takenNames = new LinkedHashSet<>(PrefabFiles.names(arr));
+        for (PrefabModel.Node n : model.nodes) {
+            if (PrefabModel.ROOT.equals(n.pid)) continue;
+            JsonObject found = byPid.get(n.pid);
+            if (found != null && (found == rootEl || claimed.contains(found))) found = null;
+            if (found == null) {
+                // flattened nested nodes and elements whose pid changed are found by name
+                for (JsonObject cand : mem) {
+                    if (cand == rootEl || claimed.contains(cand)) continue;
+                    if (!pidOf(cand).isEmpty()) continue;
+                    if (nodeNameMatches(n, cand, rootName)) {
+                        found = cand;
+                        byPid.put(n.pid, found);
+                        break;
+                    }
+                }
+            }
+            if (found != null) {
+                claimed.add(found);
+                plannedEl.put(n.pid, found);
+                actualByPid.put(n.pid, nm(found));
+            } else {
+                String predicted = PrefabFiles.unique(PrefabFiles.ident(rootName + "_" + n.name), takenNames);
+                takenNames.add(predicted);
+                newNameByPid.put(n.pid, predicted);
+                actualByPid.put(n.pid, predicted);
+            }
+        }
+        Map<String, String> toScene = buildToScene(model, actualByPid);
+        Map<String, String> toModel = buildToModel(model, actualByPid);
+
+        List<PrefabModel.Node> pending = new ArrayList<>(model.nodes);
         boolean progress = true;
         while (!pending.isEmpty() && progress) {
             progress = false;
             for (Iterator<PrefabModel.Node> it = pending.iterator(); it.hasNext(); ) {
                 PrefabModel.Node n = it.next();
                 boolean isRoot = PrefabModel.ROOT.equals(n.pid);
-                JsonObject el = byPid.get(n.pid);
-                if (!isRoot && el != null && assigned.contains(el)) el = null;
-                if (el == null && !isRoot) {
-                    // flattened nested nodes and elements whose pid changed are found by name
-                    for (JsonObject cand : mem) {
-                        if (cand == rootEl || assigned.contains(cand)) continue;
-                        if (!pidOf(cand).isEmpty()) continue;
-                        if (nodeNameMatches(n, cand, rootName)) {
-                            el = cand;
-                            byPid.put(n.pid, el);
-                            break;
-                        }
-                    }
-                }
+                JsonObject el = plannedEl.get(n.pid);
                 JsonObject parentEl = null;
                 if (!isRoot) {
-                    parentEl = byPid.get(n.parentPid == null || n.parentPid.isEmpty() ? PrefabModel.ROOT : n.parentPid);
+                    String parentPid = n.parentPid == null || n.parentPid.isEmpty() ? PrefabModel.ROOT : n.parentPid;
+                    parentEl = plannedEl.get(parentPid);
                     if (parentEl == null) {
-                        if (inModel.contains(n.parentPid)) continue; // its parent is created first
+                        if (inModel.contains(parentPid)) continue; // its parent is created first
                         parentEl = rootEl;
                     }
                 }
                 if (el == null) {
-                    el = create(root, scene, arr, n, rootName, parentEl, rx, ry, rz, rep);
-                    byPid.put(n.pid, el);
-                    assigned.add(el);
+                    el = create(root, scene, arr, n, newNameByPid.get(n.pid), parentEl, rx, ry, rz, rep, toScene);
+                    plannedEl.put(n.pid, el);
                 } else {
-                    assigned.add(el);
                     Base b = readBase(el);
-                    update(root, scene, arr, el, n, isRoot, rx, ry, force, rep);
+                    update(root, scene, arr, el, n, isRoot, rx, ry, force, rep, toScene, toModel);
                     if (!isRoot && parentEl != null && b != null) {
                         // the prefab moved this node under another node
                         String newParentPid = n.parentPid == null || n.parentPid.isEmpty() ? PrefabModel.ROOT : n.parentPid;
@@ -580,6 +665,7 @@ public final class PrefabOps {
     private static Result instantiateInto(String root, String scene, JsonArray arr, String prefabPath, double x, double y, String wantedName, String parent, Double z, boolean write) throws Exception {
         String path = PrefabStore.normalize(prefabPath);
         PrefabModel model = PrefabStore.load(root, path);
+        syncVariablesForScene(root, path, model, scene, true);
         PrefabModel.Node rn = model.root();
         String name = PrefabFiles.unique(PrefabFiles.ident(wantedName == null || wantedName.trim().isEmpty() ? baseName(path) : wantedName.trim()), PrefabFiles.names(arr));
         JsonObject el = new JsonObject();
@@ -637,7 +723,7 @@ public final class PrefabOps {
             arr = out;
             rootEl = g;
         }
-        PrefabModel model = capture(root, scene, arr, rootEl, null);
+        PrefabModel model = capture(root, scene, arr, rootEl, null, false);
         PrefabStore.save(root, path, model);
         markInstance(membersAll(arr, rootEl), rootEl, model, path, null);
         PrefabFiles.writeScene(root, scene, arr);
@@ -651,7 +737,7 @@ public final class PrefabOps {
         String path = PrefabFiles.strOr(rootEl, K_PREFAB, "");
         if (path.isEmpty()) throw new IOException("'" + rootName + "' is not the root of a prefab instance");
         PrefabModel old = PrefabStore.exists(root, path) ? PrefabStore.load(root, path) : null;
-        PrefabModel model = capture(root, scene, arr, rootEl, old);
+        PrefabModel model = capture(root, scene, arr, rootEl, old, false);
         PrefabStore.save(root, path, model);
         markInstance(membersAll(arr, rootEl), rootEl, model, path, null);
         PrefabFiles.writeScene(root, scene, arr);
@@ -665,6 +751,7 @@ public final class PrefabOps {
         String path = PrefabFiles.strOr(rootEl, K_PREFAB, "");
         if (path.isEmpty()) throw new IOException("'" + rootName + "' is not the root of a prefab instance");
         PrefabModel model = PrefabStore.load(root, path);
+        syncVariablesForScene(root, path, model, scene, true);
         // local additions go
         for (JsonObject m : members(arr, rootEl)) if (m != rootEl && pidOf(m).isEmpty()) deleteElement(root, scene, arr, m);
         sync(root, scene, arr, rootEl, model, true, new Report());
@@ -708,6 +795,11 @@ public final class PrefabOps {
         String path = PrefabStore.normalize(prefabPath);
         if (!PrefabStore.exists(root, path)) return;
         PrefabModel model = PrefabStore.load(root, path);
+        List<VarModel> resolvedVars = PrefabFiles.resolveVariables(root, model, null);
+        if (!PrefabFiles.sameVariables(resolvedVars, model.variables)) {
+            model.variables = resolvedVars;
+            PrefabStore.save(root, path, model);
+        }
         for (String sc : PrefabFiles.scenes(root)) {
             JsonArray arr;
             try {
@@ -718,6 +810,8 @@ public final class PrefabOps {
             boolean changed = false;
             List<JsonObject> roots = new ArrayList<>();
             for (JsonElement e : arr) if (path.equals(PrefabFiles.str(e.getAsJsonObject(), K_PREFAB))) roots.add(e.getAsJsonObject());
+            if (roots.isEmpty()) continue;
+            PrefabFiles.mergeVariables(root, sc, model.variables);
             for (JsonObject r : roots) {
                 Report rep = new Report();
                 sync(root, sc, arr, r, model, false, rep);
@@ -763,8 +857,22 @@ public final class PrefabOps {
         in.isRoot = el == rootEl;
         PrefabModel model = PrefabStore.exists(root, in.prefabPath) ? PrefabStore.load(root, in.prefabPath) : null;
         in.missing = model == null;
+        List<JsonObject> memberList = members(arr, rootEl);
+        Map<String, String> actualByPid = new HashMap<>();
+        actualByPid.put(PrefabModel.ROOT, in.rootName);
+        if (model != null) {
+            for (PrefabModel.Node n : model.nodes) {
+                if (PrefabModel.ROOT.equals(n.pid)) continue;
+                JsonObject found = null;
+                for (JsonObject m : memberList) if (n.pid != null && n.pid.equals(pidOf(m))) { found = m; break; }
+                if (found == null) for (JsonObject m : memberList)
+                    if (pidOf(m).isEmpty() && nodeNameMatches(n, m, in.rootName)) { found = m; break; }
+                if (found != null) actualByPid.put(n.pid, nm(found));
+            }
+        }
+        Map<String, String> toModel = model != null ? buildToModel(model, actualByPid) : new HashMap<String, String>();
         Set<String> present = new HashSet<>();
-        for (JsonObject m : members(arr, rootEl)) {
+        for (JsonObject m : memberList) {
             String mn = nm(m), pid = pidOf(m);
             List<String> mine = new ArrayList<>();
             if (pid.isEmpty()) {
@@ -780,13 +888,21 @@ public final class PrefabOps {
                         if (!PrefabFiles.eq(PrefabFiles.str(m, k), b.p.get(k))) mine.add(mn + "." + k);
                     }
                     if (PrefabFiles.ownsScript(m, scene)) {
-                        Map<String, Map<String, String>> ev = PrefabFiles.readEvents(root, scene, mn);
+                        Map<String, Map<String, String>> rawEv = PrefabFiles.readEvents(root, scene, mn);
+                        Map<String, Map<String, String>> ev = PrefabFiles.rewriteEvents(rawEv, toModel);
                         LinkedHashSet<String> evs = new LinkedHashSet<>(b.e.keySet());
                         evs.addAll(ev.keySet());
-                        for (String e : evs)
-                            if (!PrefabFiles.eventHash(ev.get(e)).equals(b.e.containsKey(e) ? b.e.get(e) : "")) mine.add(mn + ".event:" + e);
+                        evs.addAll(rawEv.keySet());
+                        for (String e : evs) {
+                            String bh = b.e.containsKey(e) ? b.e.get(e) : "";
+                            if (!PrefabFiles.eventHash(ev.get(e)).equals(bh) && !PrefabFiles.eventHash(rawEv.get(e)).equals(bh))
+                                mine.add(mn + ".event:" + e);
+                        }
                         String cs = PrefabFiles.readScript(root, scene, mn);
-                        if (!(cs == null ? "" : PrefabFiles.hash(cs)).equals(b.s)) mine.add(mn + ".script");
+                        String csCanon = cs == null ? null : PrefabFiles.rewriteScript(cs, toModel);
+                        String ch = csCanon == null ? "" : PrefabFiles.hash(csCanon);
+                        String rawCh = cs == null ? "" : PrefabFiles.hash(cs);
+                        if (!ch.equals(b.s) && !rawCh.equals(b.s)) mine.add(mn + ".script");
                     }
                 }
             }
@@ -856,6 +972,7 @@ public final class PrefabOps {
         double[] disp = displaySize(cfg);
         double lw = disp[0], lh = disp[1];
         PrefabFiles.write(PrefabFiles.configFile(root, tmp), cfg);
+        PrefabFiles.writeVariables(root, tmp, PrefabFiles.resolveVariables(root, model, sourceScene));
 
         JsonArray arr = new JsonArray();
         Map<String, JsonObject> byPid = new HashMap<>();
@@ -867,12 +984,21 @@ public final class PrefabOps {
         for (PrefabModel.Node zn : model.nodes) if (zn != rn) zShift = Math.max(zShift, -PrefabFiles.num(valueOf(zn.props.get("z")), 0));
         Set<String> taken = new HashSet<>();
         List<PrefabModel.Node> order = new ArrayList<>(model.nodes);
+        Map<PrefabModel.Node, String> namesByNode = new java.util.IdentityHashMap<>();
+        Map<String, String> actualByPid = new HashMap<>();
+        for (PrefabModel.Node n : order) {
+            boolean isRoot = n == rn;
+            String name = PrefabFiles.unique(PrefabFiles.ident(isRoot ? baseName(path) : n.name), taken);
+            taken.add(name);
+            namesByNode.put(n, name);
+            actualByPid.put(n.pid, name);
+        }
+        Map<String, String> toScene = buildToScene(model, actualByPid);
         for (PrefabModel.Node n : order) {
             JsonObject o = new JsonObject();
             for (Map.Entry<String, JsonElement> e : n.props.entrySet()) o.add(e.getKey(), e.getValue().deepCopy());
             boolean isRoot = n == rn;
-            String name = PrefabFiles.unique(PrefabFiles.ident(isRoot ? baseName(path) : n.name), taken);
-            taken.add(name);
+            String name = namesByNode.get(n);
             o.addProperty("name", name);
             o.addProperty("parent", "");
             o.addProperty("x", PrefabFiles.fmt(cx + (isRoot ? 0 : PrefabFiles.num(valueOf(n.props.get("x")), 0))));
@@ -881,8 +1007,9 @@ public final class PrefabOps {
             o.addProperty("Script", name);
             o.addProperty(K_PID, n.pid);
             PrefabFiles.clearEvents(root, tmp, name);
-            for (Map.Entry<String, Map<String, String>> e : n.events.entrySet()) PrefabFiles.writeEvent(root, tmp, name, e.getKey(), e.getValue());
-            PrefabFiles.writeScript(root, tmp, name, n.script);
+            for (Map.Entry<String, Map<String, String>> e : n.events.entrySet())
+                PrefabFiles.writeEvent(root, tmp, name, e.getKey(), PrefabFiles.rewriteEventFiles(e.getValue(), toScene));
+            PrefabFiles.writeScript(root, tmp, name, PrefabFiles.rewriteScript(n.script, toScene));
             byPid.put(n.pid, o);
             arr.add(o);
         }
@@ -928,7 +1055,7 @@ public final class PrefabOps {
         rootEl.addProperty("parent", "");
         // an element that sits in itself (cycle) cannot be reached from the root: the passes above covered the rest
         PrefabModel old = PrefabStore.exists(root, path) ? PrefabStore.load(root, path) : null;
-        PrefabModel model = capture(root, tempScene, arr, rootEl, old);
+        PrefabModel model = capture(root, tempScene, arr, rootEl, old, true);
         PrefabStore.save(root, path, model);
         discardEdit(root, tempScene);
         syncAll(root, path);

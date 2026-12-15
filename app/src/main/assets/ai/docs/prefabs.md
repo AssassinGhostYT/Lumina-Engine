@@ -51,10 +51,12 @@ Rule: a property follows the prefab unless the instance has a different value th
 - When you make a prefab, an element whose `Script` pointed at another element or another scene gets its own copy of that code (the prefab never shares scripts).
 - Event code is merged like properties: a script or event you edited on one instance stays; the rest follows the prefab. Edit the event on any instance and `apply` to push it to all.
 - Event code is plain per-element code: refer to other elements of the instance by their real names inside the instance (use `parent` relations, not hard-coded names of elements outside the prefab).
+- References to prefab elements inside events and scripts are stored by the prefab's node names and rewritten to each instance's real names automatically (`add`, `apply`, `revert`, sync). You can keep writing the real names of the instance you are editing.
+- Scene variables used by prefab events or scripts are saved with the prefab as well and added (without overwriting existing declarations) to every scene an instance is added to, including scenes edited from the prefab editor. Old prefabs without stored variables recover them from the project's scene variable files by name.
 
 ## Limits
 
-- No prefab inside a prefab: an instance of another prefab placed under an instance keeps its own link and is left alone by the outer prefab (not saved into it, not counted as an override).
+- Nested prefabs: saving or applying an outer prefab with an instance of another prefab under it flattens the nested instance's elements into the outer prefab's own nodes. A nested prefab instance left locally under an instance without being part of the outer prefab model keeps its own link and stays independent.
 - Instance children (nodes of the prefab) cannot be deleted in the editor; `unpack` first, or edit the prefab and `apply`.
 - Prefab edit mode in the editor opens a temporary scene named `__prefab_...`; it is hidden from `scenes list` and removed on save/cancel. Do not use it from tools; use `add` + `apply`.
 - Joints are not part of prefabs.

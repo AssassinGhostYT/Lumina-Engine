@@ -156,6 +156,7 @@ public final class PrefabStore {
         if (t == null) throw new IOException("No prefab named '" + normalize(path) + "'");
         PrefabModel m = GSON.fromJson(t, PrefabModel.class);
         if (m == null || m.nodes == null || m.nodes.isEmpty()) throw new IOException("Prefab '" + normalize(path) + "' is empty or damaged");
+        if (m.variables == null) m.variables = new ArrayList<>();
         // tolerate hand edits: the root is always first and has the pid "root"
         PrefabModel.Node r = m.byPid(PrefabModel.ROOT);
         if (r == null) {

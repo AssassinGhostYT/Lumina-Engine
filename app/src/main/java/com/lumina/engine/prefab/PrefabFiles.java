@@ -1,9 +1,12 @@
 package com.lumina.engine.prefab;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.reflect.TypeToken;
+import com.lumina.engine.editor.ui.variables.VarModel;
 
 import java.io.File;
 import java.io.IOException;
@@ -12,9 +15,13 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,6 +38,7 @@ final class PrefabFiles {
     static File sceneFile(String root, String scene) { return new File(root, "scenes/" + scene); }
     static File configFile(String root, String scene) { return new File(root, "configs/" + scene + ".json"); }
     static File eventsDir(String root, String scene) { return new File(root, "Events/" + scene); }
+    static File variablesFile(String root, String scene) { return new File(root, "Events/" + scene + "/public/variables.json"); }
     static File bodyEventsDir(String root, String scene, String body) { return new File(root, "Events/" + scene + "/private/" + body); }
     static File scriptFile(String root, String scene, String body) { return new File(root, "java/com/lumina/engine/Game/Scripts/" + scene + "/" + body + "Script.java"); }
 
@@ -318,5 +326,283 @@ final class PrefabFiles {
             if (n != null) s.add(n);
         }
         return s;
+    }
+
+    // ---------------------------------------------------------------- scene variables used by prefabs
+
+    static List<VarModel> readVariables(String root, String scene) {
+        ArrayList<VarModel> out = new ArrayList<>();
+        String t = read(variablesFile(root, scene));
+        if (t == null || t.trim().isEmpty()) return out;
+        try {
+            ArrayList<VarModel> l = new Gson().fromJson(t, new TypeToken<ArrayList<VarModel>>() {}.getType());
+            if (l != null) for (VarModel v : l) if (validVar(v)) out.add(copyVar(v));
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    static void writeVariables(String root, String scene, List<VarModel> list) throws IOException {
+        write(variablesFile(root, scene), new Gson().toJson(list == null ? new ArrayList<VarModel>() : list));
+    }
+
+    static boolean validVar(VarModel v) {
+        return v != null && v.getName() != null && v.getName().matches("[A-Za-z_][A-Za-z0-9_]*")
+                && v.getType() != null && !v.getType().trim().isEmpty();
+    }
+
+    static VarModel copyVar(VarModel v) {
+        VarModel c = new VarModel();
+        if (v == null) return c;
+        return c.setAccessModifer(v.getAccessModifer()).setType(v.getType()).setName(v.getName()).setValue(v.getValue());
+    }
+
+    private static boolean hasIdentifier(String text, String name) {
+        if (text == null || text.isEmpty() || name == null || name.isEmpty()) return false;
+        return Pattern.compile("(?<![A-Za-z0-9_$])" + Pattern.quote(name) + "(?![A-Za-z0-9_$])").matcher(text).find();
+    }
+
+    private static boolean modelUsesName(PrefabModel model, String name) {
+        if (model == null || model.nodes == null) return false;
+        for (PrefabModel.Node n : model.nodes) {
+            if (n == null) continue;
+            if (n.events != null) {
+                for (Map<String, String> files : n.events.values()) {
+                    if (files == null) continue;
+                    for (String text : files.values()) if (hasIdentifier(text, name)) return true;
+                }
+            }
+            if (hasIdentifier(n.script, name)) return true;
+        }
+        return false;
+    }
+
+    /** Variables of the source scene that the prefab's events/scripts mention (the old model's declarations fill gaps). */
+    static List<VarModel> captureVariables(PrefabModel model, List<VarModel> sceneVars, List<VarModel> oldVars, boolean keepAllScene) {
+        LinkedHashMap<String, VarModel> out = new LinkedHashMap<>();
+        if (sceneVars != null) {
+            for (VarModel v : sceneVars) {
+                if (!validVar(v)) continue;
+                if (!keepAllScene && !modelUsesName(model, v.getName())) continue;
+                if (!out.containsKey(v.getName())) out.put(v.getName(), copyVar(v));
+            }
+        }
+        if (oldVars != null) {
+            for (VarModel v : oldVars) {
+                if (!validVar(v) || out.containsKey(v.getName())) continue;
+                if (modelUsesName(model, v.getName())) out.put(v.getName(), copyVar(v));
+            }
+        }
+        return new ArrayList<>(out.values());
+    }
+
+    /**
+     * Variables the prefab needs, completing an old prefab's empty variable list by looking for declarations
+     * with the same names in the scenes of the project (preferredScene first).
+     */
+    static List<VarModel> resolveVariables(String root, PrefabModel model, String preferredScene) {
+        LinkedHashMap<String, VarModel> out = new LinkedHashMap<>();
+        if (model != null && model.variables != null) {
+            for (VarModel v : model.variables) {
+                if (validVar(v) && !out.containsKey(v.getName())) out.put(v.getName(), copyVar(v));
+            }
+        }
+        ArrayList<String> order = new ArrayList<>();
+        if (preferredScene != null && !preferredScene.isEmpty() && !PrefabStore.isTempScene(preferredScene)) order.add(preferredScene);
+        for (String sc : scenes(root)) if (!order.contains(sc)) order.add(sc);
+        for (String sc : order) {
+            for (VarModel v : readVariables(root, sc)) {
+                if (!validVar(v) || out.containsKey(v.getName())) continue;
+                if (modelUsesName(model, v.getName())) out.put(v.getName(), copyVar(v));
+            }
+        }
+        return new ArrayList<>(out.values());
+    }
+
+    static boolean sameVariables(List<VarModel> a, List<VarModel> b) {
+        if (a == null) a = new ArrayList<>();
+        if (b == null) b = new ArrayList<>();
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) if (!a.get(i).equals(b.get(i))) return false;
+        return true;
+    }
+
+    /** Adds the prefab's variables to a scene's variables.json when that scene does not declare them yet. */
+    static boolean mergeVariables(String root, String scene, List<VarModel> vars) throws IOException {
+        if (vars == null || vars.isEmpty()) return false;
+        ArrayList<VarModel> cur = new ArrayList<>(readVariables(root, scene));
+        Set<String> have = new HashSet<>();
+        for (VarModel v : cur) if (v.getName() != null) have.add(v.getName());
+        boolean changed = false;
+        for (VarModel v : vars) {
+            if (!validVar(v) || !have.add(v.getName())) continue;
+            cur.add(copyVar(v));
+            changed = true;
+        }
+        if (changed) writeVariables(root, scene, cur);
+        return changed;
+    }
+
+    // ---------------------------------------------------------------- element-name rewrite in event code / scripts
+
+    private static final Set<String> VISUAL_SKIP_FIELDS = new HashSet<>(Arrays.asList(
+            "image", "pic", "sound", "animation", "scene", "variable", "key", "var", "type", "mode", "preset", "anchor",
+            "behavior", "setting", "property", "node", "name", "list", "clip", "part", "id", "color", "path",
+            "file", "folder", "note", "comment", "ui"));
+
+    /** Rewrites standalone Java identifiers (not in strings/comments and not after '.') using names. */
+    static String rewriteJava(String code, Map<String, String> names) {
+        if (code == null || code.isEmpty() || names == null || names.isEmpty()) return code;
+        StringBuilder out = new StringBuilder(code.length() + 16);
+        int n = code.length(), i = 0;
+        while (i < n) {
+            char c = code.charAt(i);
+            if (c == '/' && i + 1 < n && code.charAt(i + 1) == '/') {
+                int j = i + 2;
+                while (j < n && code.charAt(j) != '\n' && code.charAt(j) != '\r') j++;
+                out.append(code, i, j);
+                i = j;
+                continue;
+            }
+            if (c == '/' && i + 1 < n && code.charAt(i + 1) == '*') {
+                int j = i + 2;
+                while (j + 1 < n && !(code.charAt(j) == '*' && code.charAt(j + 1) == '/')) j++;
+                j = Math.min(n, j + 2);
+                out.append(code, i, j);
+                i = j;
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                char q = c;
+                int j = i + 1;
+                while (j < n) {
+                    char d = code.charAt(j);
+                    if (d == '\\' && j + 1 < n) {
+                        j += 2;
+                        continue;
+                    }
+                    j++;
+                    if (d == q) break;
+                }
+                j = Math.min(j, n);
+                out.append(code, i, j);
+                i = j;
+                continue;
+            }
+            if (Character.isJavaIdentifierStart(c)) {
+                int j = i + 1;
+                while (j < n && Character.isJavaIdentifierPart(code.charAt(j))) j++;
+                String tok = code.substring(i, j);
+                int k = i - 1;
+                while (k >= 0 && Character.isWhitespace(code.charAt(k))) k--;
+                boolean member = k >= 0 && code.charAt(k) == '.';
+                String rep = member ? null : names.get(tok);
+                out.append(rep != null ? rep : tok);
+                i = j;
+                continue;
+            }
+            out.append(c);
+            i++;
+        }
+        return out.toString();
+    }
+
+    private static String fieldLabel(String name) {
+        if (name == null) return "";
+        int a = name.indexOf('(');
+        return a > 0 ? name.substring(0, a) : name;
+    }
+
+    private static void rewriteVisualField(JsonObject fo, Map<String, String> names, String title) {
+        String fn = str(fo, "name");
+        String label = fieldLabel(fn);
+        // comment text is prose; every other "text" field is an expression shown by a block
+        boolean code = !VISUAL_SKIP_FIELDS.contains(label) && !("comment".equals(title) && "text".equals(label));
+        JsonElement ve = fo.get("value");
+        if (code && ve != null && ve.isJsonPrimitive() && ve.getAsJsonPrimitive().isString()) {
+            String v = ve.getAsString();
+            String rw = rewriteJava(v, names);
+            if (!rw.equals(v)) fo.addProperty("value", rw);
+        }
+        JsonElement be = fo.get("block");
+        if (be != null && be.isJsonObject()) {
+            JsonObject b = be.getAsJsonObject();
+            JsonElement inner = b.get("innerFields");
+            if (inner != null && inner.isJsonArray()) {
+                for (JsonElement ie : inner.getAsJsonArray())
+                    if (ie.isJsonObject()) rewriteVisualField(ie.getAsJsonObject(), names, title);
+            }
+        }
+    }
+
+    static String rewriteVisual(String text, Map<String, String> names) {
+        if (text == null || text.isEmpty() || names == null || names.isEmpty()) return text;
+        try {
+            JsonElement root = JsonParser.parseString(text);
+            if (!root.isJsonArray()) return text;
+            boolean changed = false;
+            for (JsonElement e : root.getAsJsonArray()) {
+                if (!e.isJsonObject()) continue;
+                JsonObject node = e.getAsJsonObject();
+                JsonElement nfEl = node.get("nf");
+                if (nfEl == null) continue;
+                JsonElement nf;
+                if (nfEl.isJsonArray()) nf = nfEl;
+                else if (nfEl.isJsonPrimitive() && nfEl.getAsJsonPrimitive().isString()) {
+                    try {
+                        nf = JsonParser.parseString(nfEl.getAsString());
+                    } catch (Exception ex) {
+                        continue;
+                    }
+                } else continue;
+                if (nf == null || !nf.isJsonArray()) continue;
+                String before = nf.toString();
+                String title = str(node, "title");
+                for (JsonElement f : nf.getAsJsonArray()) if (f.isJsonObject()) rewriteVisualField(f.getAsJsonObject(), names, title);
+                String after = nf.toString();
+                if (before.equals(after)) continue;
+                if (nfEl.isJsonArray()) node.add("nf", nf);
+                else node.addProperty("nf", new Gson().toJson(nf));
+                changed = true;
+            }
+            return changed ? root.toString() : text;
+        } catch (Exception e) {
+            return text;
+        }
+    }
+
+    static Map<String, String> rewriteEventFiles(Map<String, String> files, Map<String, String> names) {
+        if (files == null) return null;
+        LinkedHashMap<String, String> out = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : files.entrySet()) {
+            String text = e.getValue();
+            if (text == null || text.isEmpty()) continue;
+            String ext = e.getKey();
+            out.put(ext, "visual".equals(ext) ? rewriteVisual(text, names) : rewriteJava(text, names));
+        }
+        return out;
+    }
+
+    static Map<String, Map<String, String>> rewriteEvents(Map<String, Map<String, String>> events, Map<String, String> names) {
+        if (events == null) return null;
+        LinkedHashMap<String, Map<String, String>> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Map<String, String>> e : events.entrySet())
+            out.put(e.getKey(), rewriteEventFiles(e.getValue(), names));
+        return out;
+    }
+
+    static boolean sameEventFiles(Map<String, String> a, Map<String, String> b) {
+        for (String ext : EXT) {
+            String x = a == null ? null : a.get(ext);
+            String y = b == null ? null : b.get(ext);
+            if (x == null) x = "";
+            if (y == null) y = "";
+            if (!x.equals(y)) return false;
+        }
+        return true;
+    }
+
+    static String rewriteScript(String normalized, Map<String, String> names) {
+        return rewriteJava(normalized, names);
     }
 }
