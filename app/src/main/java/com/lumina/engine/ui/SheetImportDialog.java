@@ -41,6 +41,7 @@ public class SheetImportDialog {
     private final Context c;
     private final File file;
     private final OnDone done;
+    private final Runnable cancel;
     private Bitmap shown;          // what is drawn (maybe reduced)
     private int sample = 1;        // picture px = shown px * sample
     private int pw, ph;            // picture size
@@ -60,10 +61,20 @@ public class SheetImportDialog {
     private AlertDialog dialog;
 
     public static void show(Context c, File image, OnDone done) {
-        new SheetImportDialog(c, image, done).open();
+        new SheetImportDialog(c, image, done, null).open();
     }
 
-    private SheetImportDialog(Context c, File f, OnDone d) { this.c = c; this.file = f; this.done = d; }
+    /** Same as {@link #show(Context, File, OnDone)} but also reports cancellation, so callers can advance a queue. */
+    public static void show(Context c, File image, OnDone done, Runnable onCancel) {
+        new SheetImportDialog(c, image, done, onCancel).open();
+    }
+
+    private SheetImportDialog(Context c, File f, OnDone d, Runnable onCancel) {
+        this.c = c;
+        this.file = f;
+        this.done = d;
+        this.cancel = onCancel;
+    }
 
     private void open() {
         BitmapFactory.Options o = new BitmapFactory.Options();
@@ -71,7 +82,11 @@ public class SheetImportDialog {
         BitmapFactory.decodeFile(file.getAbsolutePath(), o);
         pw = o.outWidth;
         ph = o.outHeight;
-        if (pw <= 0 || ph <= 0) { Snack.show(Tr.t("sheet_bad", "Cannot read this image")); return; }
+        if (pw <= 0 || ph <= 0) {
+            Snack.show(Tr.t("sheet_bad", "Cannot read this image"));
+            if (cancel != null) cancel.run();
+            return;
+        }
         v[2] = Math.max(1, Math.min(pw, 32));
         v[3] = Math.max(1, Math.min(ph, 32));
 
@@ -141,9 +156,11 @@ public class SheetImportDialog {
                     ArrayList<int[]> out = new ArrayList<>();
                     for (int i = 0; i < boxes.size(); i++) if (keep.get(i)) out.add(boxes.get(i));
                     if (!out.isEmpty()) done.on(out);
+                    else if (cancel != null) cancel.run();
                 })
-                .setNegativeButton(Tr.t("cancel", "Cancel"), null)
+                .setNegativeButton(Tr.t("cancel", "Cancel"), (d, w) -> { if (cancel != null) cancel.run(); })
                 .create();
+        dialog.setOnCancelListener(d -> { if (cancel != null) cancel.run(); });
         dialog.show();
 
         // decode once, in the background (reduced when the picture is huge), build the opaque mask
@@ -173,7 +190,11 @@ public class SheetImportDialog {
                     recompute();
                 });
             } catch (Throwable e) {
-                Ui.ui(() -> { Snack.show(Tr.t("sheet_bad", "Cannot read this image")); dialog.dismiss(); });
+                Ui.ui(() -> {
+                    Snack.show(Tr.t("sheet_bad", "Cannot read this image"));
+                    dialog.dismiss();
+                    if (cancel != null) cancel.run();
+                });
             }
         });
     }

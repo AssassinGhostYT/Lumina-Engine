@@ -135,6 +135,12 @@ public class AddItemPanel implements PanelHost.Panel {
         }
         col.addView(Ui.sectionLabel(c, Tr.t("newBody", "Elements")));
         col.addView(grid(c, BODIES, ar, false, null));
+        LinearLayout tilemapCard = Ui.button(c, R.drawable.ic_lumina_map,
+                Tr.t("ui_tilemap_studio", "Tilemap Studio"), false, v -> shell.openTilemapStudio());
+        col.addView(tilemapCard, Ui.margins(new LinearLayout.LayoutParams(-1, Ui.dp(c, 42)), c, 4, 4, 4, 4));
+        col.addView(Ui.text(c, Tr.t("ui_tilemap_card_hint",
+                        "Pinta mapas de teselas con paleta, capas, colisiones y exportación TMX."),
+                11.5f, Ui.TEXT_3));
         col.addView(grid3d(c, new String[][]{CAMERAS_3D[1]}, ar));
         col.addView(Ui.sectionLabel(c, Tr.t("newLight", "Lights")));
         col.addView(grid(c, LIGHTS, ar, true, null));

@@ -28,6 +28,7 @@ public final class RemoteTools {
             case "ui": return "read_docs {topic:'ui'}";
             case "behaviors": return "read_docs {topic:'behaviors'}";
             case "templates": return "read_docs {topic:'templates'}";
+            case "tilemap": return "read_docs {topic:'tilemap'}";
             case "files": return "read_docs {topic:'overview'}";
             default: return null;
         }
@@ -104,6 +105,7 @@ public final class RemoteTools {
                 case "ui": return UiTools.ui(args);
                 case "behaviors": return BehaviorTools.behaviors(args);
                 case "templates": return Templates.tool(args);
+                case "tilemap": return TilemapTools.tilemap(args);
                 case "import_asset": return FileTools.importAsset(args);
                 case "build": return GameTools.buildOrRun(false, args);
                 case "run_game": return GameTools.buildOrRun(true, args);

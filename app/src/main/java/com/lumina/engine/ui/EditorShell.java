@@ -1058,6 +1058,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_logs, Ui.SUCCESS, Tr.t("ui_logs", "Logs"), Tr.t("ui_panel", "Panel"), () -> { files.openLogs(); showPanel(files); }));
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_scenes, 0xFF64B5F6, Tr.t("scenes", "Escenas"), Tr.t("ui_panel", "Panel"), () -> showScenesMenu(this)));
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_history, Ui.TEXT_2, Tr.t("ui_history", "Historial"), Tr.t("ui_panel", "Panel"), () -> showPanel(history)));
+        items.add(new CommandPalette.Item(R.drawable.ic_lumina_map, Ui.ACCENT, Tr.t("ui_tilemap_studio", "Mapa de teselas"), Tr.t("ui_command", "Comando"), this::openTilemapStudio));
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_layer2d, Ui.TEXT_2, Tr.t("ui_mode_2d", "Modo 2D"), Tr.t("ui_command", "Comando"), () -> setEditorLayer(true)));
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_cube, Ui.TEXT_2, Tr.t("ui_mode_3d", "Modo 3D"), Tr.t("ui_command", "Comando"), () -> setEditorLayer(false)));
         items.add(new CommandPalette.Item(R.drawable.ic_lumina_help, Ui.TEXT_2, Tr.t("ui_help", "Ayuda"), Tr.t("ui_command", "Comando"), () -> Help.show(activity)));
@@ -1684,6 +1685,13 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 || (filesDock != null && filesDock.isShowing(p))
                 || (rightDock != null && rightDock.isShowing(p))
                 || panels.isShowing(p));
+    }
+
+    /** Opens Tilemap Studio maximized so the canvas and the bottom palette have room to work. */
+    public void openTilemapStudio() {
+        hidePanels();
+        panels.show(tileMap);
+        panels.setExpanded(true);
     }
 
     /** Shows a panel in its dock when it belongs to one; otherwise opens the adaptive sheet. */
@@ -2423,6 +2431,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         toolOpen = false;
         toolCloser = null;
         com.lumina.engine.team.TeamSession.get().here("", "", "");
+        tileMap.onProjectClosed();
         hidePanels();
         updateVisibility();
     }
@@ -2441,6 +2450,7 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
         files.onEditorChanged();
         fileSystem.onEditorChanged();
         modelStudio.onEditorChanged();
+        tileMap.onEditorChanged();
         plugins.onEditorChanged();
         projectSettings.onEditorChanged();
     }

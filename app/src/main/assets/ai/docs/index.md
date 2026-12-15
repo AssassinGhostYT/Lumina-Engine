@@ -35,6 +35,7 @@ Nebulon Engine is a 2D game-engine editor on an Android phone (LibGDX + Box2D). 
 - `joints`: the `joints` tool, which types are safe.
 - `groups`: the GROUP element and `parent`: children follow the parent (world/UI rules), hide/destroy cascade. Before building anything with moving parts (a car with wheels, a HUD panel).
 - `prefabs`: reusable groups of elements saved as files: the `prefabs` tool (create, add, apply, revert, unpack, link), overrides, scripts. Before repeating the same enemy/UI piece.
+- `tilemap`: Tilemap Studio: `tiles/palette.json`, `maps/<name>.json`, the `tilemap` tool (list, create, paint, erase, import, export, add_to_scene), collisions, object roles, autotiles and TMX/scene integration. Before building a tile-based level.
 - `java-api`: Java API, file locations, package rules (only for raw Java).
 - `cpp-api`: C++ API for projects created with language C++ (`cpp/main.cpp`, `lumina::update`, NDK export). Read before writing C++.
 - `csharp-api`: C# API for projects created with language C# (`scripts/*.cs`, `Engine`, `Entity`, `Input`, Roslyn run). Read before writing C#.
