@@ -208,7 +208,7 @@ final class TilemapTools {
                     int x = xy[0], y = xy[1];
                     check(d, x, y);
                     if (l.isCollision()) {
-                        l.set(x, y, erase ? "0" : "1", d.width, d.height);
+                        l.set(x, y, d.width, d.height, erase ? "0" : "1");
                     } else if (l.isObjects()) {
                         ArrayList<TileObject> keep = new ArrayList<>();
                         for (TileObject ob : l.objects) if (ob == null || ob.x != x || ob.y != y) keep.add(ob);
@@ -218,7 +218,7 @@ final class TilemapTools {
                             l.objects.add(ob);
                         }
                     } else {
-                        l.set(x, y, erase ? "" : asset.id, d.width, d.height);
+                        l.set(x, y, d.width, d.height, erase ? "" : asset.id);
                     }
                     changed++;
                 }
