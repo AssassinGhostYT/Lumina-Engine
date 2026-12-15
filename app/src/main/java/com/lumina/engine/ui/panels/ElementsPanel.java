@@ -99,6 +99,8 @@ public class ElementsPanel implements PanelHost.Panel {
         m.divider();
         m.add(R.drawable.ic_lumina_scenes, Ui.ACCENT, Tr.t("ui_new_scene_2d", "2D Scene"),
                 () -> shell.newSceneOfType("2D"));
+        m.add(R.drawable.ic_lumina_map, 0xFF42E6A0, Tr.t("ui_tilemap_studio", "Tilemap Studio"),
+                () -> shell.openTilemapStudio());
         m.add(R.drawable.ic_lumina_view3d, 0xFF42A5F5, Tr.t("ui_new_scene_3d", "3D Scene"),
                 () -> shell.newSceneOfType("3D"));
         m.add(R.drawable.ic_lumina_widgets, 0xFFFF9800, Tr.t("ui_user_interface", "User Interface"),
