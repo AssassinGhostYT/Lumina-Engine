@@ -556,20 +556,21 @@ public class ElementsPanel implements PanelHost.Panel {
                             Actor a = Bridge.actor(info.name);
                             return a == null ? "?" : ItemActions.rename(Bridge.app(), a, v);
                         }, err -> { if (err != null) Ui.toast(c, err); refresh(); })));
-        final boolean fixedRoot = shell.inPrefabMode() && "root".equals(info.pid);
+        final boolean fixedRoot = shell.inPrefabMode() && "root".equals(info.pid)
+                && (info.prefab == null || info.prefab.isEmpty());
         if (!fixedRoot) m.add(R.drawable.ic_lumina_copy, Tr.t("ui_duplicate", "Duplicate"), () -> {
             Bridge.gl(() -> {
                 try { ItemActions.duplicate(Bridge.app(), Bridge.actor(info.name)); } catch (Exception e) { throw new RuntimeException(e); }
             });
             refreshLater();
         });
-        if (!shell.inPrefabMode()) {
-            if (info.prefab != null && !info.prefab.isEmpty()) {
+        if (info.prefab != null && !info.prefab.isEmpty()) {
+            if (!shell.inPrefabMode())
                 m.add(com.lumina.engine.ui.PrefabUi.ICON, com.lumina.engine.ui.PrefabUi.COLOR, Tr.t("prefab_open", "Open prefab"), () -> shell.openPrefab(info.prefab));
-                m.add(R.drawable.ic_lumina_link, Ui.TEXT_2, Tr.t("prefab_unpack", "Unpack"), () -> com.lumina.engine.ui.PrefabUi.unpack(shell, info.name));
-            } else if (info.pid == null || info.pid.isEmpty()) {
-                m.add(com.lumina.engine.ui.PrefabUi.ICON, com.lumina.engine.ui.PrefabUi.COLOR, Tr.t("prefab_save_as", "Save as prefab"), () -> com.lumina.engine.ui.PrefabUi.saveAsPrefab(shell, info.name));
-            }
+            // nested prefab instances can be unpacked while editing another prefab
+            m.add(R.drawable.ic_lumina_link, Ui.TEXT_2, Tr.t("prefab_unpack", "Unpack"), () -> com.lumina.engine.ui.PrefabUi.unpack(shell, info.name));
+        } else if (!shell.inPrefabMode() && (info.pid == null || info.pid.isEmpty())) {
+            m.add(com.lumina.engine.ui.PrefabUi.ICON, com.lumina.engine.ui.PrefabUi.COLOR, Tr.t("prefab_save_as", "Save as prefab"), () -> com.lumina.engine.ui.PrefabUi.saveAsPrefab(shell, info.name));
         }
         m.add(R.drawable.ic_lumina_link, Tr.t("ui_move_into", "Move into..."), () -> moveInto(c, info));
         if ("Group".equals(info.type)) {

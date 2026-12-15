@@ -19,7 +19,10 @@ public final class PrefabSession {
     public static boolean isRoot(Actor a) {
         if (!(a instanceof EditorItem)) return false;
         PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
-        return ps != null && PrefabModel.ROOT.equals(ps.getString("pid"));
+        if (ps == null || !PrefabModel.ROOT.equals(ps.getString("pid"))) return false;
+        // an instance of another prefab has pid "root" too: only the plain outer root is fixed
+        String prefab = ps.getString("prefab");
+        return prefab == null || prefab.isEmpty();
     }
 
     /** True when this actor is the fixed root of the prefab being edited (can't be deleted, copied or unparented). */

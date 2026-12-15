@@ -255,7 +255,10 @@ final class PrefabFiles {
     private static final String P_BODY = "__PBODY__";
     private static final String P_SCENE = "__PSCENE__";
     private static final String P_SCENE_LOWER = "__PSCENE_L__";
+    /** Generated scene Refs base class (ItemRefs / SceneRefs): follows the scene the script is written into. */
+    private static final String P_REFS = "__PREFS__";
     private static final Pattern PACKAGE = Pattern.compile("(package\\s+com\\.lumina\\.engine\\.Game\\.Scripts\\.)([A-Za-z0-9_]+)(\\s*;)");
+    private static final Pattern REFS_BASE = Pattern.compile("(com\\.lumina\\.engine\\.Game\\.Refs\\.)([A-Za-z0-9_]+)(ItemRefs|SceneRefs)");
 
     static String readScript(String root, String scene, String body) {
         String t = read(scriptFile(root, scene, body));
@@ -268,7 +271,19 @@ final class PrefabFiles {
             m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) + ph + m.group(3)));
         }
         m.appendTail(sb);
-        return sb.toString().replaceAll("\\b" + Pattern.quote(body) + "Script\\b", P_BODY + "Script");
+        String s = sb.toString();
+        // Body scripts extend the generated <scene>ItemRefs so every element is a field. A prefab script
+        // can be instantiated in another scene: remember which scene the base class belongs to and rewrite
+        // it on write, otherwise the copy would extend a Refs class that does not know the target scene's objects.
+        Matcher rm = REFS_BASE.matcher(s);
+        StringBuffer rb = new StringBuffer();
+        while (rm.find()) {
+            String seg = rm.group(2);
+            String ph = seg.equalsIgnoreCase(scene) ? P_REFS : seg;
+            rm.appendReplacement(rb, Matcher.quoteReplacement(rm.group(1) + ph + rm.group(3)));
+        }
+        rm.appendTail(rb);
+        return rb.toString().replaceAll("\\b" + Pattern.quote(body) + "Script\\b", P_BODY + "Script");
     }
 
     static void writeScript(String root, String scene, String body, String normalized) throws IOException {
@@ -277,7 +292,8 @@ final class PrefabFiles {
             f.delete();
             return;
         }
-        String t = normalized.replace(P_SCENE_LOWER, scene.toLowerCase()).replace(P_SCENE, scene).replace(P_BODY, body);
+        String t = normalized.replace(P_SCENE_LOWER, scene.toLowerCase()).replace(P_SCENE, scene)
+                .replace(P_REFS, scene.toLowerCase()).replace(P_BODY, body);
         write(f, t);
     }
 

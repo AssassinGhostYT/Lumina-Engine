@@ -18,6 +18,7 @@ import com.lumina.engine.editor.LibgdxEditor;
 import com.lumina.engine.R;
 import com.lumina.engine.prefab.PrefabEditorSync;
 import com.lumina.engine.prefab.PrefabOps;
+import com.lumina.engine.prefab.PrefabSession;
 import com.lumina.engine.prefab.PrefabStore;
 
 import java.util.List;
@@ -196,7 +197,13 @@ public final class PrefabUi {
         run(shell, Tr.t("prefab_adding", "Adding prefab…"), () -> {
             LibgdxEditor ed = Bridge.editor();
             float x = ed.getCamera().position.x, y = ed.getCamera().position.y;
-            return PrefabOps.instantiate(ed.getProject(), ed.getScene(), prefabPath, x, y, null);
+            String parent = "";
+            if (PrefabSession.isTemp(ed)) {
+                // adding a prefab while editing another one: it belongs inside the edited prefab
+                Actor root = PrefabSession.findRoot(ed);
+                if (root != null) parent = root.getName();
+            }
+            return PrefabOps.instantiate(ed.getProject(), ed.getScene(), prefabPath, x, y, null, parent);
         }, r -> {
             Ui.toast(shell.activity(), Tr.t("ui_added", "Added") + ": " + shortName(prefabPath));
             if (r != null) selectWhenReady(r.root, 40);

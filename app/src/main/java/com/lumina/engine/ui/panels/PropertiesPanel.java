@@ -1160,19 +1160,22 @@ public class PropertiesPanel implements PanelHost.Panel {
     /** Shows what prefab the selected element belongs to (Apply / Revert / Unpack), or Save-as / Link for a plain group. */
     private void updateInstanceBar(String name, LinkedHashMap<String, String> v, String type) {
         if (instanceBar == null) return;
-        if (shell.inPrefabMode()) {
-            hideInstanceBar();
-            return;
-        }
         String pid = v.get("pid") == null ? "" : v.get("pid");
-        if (pid.isEmpty()) {
+        String prefab = v.get("prefab") == null ? "" : v.get("prefab");
+        if (shell.inPrefabMode()) {
+            // while editing a prefab only a nested prefab instance offers an action: Unpack
+            if (prefab.isEmpty()) {
+                hideInstanceBar();
+                return;
+            }
+        } else if (pid.isEmpty()) {
             instKey = "";
             overridden.clear();
             // any element can become a prefab (a Group is wrapped around a plain element); only a Group can also be linked
             showGroupBar(name, "Group".equals(type));
             return;
         }
-        String key = name + "|" + pid + "|" + (v.get("prefab") == null ? "" : v.get("prefab"));
+        String key = name + "|" + pid + "|" + prefab;
         if (key.equals(instKey)) return;
         instKey = key;
         instanceBar.removeAllViews();
@@ -1254,14 +1257,15 @@ public class PropertiesPanel implements PanelHost.Panel {
         texts.addView(title);
         texts.addView(subtitle);
         top.addView(texts, Ui.weight(1));
-        if (!info.missing) {
+        final boolean prefabMode = shell.inPrefabMode();
+        if (!info.missing && !prefabMode) {
             top.addView(Ui.iconButton(c, R.drawable.ic_lumina_edit, Tr.t("prefab_open", "Open prefab"), v -> shell.openPrefab(info.prefabPath)));
             top.setOnClickListener(v -> shell.openPrefab(info.prefabPath));
         }
         card.addView(top, Ui.matchWrap());
         LinearLayout btns = Ui.row(c);
         btns.setPadding(0, Ui.dp(c, 8), 0, 0);
-        if (!info.missing) {
+        if (!info.missing && !prefabMode) {
             btns.addView(barButton(c, R.drawable.ic_lumina_upload, Tr.t("prefab_apply", "Apply"), true, v -> com.lumina.engine.ui.PrefabUi.apply(shell, info.rootName, info.prefabPath)));
             btns.addView(barButton(c, R.drawable.ic_lumina_undo, Tr.t("prefab_revert", "Revert"), false, v -> com.lumina.engine.ui.PrefabUi.revert(shell, info.rootName)));
         }
