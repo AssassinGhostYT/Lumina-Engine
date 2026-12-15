@@ -1,6 +1,7 @@
 package com.lumina.engine.prefab;
 
 import com.google.gson.JsonObject;
+import com.lumina.engine.editor.ui.variables.VarModel;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,6 +17,8 @@ public final class PrefabModel {
 
     public int version = 1;
     public List<Node> nodes = new ArrayList<>();
+    /** Scene variables used by this prefab's events/scripts; every scene using the prefab gets them. */
+    public List<VarModel> variables = new ArrayList<>();
 
     public static final class Node {
         /** Stable id of the node inside the prefab ("root", "n1", "n2"...). */
