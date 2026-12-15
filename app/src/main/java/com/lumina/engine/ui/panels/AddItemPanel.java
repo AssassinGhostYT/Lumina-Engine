@@ -138,7 +138,7 @@ public class AddItemPanel implements PanelHost.Panel {
         col.addView(grid3d(c, new String[][]{CAMERAS_3D[1]}, ar));
         col.addView(Ui.sectionLabel(c, Tr.t("newLight", "Lights")));
         col.addView(grid(c, LIGHTS, ar, true, null));
-        if (!shell.inPrefabMode() && shell.projectPath() != null) {
+        if (shell.projectPath() != null) {
             col.addView(Ui.sectionLabel(c, Tr.t("prefabs", "Prefabs")));
             com.lumina.engine.ui.PrefabUi.Browser pb = new com.lumina.engine.ui.PrefabUi.Browser(c, shell.projectPath(), false, p -> {
                 shell.panels.hide();

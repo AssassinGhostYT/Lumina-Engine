@@ -246,7 +246,8 @@ public final class PrefabOps {
      * another element's or scene's script. The scene array is modified, the caller writes it.
      */
     private static PrefabModel capture(String root, String scene, JsonArray arr, JsonObject rootEl, PrefabModel old) throws IOException {
-        List<JsonObject> mem = members(arr, rootEl);
+        // Include nested prefab instances too: saving/applying an outer prefab must never drop what is inside it.
+        List<JsonObject> mem = membersAll(arr, rootEl);
         // pids: keep existing ones, new ones continue after the highest in use
         Set<String> used = new HashSet<>();
         int max = 0;
@@ -432,13 +433,52 @@ public final class PrefabOps {
         return o;
     }
 
+    /** Does a prefab node correspond to this scene element? Accepts the stored short name and the "<root>_<name>" instance name. */
+    private static boolean nodeNameMatches(PrefabModel.Node n, JsonObject el, String rootName) {
+        if (n == null || n.name == null) return false;
+        String en = nm(el);
+        if (en.isEmpty()) return false;
+        if (en.equals(n.name)) return true;
+        return en.equals(PrefabFiles.ident(rootName + "_" + n.name));
+    }
+
     /**
      * Brings one instance up to date with its prefab. {@code force}: instance := prefab (overrides lost,
      * code replaced); otherwise overrides are kept.
      */
     private static void sync(String root, String scene, JsonArray arr, JsonObject rootEl, PrefabModel model, boolean force, Report rep) throws IOException {
         String before = arr.toString();
-        List<JsonObject> mem = members(arr, rootEl);
+        String rootName = nm(rootEl);
+        List<JsonObject> all = membersAll(arr, rootEl);
+
+        // A saved prefab flattens nested prefab instances into its own nodes (see capture). An instance that
+        // still carries a nested prefab root is unlinked when the model contains that node, so it is synced
+        // with the outer prefab; a local nested prefab that is not in the model stays independent.
+        Set<JsonObject> detached = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (JsonObject m : all) {
+            if (m == rootEl || detached.contains(m)) continue;
+            if (PrefabFiles.strOr(m, K_PREFAB, "").isEmpty()) continue;
+            boolean inModel = false;
+            for (PrefabModel.Node n : model.nodes) {
+                if (PrefabModel.ROOT.equals(n.pid)) continue;
+                if (nodeNameMatches(n, m, rootName)) {
+                    inModel = true;
+                    break;
+                }
+            }
+            if (inModel) {
+                // nested pids belong to the inner prefab: clear them and let the name match below pick the outer node
+                for (JsonObject sub : collect(arr, m, false)) {
+                    sub.remove(K_PREFAB);
+                    sub.remove(K_PID);
+                }
+            } else {
+                detached.addAll(collect(arr, m, false));
+            }
+        }
+        List<JsonObject> mem = new ArrayList<>();
+        for (JsonObject m : all) if (!detached.contains(m)) mem.add(m);
+
         Map<String, JsonObject> byPid = new HashMap<>();
         for (JsonObject m : mem) {
             String pid = pidOf(m);
@@ -446,12 +486,13 @@ public final class PrefabOps {
         }
         if (pidOf(rootEl).isEmpty()) rootEl.addProperty(K_PID, PrefabModel.ROOT);
         byPid.put(PrefabModel.ROOT, rootEl);
-        String rootName = nm(rootEl);
         double rx = PrefabFiles.num(PrefabFiles.str(rootEl, "x"), 0), ry = PrefabFiles.num(PrefabFiles.str(rootEl, "y"), 0), rz = PrefabFiles.num(PrefabFiles.str(rootEl, "z"), 0);
 
         List<PrefabModel.Node> pending = new ArrayList<>(model.nodes);
         Set<String> inModel = new HashSet<>();
         for (PrefabModel.Node n : model.nodes) inModel.add(n.pid);
+        Set<JsonObject> assigned = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        assigned.add(rootEl);
         boolean progress = true;
         while (!pending.isEmpty() && progress) {
             progress = false;
@@ -459,6 +500,19 @@ public final class PrefabOps {
                 PrefabModel.Node n = it.next();
                 boolean isRoot = PrefabModel.ROOT.equals(n.pid);
                 JsonObject el = byPid.get(n.pid);
+                if (!isRoot && el != null && assigned.contains(el)) el = null;
+                if (el == null && !isRoot) {
+                    // flattened nested nodes and elements whose pid changed are found by name
+                    for (JsonObject cand : mem) {
+                        if (cand == rootEl || assigned.contains(cand)) continue;
+                        if (!pidOf(cand).isEmpty()) continue;
+                        if (nodeNameMatches(n, cand, rootName)) {
+                            el = cand;
+                            byPid.put(n.pid, el);
+                            break;
+                        }
+                    }
+                }
                 JsonObject parentEl = null;
                 if (!isRoot) {
                     parentEl = byPid.get(n.parentPid == null || n.parentPid.isEmpty() ? PrefabModel.ROOT : n.parentPid);
@@ -470,7 +524,9 @@ public final class PrefabOps {
                 if (el == null) {
                     el = create(root, scene, arr, n, rootName, parentEl, rx, ry, rz, rep);
                     byPid.put(n.pid, el);
+                    assigned.add(el);
                 } else {
+                    assigned.add(el);
                     Base b = readBase(el);
                     update(root, scene, arr, el, n, isRoot, rx, ry, force, rep);
                     if (!isRoot && parentEl != null && b != null) {
@@ -583,7 +639,7 @@ public final class PrefabOps {
         }
         PrefabModel model = capture(root, scene, arr, rootEl, null);
         PrefabStore.save(root, path, model);
-        markInstance(members(arr, rootEl), rootEl, model, path, null);
+        markInstance(membersAll(arr, rootEl), rootEl, model, path, null);
         PrefabFiles.writeScene(root, scene, arr);
         return nm(rootEl);
     }
@@ -597,7 +653,7 @@ public final class PrefabOps {
         PrefabModel old = PrefabStore.exists(root, path) ? PrefabStore.load(root, path) : null;
         PrefabModel model = capture(root, scene, arr, rootEl, old);
         PrefabStore.save(root, path, model);
-        markInstance(members(arr, rootEl), rootEl, model, path, null);
+        markInstance(membersAll(arr, rootEl), rootEl, model, path, null);
         PrefabFiles.writeScene(root, scene, arr);
         syncAll(root, path);
     }
@@ -619,7 +675,8 @@ public final class PrefabOps {
         JsonArray arr = PrefabFiles.readScene(root, scene);
         JsonObject rootEl = find(arr, rootName);
         if (rootEl == null) throw new IOException("No element named '" + rootName + "' in scene '" + scene + "'");
-        for (JsonObject m : members(arr, rootEl)) {
+        // include nested prefab instances: unpacking must leave plain elements all the way down
+        for (JsonObject m : membersAll(arr, rootEl)) {
             m.remove(K_PREFAB);
             m.remove(K_PID);
             m.remove(K_BASE);
@@ -843,18 +900,33 @@ public final class PrefabOps {
         if (!PrefabStore.isTempScene(tempScene)) throw new IOException("'" + tempScene + "' is not a prefab editing scene");
         String path = PrefabStore.normalize(prefabPath);
         JsonArray arr = PrefabFiles.readScene(root, tempScene);
-        JsonObject rootEl = null;
-        for (JsonElement e : arr) if (PrefabModel.ROOT.equals(pidOf(e.getAsJsonObject()))) rootEl = e.getAsJsonObject();
-        if (rootEl == null) throw new IOException("The root of the prefab is missing; the prefab was not saved");
-        // everything must live under the root: loose elements are adopted by it
-        Set<JsonObject> under = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        under.addAll(members(arr, rootEl));
+        JsonObject rootEl = null, fallbackRoot = null;
         for (JsonElement e : arr) {
             JsonObject o = e.getAsJsonObject();
-            if (!under.contains(o)) o.addProperty("parent", nm(rootEl));
+            if (!PrefabModel.ROOT.equals(pidOf(o))) continue;
+            // a nested prefab instance root also has pid "root": the edited root is the one without a prefab key
+            if (PrefabFiles.strOr(o, K_PREFAB, "").isEmpty()) { rootEl = o; break; }
+            if (fallbackRoot == null) fallbackRoot = o;
+        }
+        if (rootEl == null) rootEl = fallbackRoot;
+        if (rootEl == null) throw new IOException("The root of the prefab is missing; the prefab was not saved");
+        // everything must live under the root: loose root elements are adopted by it, keeping their own children
+        Set<JsonObject> under = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        under.addAll(membersAll(arr, rootEl));
+        for (JsonElement e : arr) {
+            JsonObject o = e.getAsJsonObject();
+            if (o == rootEl || under.contains(o)) continue;
+            String par = PrefabFiles.strOr(o, "parent", "");
+            if (par.isEmpty() || find(arr, par) == null) o.addProperty("parent", nm(rootEl));
+        }
+        under.clear();
+        under.addAll(membersAll(arr, rootEl));
+        for (JsonElement e : arr) {
+            JsonObject o = e.getAsJsonObject();
+            if (o != rootEl && !under.contains(o)) o.addProperty("parent", nm(rootEl));
         }
         rootEl.addProperty("parent", "");
-        // an element that sits in itself (cycle) cannot be reached from the root: members() above covered the rest
+        // an element that sits in itself (cycle) cannot be reached from the root: the passes above covered the rest
         PrefabModel old = PrefabStore.exists(root, path) ? PrefabStore.load(root, path) : null;
         PrefabModel model = capture(root, tempScene, arr, rootEl, old);
         PrefabStore.save(root, path, model);
