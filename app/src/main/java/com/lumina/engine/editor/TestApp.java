@@ -268,21 +268,27 @@ public class TestApp implements ApplicationListener {
 		}
 		projectAssetLoader.setAssetsLoadListener(()->{
 			projectAssetLoader.setAssetsLoadListener(null);
-			if(!VisUI.isLoaded()) return;
-			if(!landscape)
-				onLoad(project);
-			else {
-				Timer.schedule(new Timer.Task(){
-					@Override
-					public void run() {
-						try {
-						    onLoad(project);
-						} catch(Exception ex){
-						    Gdx.files.external("logs/load.error.txt").writeString(ex.toString(),false);
-						}
+			// Never build the editor inside AssetManager.update(): portrait projects used to call
+			// onLoad() reentrantly from the loader (landscape ones waited 1.5 s), which could lock the
+			// GL thread and leave the screen frozen. Always defer, and wait for the UI theme if needed.
+			Timer.schedule(new Timer.Task(){
+				int tries = 0;
+				@Override
+				public void run() {
+					if(!VisUI.isLoaded()){
+						if(++tries < 40){ Timer.schedule(this, 0.25f); return; }
 					}
-				},1.5f);
-			}
+					try {
+						onLoad(project);
+					} catch(Throwable ex){
+						Gdx.files.external("logs/load.error.txt").writeString(Utils.getStackTraceString(ex),false);
+						try { toast("Could not open the project : " + ex); } catch(Throwable ignored){}
+						// Give the home screen back instead of leaving the app on a frozen/black editor.
+						canExitFromProject = true;
+						try { if(onProjectClosed != null) onProjectClosed.run(); } catch(Throwable ignored){}
+					}
+				}
+			}, landscape ? 1.5f : 0.15f);
 		});
 	}
 	
