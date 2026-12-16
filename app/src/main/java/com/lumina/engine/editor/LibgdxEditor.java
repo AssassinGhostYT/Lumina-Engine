@@ -666,16 +666,29 @@ public class LibgdxEditor extends Stage {
 				inheritProjectOrientation();
 				backgroundColor = editorConfig.getColor("sceneColor");
 			}
+			if(editorConfig == null) return;
 			
-			if(editorConfig!=null && !editorConfig.containsKey("logicHeight")){
-				int wd = Gdx.graphics.getWidth(),
-					hg = Gdx.graphics.getHeight();
+			if(!editorConfig.containsKey("logicHeight")){
+				int wd = Math.max(1, Gdx.graphics.getWidth()),
+					hg = Math.max(1, Gdx.graphics.getHeight());
 				editorConfig.put("logicWidth",wd > hg ? wd : hg);
 				editorConfig.put("logicHeight",hg < wd ? hg : wd);
 				saveConfig();
-			} else if(editorConfig!=null){
-				setLogicalWH(editorConfig.getFloat("logicWidth"),editorConfig.getFloat("logicHeight"));
+				try { cfg = Gdx.files.absolute(project.getConfig(scene)).readString(); } catch(Exception ignored){}
+			} else {
+				// A zero / missing size breaks every zoom and the viewport: fall back to the screen size.
+				float w = editorConfig.getFloat("logicWidth"), h = editorConfig.getFloat("logicHeight");
+				if(w <= 0f || h <= 0f){
+					int wd = Math.max(1, Gdx.graphics.getWidth()),
+						hg = Math.max(1, Gdx.graphics.getHeight());
+					setLogicalWH(wd > hg ? wd : hg, hg < wd ? hg : wd);
+					saveConfig();
+					try { cfg = Gdx.files.absolute(project.getConfig(scene)).readString(); } catch(Exception ignored){}
+				} else setLogicalWH(w,h);
 			}
+			// Cache the text we just parsed: otherwise getConfig() (called every frame through
+			// getLogicWidth/Height) re-read and re-parsed the file on every draw.
+			lastConfig = cfg;
 			LANDSCAPE = editorConfig.getString("or").equals("") || editorConfig.getString("or").equals("landscape");
 			if(orienationChangeListener!=null)
 				orienationChangeListener.onChange(LANDSCAPE);

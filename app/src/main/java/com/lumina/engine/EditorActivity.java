@@ -283,13 +283,13 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 	private void initApp(){
 	    JointsHelper.init();
 	    com.lumina.engine.Adapters.UpdateChecker.checkForUpdate(editor.getApp());
-		editor.getApp().setOrienationChanger(landscape->{
+		editor.getApp().setOrienationChanger(landscape->runOnUiThread(()->{
 			boolean isCurrentLandscape = getResources().getConfiguration().orientation==Configuration.ORIENTATION_LANDSCAPE;
 			if(isCurrentLandscape == landscape) return;
+			// Requesting an orientation from the GL thread can deadlock with the window relayout;
+			// always hand it to the main thread.
 			setRequestedOrientation(landscape?ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE:ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-			//String ex = android.util.Log.getStackTraceString(new Exception("Landscape : "+landscape+"\n"))+"\n"+"__".repeat(10)+"\n";
-			//Gdx.files.external("logs/landscape.txt").writeString(ex,true);
-		});
+		}));
 		TestApp app = editor.getApp();
 		app.openDonate = this::openDonate;
 		// Hide the native projects screen as soon as the project starts opening. Keeping it visible while the
@@ -325,6 +325,19 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 		openingProject = true;
 		String path = projectDir.getAbsolutePath();
 		Gdx.app.postRunnable(()->app.openProject(new Project(path)));
+		if(homeView != null) homeView.postDelayed(this::checkProjectOpened, 45000);
+	}
+
+	/** Safety net: if a project never reaches the editor (bad config, GL stuck), give the home screen back. */
+	private void checkProjectOpened(){
+		if(isFinishing() || isDestroyed()) return;
+		if(shell == null || shell.isProjectOpen()) return;
+		if(homeView == null || homeView.getVisibility() == View.VISIBLE) return;
+		openingProject = false;
+		try { shell.onProjectClosed(); } catch(Throwable ignored){}
+		homeView.setVisibility(View.VISIBLE);
+		homeView.refresh();
+		com.lumina.engine.ui.Ui.toast(this, "No se pudo abrir el proyecto. Inténtalo de nuevo.");
 	}
 
 	@Override
