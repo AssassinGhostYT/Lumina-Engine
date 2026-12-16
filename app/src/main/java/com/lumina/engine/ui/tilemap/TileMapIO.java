@@ -380,7 +380,12 @@ public final class TileMapIO {
     private static final class PackItem {
         final TileAsset asset;
         final int variant;
-        PackItem(TileAsset asset, int variant) { this.asset = asset; this.variant = variant; }
+        final int flags;
+        PackItem(TileAsset asset, int variant, int flags) {
+            this.asset = asset;
+            this.variant = variant;
+            this.flags = TileXform.normalize(flags);
+        }
     }
 
     /**
@@ -405,28 +410,28 @@ public final class TileMapIO {
             File tmxFile = new File(outDir, tmxName);
             File atlasFile = new File(outDir, atlasName);
 
-            // 1. collect used tile assets in visible tile layers, in layer order
-            LinkedHashMap<String, TileAsset> used = new LinkedHashMap<>();
+            // 1. collect used tile assets (with autotile variant and transform) in visible tile layers
+            LinkedHashMap<String, PackItem> used = new LinkedHashMap<>();
             for (TileLayer l : doc.layers) {
                 if (l == null || !l.isTiles() || !l.visible) continue;
                 if (l.data == null) continue;
-                for (String id : l.data) {
-                    if (id == null || id.isEmpty() || used.containsKey(id)) continue;
-                    TileAsset a = palette.find(id);
-                    if (a != null) used.put(id, a);
+                for (int y = 0; y < doc.height; y++) {
+                    for (int x = 0; x < doc.width; x++) {
+                        String id = l.get(x, y, doc.width, doc.height);
+                        if (id == null || id.isEmpty()) continue;
+                        TileAsset a = palette.find(id);
+                        if (a == null) continue;
+                        int variant = a.autotile ? doc.autotileMask(l, x, y, id) : 0;
+                        int flags = l.getFlags(x, y, doc.width, doc.height);
+                        String key = id + "|" + variant + "|" + flags;
+                        if (!used.containsKey(key)) used.put(key, new PackItem(a, a.autotile ? variant : -1, flags));
+                    }
                 }
             }
 
-            ArrayList<PackItem> items = new ArrayList<>();
-            for (TileAsset a : used.values()) {
-                if (a.autotile) {
-                    for (int v = 0; v < 16; v++) items.add(new PackItem(a, v));
-                } else {
-                    items.add(new PackItem(a, -1));
-                }
-            }
+            ArrayList<PackItem> items = new ArrayList<>(used.values());
             boolean dummy = items.isEmpty();
-            if (dummy) items.add(new PackItem(null, -1));
+            if (dummy) items.add(new PackItem(null, -1, 0));
 
             int tw = Math.max(1, doc.tileW), th = Math.max(1, doc.tileH);
             int n = items.size();
@@ -449,18 +454,14 @@ public final class TileMapIO {
                 PackItem it = items.get(i);
                 int gid = i + 1;
                 if (it.asset == null) continue;
-                int highlight; // 0 = non autotile, 1..16 = variant+1
                 int variant = it.variant;
-                String key = it.asset.id + "|" + (it.asset.autotile ? Math.max(0, variant) : 0);
+                String key = it.asset.id + "|" + (it.asset.autotile ? Math.max(0, variant) : 0) + "|" + it.flags;
                 gidByKey.put(key, gid);
-                highlight = variant;
-                Bitmap src = regionBitmap(projectPath, it.asset, highlight);
+                Bitmap src = regionBitmap(projectPath, it.asset, variant);
                 if (src == null) continue;
                 int dx = (i % cols) * tw;
                 int dy = (i / cols) * th;
-                Rect dst = new Rect(dx, dy, dx + tw, dy + th);
-                Rect s = new Rect(0, 0, src.getWidth(), src.getHeight());
-                canvas.drawBitmap(src, s, dst, paint);
+                drawTileIntoAtlas(canvas, paint, src, dx, dy, tw, th, it.flags);
             }
             if (!writePng(atlas, atlasFile)) throw new Exception("Could not write " + atlasName);
             result.hasAtlas = !dummy;
@@ -501,7 +502,8 @@ public final class TileMapIO {
                             TileAsset a = palette.find(id);
                             if (a != null) {
                                 int mask = a.autotile ? doc.autotileMask(l, x, y, id) : 0;
-                                Integer v = gidByKey.get(id + "|" + mask);
+                                int flags = l.getFlags(x, y, doc.width, doc.height);
+                                Integer v = gidByKey.get(id + "|" + mask + "|" + flags);
                                 if (v != null) gid = v;
                             }
                         }
@@ -609,6 +611,26 @@ public final class TileMapIO {
             result.error = t.getMessage() == null ? String.valueOf(t) : t.getMessage();
             return result;
         }
+    }
+
+    /** Draws a tile region into the atlas cell at (dx,dy), applying the cell transform (baked into pixels). */
+    private static void drawTileIntoAtlas(Canvas canvas, Paint paint, Bitmap src, int dx, int dy, int tw, int th, int flags) {
+        int f = TileXform.normalize(flags);
+        Rect s = new Rect(0, 0, src.getWidth(), src.getHeight());
+        if (f == 0) {
+            canvas.drawBitmap(src, s, new Rect(dx, dy, dx + tw, dy + th), paint);
+            return;
+        }
+        canvas.save();
+        canvas.clipRect(dx, dy, dx + tw, dy + th);
+        canvas.translate(dx + tw * 0.5f, dy + th * 0.5f);
+        int rot = TileXform.rotation(f);
+        if (rot != 0) canvas.rotate(rot * 90f);
+        if (TileXform.flipV(f)) canvas.scale(1f, -1f);
+        if (TileXform.flipH(f)) canvas.scale(-1f, 1f);
+        canvas.translate(-tw * 0.5f, -th * 0.5f);
+        canvas.drawBitmap(src, s, new Rect(0, 0, tw, th), paint);
+        canvas.restore();
     }
 
     private static String escapeName(String raw) {

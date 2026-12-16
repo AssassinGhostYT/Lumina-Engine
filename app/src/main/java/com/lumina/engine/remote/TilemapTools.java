@@ -11,6 +11,7 @@ import com.lumina.engine.ui.tilemap.TileMapIO;
 import com.lumina.engine.ui.tilemap.TileMapScene;
 import com.lumina.engine.ui.tilemap.TileObject;
 import com.lumina.engine.ui.tilemap.TilePalette;
+import com.lumina.engine.ui.tilemap.TileXform;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -131,8 +132,23 @@ final class TilemapTools {
             int x = i(r, "x", 0), y = i(r, "y", 0), w = Math.max(1, i(r, "w", 1)), h = Math.max(1, i(r, "h", 1));
             for (int dy = 0; dy < h; dy++) for (int dx = 0; dx < w; dx++) out.add(new int[]{x + dx, y + dy});
         }
+        JsonElement le = o.get("line");
+        if (le != null && le.isJsonObject()) {
+            JsonObject r = le.getAsJsonObject();
+            int x0 = i(r, "x0", 0), y0 = i(r, "y0", 0), x1 = i(r, "x1", 0), y1 = i(r, "y1", 0);
+            int dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+            int dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+            int err = dx + dy, guard = 0;
+            while (guard++ < 4096) {
+                out.add(new int[]{x0, y0});
+                if (x0 == x1 && y0 == y1) break;
+                int e2 = 2 * err;
+                if (e2 >= dy) { err += dy; x0 += sx; }
+                if (e2 <= dx) { err += dx; y0 += sy; }
+            }
+        }
         if (out.isEmpty() && (o.has("x") || o.has("y"))) out.add(new int[]{i(o, "x", 0), i(o, "y", 0)});
-        if (out.isEmpty()) throw new Gl.ToolError("'cells' ([[x,y], ...]), 'rect' {x,y,w,h} or 'x'/'y' is required");
+        if (out.isEmpty()) throw new Gl.ToolError("'cells' ([[x,y], ...]), 'rect' {x,y,w,h}, 'line' {x0,y0,x1,y1} or 'x'/'y' is required");
         return out;
     }
 
@@ -203,6 +219,11 @@ final class TilemapTools {
                 TileLayer l = layerFor(d, CoreTools.s(o, "layer"), asset);
                 if (l == null) throw new Gl.ToolError("could not create the target layer");
                 ArrayList<int[]> list = cells(o);
+                int flags = 0;
+                if (b(o, "flip_h", false)) flags |= TileXform.FLIP_H;
+                if (b(o, "flip_v", false)) flags |= TileXform.FLIP_V;
+                int rot = ((i(o, "rotate", 0) % 4) + 4) % 4;
+                flags |= rot << 2;
                 int changed = 0;
                 for (int[] xy : list) {
                     int x = xy[0], y = xy[1];
@@ -219,6 +240,7 @@ final class TilemapTools {
                         }
                     } else {
                         l.set(x, y, d.width, d.height, erase ? "" : asset.id);
+                        l.setFlags(x, y, d.width, d.height, erase ? 0 : flags);
                     }
                     changed++;
                 }
@@ -231,6 +253,7 @@ final class TilemapTools {
                     r.addProperty("asset", asset.id);
                     if (!asset.role.isEmpty()) r.addProperty("role", asset.role);
                 }
+                if (l.isTiles() && !erase) r.addProperty("flags", flags);
                 return r;
             }
             case "import": {

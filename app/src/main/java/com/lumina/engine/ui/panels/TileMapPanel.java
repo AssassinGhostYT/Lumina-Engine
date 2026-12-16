@@ -6,8 +6,10 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.os.Build;
+import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -45,6 +47,7 @@ import com.lumina.engine.ui.tilemap.TileMapDoc;
 import com.lumina.engine.ui.tilemap.TileMapIO;
 import com.lumina.engine.ui.tilemap.TileMapScene;
 import com.lumina.engine.ui.tilemap.TilePalette;
+import com.lumina.engine.ui.tilemap.TileXform;
 
 import java.io.File;
 import java.util.ArrayDeque;
@@ -76,8 +79,10 @@ public class TileMapPanel implements PanelHost.Panel {
     private HorizontalScrollView tabScroll;
     private LinearLayout tabRow;
     private RecyclerView grid;
-    private TextView infoPill, layerLabel, fullLabel;
-    private ImageView fullIcon, undoBtn, redoBtn, previewBtn;
+    private TextView infoPill, layerLabel, fullLabel, emptyHint;
+    private ImageView fullIcon, undoBtn, redoBtn, previewBtn, flipHBtn, flipVBtn, rotBtn, searchClear;
+    private EditText searchField;
+    private String searchQuery = "";
     private final AssetAdapter adapter = new AssetAdapter();
     private final ArrayList<LinearLayout> toolChips = new ArrayList<>();
     private final ArrayList<ImageView> toolIcons = new ArrayList<>();
@@ -117,7 +122,7 @@ public class TileMapPanel implements PanelHost.Panel {
     public View view(Context ctx) {
         if (root != null) return root;
         c = ctx;
-        paletteHeight = Math.max(dp(140), Math.min(dp(220), (int) (c.getResources().getDisplayMetrics().heightPixels * 0.32f)));
+        paletteHeight = Math.max(dp(156), Math.min(dp(240), (int) (c.getResources().getDisplayMetrics().heightPixels * 0.34f)));
         root = Ui.column(c);
         root.setBackgroundColor(BG_DARK);
 
@@ -162,9 +167,22 @@ public class TileMapPanel implements PanelHost.Panel {
         addToolChip(TileCanvasView.TOOL_ERASE, R.drawable.ic_lumina_delete, Tr.t("tm_tool_erase", "Borrar"));
         addToolChip(TileCanvasView.TOOL_FILL, R.drawable.ic_lumina_palette, Tr.t("tm_tool_fill", "Rellenar"));
         addToolChip(TileCanvasView.TOOL_RECT, R.drawable.ic_lumina_square, Tr.t("tm_tool_rect", "Rect"));
+        addToolChip(TileCanvasView.TOOL_LINE, R.drawable.ic_lumina_sort, Tr.t("tm_tool_line", "Línea"));
         addToolChip(TileCanvasView.TOOL_PICK, R.drawable.ic_lumina_pointer, Tr.t("tm_tool_pick", "Gotero"));
         addToolChip(TileCanvasView.TOOL_SELECT, R.drawable.ic_lumina_select_all, Tr.t("tm_tool_select", "Mover"));
         addToolChip(TileCanvasView.TOOL_PAN, R.drawable.ic_lumina_hand, Tr.t("tm_tool_pan", "Vista"));
+        addToolbarSeparator(c);
+
+        flipHBtn = barButton(R.drawable.ic_lumina_flip, Tr.t("tm_flip_h", "Voltear horizontal"), v -> toggleBrushXform(0));
+        flipVBtn = barButton(R.drawable.ic_lumina_flip, Tr.t("tm_flip_v", "Voltear vertical"), v -> toggleBrushXform(1));
+        flipVBtn.setRotation(90f);
+        rotBtn = barButton(R.drawable.ic_lumina_rotate, Tr.t("tm_rotate", "Rotar 90°"), v -> toggleBrushXform(2));
+        flipHBtn.setOnLongClickListener(v -> { resetBrushXform(); return true; });
+        flipVBtn.setOnLongClickListener(v -> { resetBrushXform(); return true; });
+        rotBtn.setOnLongClickListener(v -> { resetBrushXform(); return true; });
+        toolbar.addView(flipHBtn);
+        toolbar.addView(flipVBtn);
+        toolbar.addView(rotBtn);
         addToolbarSeparator(c);
 
         toolbar.addView(barButton(R.drawable.ic_lumina_upload, Tr.t("tm_import", "Importar imágenes"), v -> startImport()));
@@ -244,6 +262,40 @@ public class TileMapPanel implements PanelHost.Panel {
         updateToolChips();
     }
 
+    private int brushFlags() {
+        return canvas == null ? 0 : canvas.getBrushFlags();
+    }
+
+    private void toggleBrushXform(int kind) {
+        if (canvas == null) return;
+        if (kind == 1) canvas.toggleBrushFlipV();
+        else if (kind == 2) canvas.rotateBrush();
+        else canvas.toggleBrushFlipH();
+        refreshTransformButtons();
+        refreshInfo();
+    }
+
+    private void resetBrushXform() {
+        if (canvas == null) return;
+        canvas.resetBrushFlags();
+        refreshTransformButtons();
+        refreshInfo();
+        Ui.toast(shell.activity(), Tr.t("tm_xform_reset", "Transformación restablecida"));
+    }
+
+    private void refreshTransformButtons() {
+        int f = brushFlags();
+        tintXform(flipHBtn, TileXform.flipH(f));
+        tintXform(flipVBtn, TileXform.flipV(f));
+        tintXform(rotBtn, TileXform.rotation(f) != 0);
+    }
+
+    private void tintXform(ImageView b, boolean on) {
+        if (b == null) return;
+        b.setImageTintList(ColorStateList.valueOf(on ? NEON : Ui.TEXT));
+        b.setBackground(Ui.ripple(on ? NEON_SOFT : Ui.SURFACE_2, dp(10)));
+    }
+
     private void buildCanvasArea(Context c) {
         canvasWrap = new FrameLayout(c);
         canvasWrap.setBackgroundColor(BG_DARK);
@@ -261,6 +313,7 @@ public class TileMapPanel implements PanelHost.Panel {
                 if (a == null) return;
                 selectedAssetId = assetId;
                 canvas.setSelectedAssetId(assetId);
+                refreshTransformButtons();
                 if (a.category != null && !a.category.equals(activeCategory)) {
                     activeCategory = a.category;
                     refreshTabs();
@@ -438,7 +491,7 @@ public class TileMapPanel implements PanelHost.Panel {
                     return true;
                 case MotionEvent.ACTION_MOVE: {
                     int max = Math.max(dp(170), (int) (c.getResources().getDisplayMetrics().heightPixels * 0.55f));
-                    paletteHeight = Math.max(dp(110), Math.min(max, startH[0] + (int) (startRaw[0] - e.getRawY())));
+                    paletteHeight = Math.max(dp(132), Math.min(max, startH[0] + (int) (startRaw[0] - e.getRawY())));
                     ViewGroup.LayoutParams lp = paletteSheet.getLayoutParams();
                     if (lp != null) {
                         lp.height = paletteHeight;
@@ -454,6 +507,38 @@ public class TileMapPanel implements PanelHost.Panel {
         });
         paletteSheet.addView(handleWrap, Ui.matchWrap());
 
+        LinearLayout searchRow = Ui.row(c);
+        searchRow.setPadding(dp(10), 0, dp(8), dp(5));
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.addView(Ui.smallIcon(c, R.drawable.ic_lumina_search, Ui.TEXT_3, 15));
+        searchField = Ui.input(c, "", Tr.t("tm_search_hint", "Buscar tesela..."));
+        searchField.setTextSize(12.5f);
+        searchField.setBackground(Ui.rounded(0xFF121A20, dp(9), 0xFF2B3640, Math.max(1, dp(1))));
+        searchField.setPadding(dp(9), dp(5), dp(9), dp(5));
+        LinearLayout.LayoutParams sfp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        sfp.setMargins(dp(6), 0, dp(6), 0);
+        searchRow.addView(searchField, sfp);
+        searchClear = Ui.smallIcon(c, R.drawable.ic_lumina_close, Ui.TEXT_3, 15);
+        searchClear.setPadding(dp(5), dp(5), dp(5), dp(5));
+        searchClear.setBackground(Ui.ripple(0, dp(12)));
+        searchClear.setContentDescription(Tr.t("tm_search_clear", "Limpiar búsqueda"));
+        searchClear.setVisibility(View.GONE);
+        searchClear.setOnClickListener(v -> {
+            if (searchField != null) searchField.setText("");
+        });
+        searchRow.addView(searchClear);
+        paletteSheet.addView(searchRow, Ui.matchWrap());
+        searchField.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                searchQuery = s == null ? "" : s.toString().trim();
+                if (searchClear != null) searchClear.setVisibility(searchQuery.isEmpty() ? View.GONE : View.VISIBLE);
+                refreshGrid();
+                if (grid != null) grid.scrollToPosition(0);
+            }
+        });
+
         tabScroll = new HorizontalScrollView(c);
         tabScroll.setHorizontalScrollBarEnabled(false);
         tabRow = Ui.row(c);
@@ -461,6 +546,12 @@ public class TileMapPanel implements PanelHost.Panel {
         tabScroll.addView(tabRow);
         paletteSheet.addView(tabScroll, Ui.matchWrap());
         paletteSheet.addView(Ui.divider(c), Ui.matchWrap());
+
+        emptyHint = Ui.text(c, Tr.t("tm_no_results", "Sin resultados"), 12, Ui.TEXT_3);
+        emptyHint.setGravity(Gravity.CENTER);
+        emptyHint.setPadding(0, dp(10), 0, dp(10));
+        emptyHint.setVisibility(View.GONE);
+        paletteSheet.addView(emptyHint, Ui.matchWrap());
 
         grid = new RecyclerView(c);
         grid.setLayoutManager(new GridLayoutManager(c, 6));
@@ -607,12 +698,14 @@ public class TileMapPanel implements PanelHost.Panel {
             canvas.setDoc(null);
             canvas.setPalette(palette, "");
             canvas.setProjectPath("");
+            canvas.resetBrushFlags();
         }
         if (root != null) {
             refreshTabs();
             refreshGrid();
             refreshInfo();
             refreshUndoButtons();
+            refreshTransformButtons();
             syncPreviewUi();
         }
     }
@@ -687,6 +780,7 @@ public class TileMapPanel implements PanelHost.Panel {
         canvas.setSelectedAssetId(selectedAssetId);
         canvas.setTool(tool);
         canvas.setActiveLayer(activeLayer);
+        refreshTransformButtons();
     }
 
     private void setDocState(TileMapDoc d) {
@@ -712,7 +806,14 @@ public class TileMapPanel implements PanelHost.Panel {
     private void refreshInfo() {
         if (infoPill != null) {
             if (doc == null) infoPill.setText(Tr.t("tm_no_map_info", "Sin mapa · Nuevo o Abrir"));
-            else infoPill.setText(doc.name + " · " + doc.width + "×" + doc.height + " · " + doc.tileW + "×" + doc.tileH + " px");
+            else {
+                StringBuilder sb = new StringBuilder();
+                sb.append(doc.name).append(" · ").append(doc.width).append("×").append(doc.height)
+                        .append(" · ").append(doc.tileW).append("×").append(doc.tileH).append(" px");
+                String xf = TileXform.describe(brushFlags());
+                if (!xf.isEmpty()) sb.append(" · ").append(xf);
+                infoPill.setText(sb.toString());
+            }
         }
         if (layerLabel != null) layerLabel.setText(layerChipText());
     }
@@ -986,10 +1087,27 @@ public class TileMapPanel implements PanelHost.Panel {
         tabRow.addView(add, alp);
     }
 
+    private boolean searching() {
+        return searchQuery != null && !searchQuery.trim().isEmpty();
+    }
+
     private void refreshGrid() {
         if (grid == null) return;
         shownAssets.clear();
-        if (palette != null) shownAssets.addAll(palette.byCategory(activeCategory));
+        if (palette != null) {
+            if (!searching()) {
+                shownAssets.addAll(palette.byCategory(activeCategory));
+            } else {
+                String q = searchQuery.toLowerCase(Locale.ROOT);
+                for (TileAsset a : palette.assets) {
+                    if (a == null) continue;
+                    String name = a.name == null ? "" : a.name.toLowerCase(Locale.ROOT);
+                    String cat = a.category == null ? "" : a.category.toLowerCase(Locale.ROOT);
+                    if (name.contains(q) || cat.contains(q)) shownAssets.add(a);
+                }
+            }
+        }
+        if (emptyHint != null) emptyHint.setVisibility(searching() && shownAssets.isEmpty() ? View.VISIBLE : View.GONE);
         adapter.notifyDataSetChanged();
     }
 
@@ -1296,6 +1414,14 @@ public class TileMapPanel implements PanelHost.Panel {
             });
         }
         m.divider();
+        final TileLayer active = doc.layer(activeLayer);
+        if (active != null) {
+            if (!active.isObjects()) {
+                m.add(R.drawable.ic_lumina_copy, 0xFF49C7D4, Tr.t("tm_dup_layer", "Duplicar capa"), () -> duplicateLayer(active));
+            }
+            m.add(R.drawable.ic_lumina_backspace, 0xFFFFB74D, Tr.t("tm_clear_layer", "Limpiar capa"), () -> clearLayerDialog(active, null));
+            m.divider();
+        }
         m.add(R.drawable.ic_lumina_layers, NEON, Tr.t("tm_layers_manage", "Gestionar capas..."), this::showLayersDialog);
         m.add(R.drawable.ic_lumina_fit, Ui.TEXT_2, Tr.t("tm_fit", "Ajustar vista"), () -> canvas.fit());
         m.show(anchor);
@@ -1356,12 +1482,30 @@ public class TileMapPanel implements PanelHost.Panel {
                 if (active) nm.setTypeface(Typeface.DEFAULT_BOLD);
                 String typeLabel = l.isObjects() ? Tr.t("tm_type_objects", "Objetos")
                         : l.isCollision() ? Tr.t("tm_type_collision", "Colisión") : Tr.t("tm_type_tiles", "Teselas");
-                TextView tp = Ui.text(c, typeLabel + " · " + (l.visible ? Tr.t("tm_visible", "visible") : Tr.t("tm_hidden", "oculta")), 10.5f, Ui.TEXT_3);
+                TextView tp = Ui.text(c, typeLabel + " · " + (l.visible ? Tr.t("tm_visible", "visible") : Tr.t("tm_hidden", "oculta"))
+                        + " · " + l.usedCells() + " " + Tr.t("tm_cells", "celdas"), 10.5f, Ui.TEXT_3);
                 texts.addView(nm);
                 texts.addView(tp);
                 row.addView(texts, Ui.weight(1));
                 boolean builtin = l.name.equals(TileMapDoc.L_TERRAIN) || l.name.equals(TileMapDoc.L_DECO)
                         || l.name.equals(TileMapDoc.L_COLLISION) || l.name.equals(TileMapDoc.L_OBJECTS);
+                if (!l.isObjects()) {
+                    ImageView dup = Ui.smallIcon(c, R.drawable.ic_lumina_copy, Ui.TEXT_2, 17);
+                    dup.setPadding(dp(6), dp(6), dp(6), dp(6));
+                    dup.setBackground(Ui.ripple(0, dp(12)));
+                    dup.setContentDescription(Tr.t("tm_dup_layer", "Duplicar capa"));
+                    dup.setOnClickListener(v -> {
+                        duplicateLayer(l);
+                        rebuild[0].run();
+                    });
+                    row.addView(dup);
+                }
+                ImageView clearBtn = Ui.smallIcon(c, R.drawable.ic_lumina_backspace, 0xFFFFB74D, 17);
+                clearBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
+                clearBtn.setBackground(Ui.ripple(0, dp(12)));
+                clearBtn.setContentDescription(Tr.t("tm_clear_layer", "Limpiar capa"));
+                clearBtn.setOnClickListener(v -> clearLayerDialog(l, rebuild[0]));
+                row.addView(clearBtn);
                 if (!builtin) {
                     ImageView del = Ui.smallIcon(c, R.drawable.ic_lumina_delete, Ui.DANGER, 18);
                     del.setPadding(dp(6), dp(6), dp(6), dp(6));
@@ -1418,6 +1562,43 @@ public class TileMapPanel implements PanelHost.Panel {
                     saveDocQuiet();
                     layerUiChanged(false);
                     if (rebuild != null) rebuild.run();
+                });
+    }
+
+    private void duplicateLayer(final TileLayer src) {
+        if (doc == null || src == null) return;
+        if (src.isObjects()) {
+            Ui.toast(shell.activity(), Tr.t("tm_dup_objects_no", "La capa de objetos no se puede duplicar"));
+            return;
+        }
+        pushUndo();
+        TileLayer copy = doc.duplicateLayer(src, Tr.t("tm_layer_copy", "copia"));
+        if (copy == null) {
+            refreshUndoButtons();
+            return;
+        }
+        activeLayer = copy.name;
+        saveDocQuiet();
+        layerUiChanged(false);
+        Ui.toast(shell.activity(), Tr.t("tm_layer_duplicated", "Capa duplicada") + ": " + copy.name);
+    }
+
+    private void clearLayerDialog(final TileLayer l, final Runnable rebuild) {
+        if (doc == null || l == null) return;
+        int used = l.usedCells();
+        StringBuilder msg = new StringBuilder(Tr.t("tm_clear_layer_q", "¿Vaciar esta capa?"));
+        msg.append('\n').append(l.name);
+        if (used > 0) msg.append('\n').append(used).append(' ').append(Tr.t("tm_cells", "celdas"));
+        Dialogs.confirm(c, Tr.t("tm_clear_layer", "Limpiar capa"), msg.toString(),
+                Tr.t("tm_clear", "Limpiar"), () -> {
+                    pushUndo();
+                    l.clearAll();
+                    saveDocQuiet();
+                    layerUiChanged(false);
+                    if (canvas != null) canvas.setPalette(palette, projectPath);
+                    refreshGrid();
+                    if (rebuild != null) rebuild.run();
+                    Ui.toast(shell.activity(), Tr.t("tm_layer_cleared", "Capa vaciada"));
                 });
     }
 
@@ -1653,7 +1834,8 @@ public class TileMapPanel implements PanelHost.Panel {
 
         @Override
         public void onBindViewHolder(@NonNull AssetHolder h, int position) {
-            if (position == 0) {
+            int offset = searching() ? 0 : 1;
+            if (offset == 1 && position == 0) {
                 h.card.setBackground(Ui.rounded(Ui.SURFACE_2, Ui.dp(c, 8), 0x5542E6A0, Math.max(1, Ui.dp(c, 1))));
                 h.thumbWrap.setBackground(Ui.rounded(0xFF11161B, Ui.dp(c, 7)));
                 h.thumb.setImageTintList(ColorStateList.valueOf(NEON));
@@ -1666,7 +1848,7 @@ public class TileMapPanel implements PanelHost.Panel {
                 h.outer.setOnLongClickListener(null);
                 return;
             }
-            int index = position - 1;
+            int index = position - offset;
             if (index < 0 || index >= shownAssets.size()) return;
             final TileAsset a = shownAssets.get(index);
             boolean sel = a.id != null && a.id.equals(selectedAssetId);
@@ -1691,7 +1873,7 @@ public class TileMapPanel implements PanelHost.Panel {
 
         @Override
         public int getItemCount() {
-            return shownAssets.size() + 1;
+            return shownAssets.size() + (searching() ? 0 : 1);
         }
     }
 }

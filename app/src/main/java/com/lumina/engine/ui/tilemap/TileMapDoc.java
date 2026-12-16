@@ -72,6 +72,15 @@ public class TileMapDoc {
                     String v = l.data.get(i);
                     if (v == null || "0".equals(v) || "null".equals(v)) l.data.set(i, "");
                 }
+                if (l.flags == null) l.flags = new ArrayList<>();
+                while (l.flags.size() < width * height) l.flags.add(0);
+                while (l.flags.size() > width * height) l.flags.remove(l.flags.size() - 1);
+                for (int i = 0; i < l.flags.size(); i++) {
+                    Integer f = l.flags.get(i);
+                    int v = f == null ? 0 : f & TileXform.MASK;
+                    if (l.data.get(i).isEmpty() && v != 0) v = 0;
+                    l.flags.set(i, v);
+                }
             } else if (l.isCollision()) {
                 if (l.data == null) l.data = new ArrayList<>();
                 while (l.data.size() < width * height) l.data.add("0");
@@ -118,6 +127,33 @@ public class TileMapDoc {
         if (layers == null) return null;
         for (TileLayer l : layers) if (l != null && l.type != null && l.type.equals(type)) return l;
         return null;
+    }
+
+    /** A layer name based on {@code base} that is not used yet, keeping it within 24 characters. */
+    public String uniqueLayerName(String base) {
+        String b = base == null || base.trim().isEmpty() ? "Capa" : base.trim();
+        if (b.length() > 24) b = b.substring(0, 24);
+        if (layer(b) == null) return b;
+        int n = 2;
+        while (true) {
+            String suffix = " " + n;
+            String cand = b.length() + suffix.length() > 24
+                    ? b.substring(0, Math.max(1, 24 - suffix.length())) + suffix
+                    : b + suffix;
+            if (layer(cand) == null) return cand;
+            n++;
+        }
+    }
+
+    /** Copies a layer (cells, transforms or objects) and inserts it right above the original. */
+    public TileLayer duplicateLayer(TileLayer src, String suffix) {
+        if (src == null) return null;
+        TileLayer copy = src.copy();
+        copy.name = uniqueLayerName(src.name + " " + (suffix == null ? "" : suffix.trim()));
+        int at = layers == null ? -1 : layers.indexOf(src);
+        if (layers == null) layers = new ArrayList<>();
+        layers.add(at < 0 ? layers.size() : at + 1, copy);
+        return copy;
     }
 
     public TileLayer objectLayer() {
