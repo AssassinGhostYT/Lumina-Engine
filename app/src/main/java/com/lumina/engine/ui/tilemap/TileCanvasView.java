@@ -40,6 +40,7 @@ public class TileCanvasView extends View {
     public static final String TOOL_ERASE = "erase";
     public static final String TOOL_FILL = "fill";
     public static final String TOOL_RECT = "rect";
+    public static final String TOOL_LINE = "line";
     public static final String TOOL_PICK = "pick";
     public static final String TOOL_SELECT = "select";
     public static final String TOOL_PAN = "pan";
@@ -50,6 +51,8 @@ public class TileCanvasView extends View {
     private static final int MODE_PINCH = 3;
     private static final int MODE_RECT = 4;
     private static final int MODE_SELECT = 5;
+    private static final int MODE_LINE = 6;
+    private static final int MODE_MINIMAP = 7;
 
     private TileMapDoc doc;
     private TilePalette palette;
@@ -57,6 +60,7 @@ public class TileCanvasView extends View {
     private String selectedAssetId = "";
     private String tool = TOOL_PAINT;
     private String activeLayer = TileMapDoc.L_TERRAIN;
+    private int brushFlags = 0;
     private Listener listener;
 
     // viewport: originX/originY = screen position of the map's top-left corner; scale = screen px per map pixel
@@ -81,10 +85,21 @@ public class TileCanvasView extends View {
     private int pinchPointerA = 0, pinchPointerB = 1;
     private float pinchStartDist = 1f, pinchStartScale = 1f;
     private float pinchWorldX = 0, pinchWorldY = 0;
+    private int lineX0, lineY0, lineX1, lineY1;
+
+    // minimap (cached bitmap of the whole map, rebuilt after edits)
+    private Bitmap mini = null;
+    private boolean miniDirty = true;
+    private final RectF miniRect = new RectF();
+    private final HashMap<String, Integer> miniColors = new HashMap<>();
+    private final Paint miniPaint = new Paint();
+    private final RectF tmpDst = new RectF();
+    private final Rect srcRect = new Rect();
 
     // selection / moving
     private final HashSet<Long> selCells = new HashSet<>();
     private final HashMap<Long, String> moveOrig = new HashMap<>();
+    private final HashMap<Long, Integer> moveOrigFlags = new HashMap<>();
     private final HashSet<Long> movePlaced = new HashSet<>();
     private int selMinX, selMinY, selMaxX, selMaxY;
     private int curDx = 0, curDy = 0;
@@ -137,6 +152,9 @@ public class TileCanvasView extends View {
     public void setDoc(TileMapDoc d) {
         stopPreview();
         doc = d;
+        miniDirty = true;
+        miniColors.clear();
+        miniRect.setEmpty();
         if (doc != null) doc.normalize();
         clearSelection();
         fitPending = true;
@@ -148,11 +166,15 @@ public class TileCanvasView extends View {
     public void setPalette(TilePalette p, String projectPath) {
         palette = p;
         this.projectPath = projectPath == null ? "" : projectPath;
+        miniDirty = true;
+        miniColors.clear();
         invalidate();
     }
 
     public void setProjectPath(String path) {
         projectPath = path == null ? "" : path;
+        miniDirty = true;
+        miniColors.clear();
         invalidate();
     }
 
@@ -161,6 +183,33 @@ public class TileCanvasView extends View {
     public void setSelectedAssetId(String id) {
         selectedAssetId = id == null ? "" : id;
         invalidate();
+    }
+
+    public int getBrushFlags() { return brushFlags; }
+
+    public void setBrushFlags(int flags) {
+        brushFlags = TileXform.normalize(flags);
+        invalidate();
+    }
+
+    public void resetBrushFlags() { setBrushFlags(TileXform.NONE); }
+
+    public int toggleBrushFlipH() {
+        brushFlags = TileXform.toggleFlipH(brushFlags);
+        invalidate();
+        return brushFlags;
+    }
+
+    public int toggleBrushFlipV() {
+        brushFlags = TileXform.toggleFlipV(brushFlags);
+        invalidate();
+        return brushFlags;
+    }
+
+    public int rotateBrush() {
+        brushFlags = TileXform.rotateCw(brushFlags);
+        invalidate();
+        return brushFlags;
     }
 
     public String getTool() { return tool; }
@@ -253,6 +302,7 @@ public class TileCanvasView extends View {
                 if (existing != null) {
                     ensureEditStart();
                     ol.objects.remove(existing);
+                    miniDirty = true;
                 }
             } else {
                 if (existing != null && a.id.equals(existing.assetId)) {
@@ -269,6 +319,7 @@ public class TileCanvasView extends View {
                 for (TileObject o : ol.objects) if (o != null && o.name != null) used.add(o.name);
                 while (used.contains(name)) name = base + "_" + n++;
                 ol.objects.add(new TileObject(name, a.id, role, col, row));
+                miniDirty = true;
             }
             boolean changed = editStarted;
             editStarted = false;
@@ -291,13 +342,17 @@ public class TileCanvasView extends View {
         }
         editStarted = false;
         String value = erase ? "" : a.id;
-        if (value.equals(l.get(col, row, doc.width, doc.height))) {
+        int flags = erase ? 0 : brushFlags;
+        if (value.equals(l.get(col, row, doc.width, doc.height))
+                && flags == l.getFlags(col, row, doc.width, doc.height)) {
             selectedAssetId = a.id;
             invalidate();
             return true;
         }
         ensureEditStart();
         l.set(col, row, doc.width, doc.height, value);
+        l.setFlags(col, row, doc.width, doc.height, flags);
+        miniDirty = true;
         editStarted = false;
         if (listener != null) listener.onEdited();
         invalidate();
@@ -448,6 +503,11 @@ public class TileCanvasView extends View {
             case MotionEvent.ACTION_DOWN:
                 lastTouchX = downX = e.getX();
                 lastTouchY = downY = e.getY();
+                if (!miniRect.isEmpty() && miniRect.contains(e.getX(), e.getY())) {
+                    mode = MODE_MINIMAP;
+                    centerOnMinimap(e.getX(), e.getY());
+                    return true;
+                }
                 if (TOOL_PAN.equals(tool)) {
                     mode = MODE_PAN;
                     return true;
@@ -467,6 +527,13 @@ public class TileCanvasView extends View {
                     invalidate();
                     return true;
                 }
+                if (TOOL_LINE.equals(tool)) {
+                    lineX0 = lineX1 = clampCellX(cellX(e.getX()));
+                    lineY0 = lineY1 = clampCellY(cellY(e.getY()));
+                    mode = MODE_LINE;
+                    invalidate();
+                    return true;
+                }
                 if (TOOL_SELECT.equals(tool)) {
                     startSelect(cellX(e.getX()), cellY(e.getY()));
                     return true;
@@ -482,6 +549,8 @@ public class TileCanvasView extends View {
                 if (e.getPointerCount() >= 2) {
                     if (mode == MODE_STROKE) finishStroke();
                     else if (mode == MODE_SELECT) finishSelect();
+                    else if (mode == MODE_RECT) { rectX0 = rectX1 = rectY0 = rectY1 = -1; }
+                    else if (mode == MODE_LINE) { lineX0 = lineX1 = lineY0 = lineY1 = -1; }
                     startPinch(e);
                 }
                 return true;
@@ -489,6 +558,10 @@ public class TileCanvasView extends View {
             case MotionEvent.ACTION_MOVE:
                 if (mode == MODE_PINCH) {
                     updatePinch(e);
+                    return true;
+                }
+                if (mode == MODE_MINIMAP) {
+                    centerOnMinimap(e.getX(), e.getY());
                     return true;
                 }
                 if (mode == MODE_PAN) {
@@ -510,6 +583,12 @@ public class TileCanvasView extends View {
                     invalidate();
                     return true;
                 }
+                if (mode == MODE_LINE) {
+                    lineX1 = clampCellX(cellX(e.getX()));
+                    lineY1 = clampCellY(cellY(e.getY()));
+                    invalidate();
+                    return true;
+                }
                 if (mode == MODE_SELECT) {
                     moveSelect(cellX(e.getX()), cellY(e.getY()));
                     return true;
@@ -523,6 +602,7 @@ public class TileCanvasView extends View {
             case MotionEvent.ACTION_UP:
                 if (mode == MODE_STROKE) finishStroke();
                 else if (mode == MODE_RECT) applyRect();
+                else if (mode == MODE_LINE) applyLine();
                 else if (mode == MODE_SELECT) finishSelect();
                 mode = MODE_NONE;
                 return true;
@@ -530,6 +610,7 @@ public class TileCanvasView extends View {
             case MotionEvent.ACTION_CANCEL:
                 if (mode == MODE_STROKE) finishStroke();
                 else if (mode == MODE_RECT) { rectX0 = rectX1 = rectY0 = rectY1 = -1; invalidate(); }
+                else if (mode == MODE_LINE) { lineX0 = lineX1 = lineY0 = lineY1 = -1; invalidate(); }
                 else if (mode == MODE_SELECT) finishSelect();
                 mode = MODE_NONE;
                 return true;
@@ -616,7 +697,7 @@ public class TileCanvasView extends View {
                     TileObject o = ol.objects.get(i);
                     if (o != null && o.x == col && o.y == row) { ol.objects.remove(i); removed = true; }
                 }
-                if (removed) { ensureEditStart(); invalidate(); }
+                if (removed) { ensureEditStart(); miniDirty = true; invalidate(); }
             } else if (sel != null && sel.isObject()) {
                 TileObject existing = doc.objectAt(col, row);
                 if (existing != null && sel.id.equals(existing.assetId)) return;
@@ -630,6 +711,7 @@ public class TileCanvasView extends View {
                 for (TileObject o : ol.objects) if (o != null && o.name != null) used.add(o.name);
                 while (used.contains(name)) name = base + "_" + n++;
                 ol.objects.add(new TileObject(name, sel.id, role, col, row));
+                miniDirty = true;
                 invalidate();
             }
             return;
@@ -651,9 +733,12 @@ public class TileCanvasView extends View {
         // tile layer
         if (erase) {
             String old = l.get(col, row, doc.width, doc.height);
-            if (old.isEmpty()) return;
+            int oldFlags = l.getFlags(col, row, doc.width, doc.height);
+            if (old.isEmpty() && oldFlags == 0) return;
             ensureEditStart();
             l.set(col, row, doc.width, doc.height, "");
+            l.setFlags(col, row, doc.width, doc.height, 0);
+            miniDirty = true;
             invalidate();
         } else {
             if (sel == null || sel.id.isEmpty()) {
@@ -661,9 +746,12 @@ public class TileCanvasView extends View {
                 return;
             }
             String old = l.get(col, row, doc.width, doc.height);
-            if (sel.id.equals(old)) return;
+            int oldFlags = l.getFlags(col, row, doc.width, doc.height);
+            if (sel.id.equals(old) && brushFlags == oldFlags) return;
             ensureEditStart();
             l.set(col, row, doc.width, doc.height, sel.id);
+            l.setFlags(col, row, doc.width, doc.height, brushFlags);
+            miniDirty = true;
             invalidate();
         }
     }
@@ -708,7 +796,12 @@ public class TileCanvasView extends View {
         }
         if (cells.isEmpty()) return;
         ensureEditStart();
-        for (int idx : cells) l.data.set(idx, target);
+        boolean tiles = l.isTiles();
+        for (int idx : cells) {
+            l.data.set(idx, target);
+            if (tiles && l.flags != null && idx >= 0 && idx < l.flags.size()) l.flags.set(idx, brushFlags);
+        }
+        miniDirty = true;
         editStarted = false;
         if (listener != null) listener.onEdited();
         invalidate();
@@ -717,6 +810,7 @@ public class TileCanvasView extends View {
     private void pickAt(int col, int row) {
         if (doc == null || col < 0 || row < 0 || col >= doc.width || row >= doc.height) return;
         String found = "";
+        int foundFlags = 0;
         TileObject o = doc.objectAt(col, row);
         if (o != null && o.assetId != null && !o.assetId.isEmpty()) found = o.assetId;
         if (found.isEmpty() && doc.layers != null) {
@@ -724,11 +818,16 @@ public class TileCanvasView extends View {
                 TileLayer l = doc.layers.get(i);
                 if (l == null || !l.isTiles() || !l.visible) continue;
                 String id = l.get(col, row, doc.width, doc.height);
-                if (!id.isEmpty()) { found = id; break; }
+                if (!id.isEmpty()) {
+                    found = id;
+                    foundFlags = l.getFlags(col, row, doc.width, doc.height);
+                    break;
+                }
             }
         }
         if (!found.isEmpty() && palette != null && palette.find(found) != null) {
             selectedAssetId = found;
+            brushFlags = foundFlags;
             if (listener != null) listener.onAssetPicked(found);
             invalidate();
         } else if (listener != null) {
@@ -755,67 +854,116 @@ public class TileCanvasView extends View {
                 invalidate();
                 return;
             }
-            TileLayer ol = doc.objectLayer();
-            if (ol == null) { invalidate(); return; }
-            boolean any = false;
-            for (int y = y0; y <= y1; y++) {
-                for (int x = x0; x <= x1; x++) {
-                    TileObject ex = doc.objectAt(x, y);
-                    if (ex != null && sel.id.equals(ex.assetId)) continue;
-                    ensureEditStart();
-                    if (ex != null) ol.objects.remove(ex);
-                    String role = sel.role == null ? "" : sel.role;
-                    String base = doc.name + "_" + (role.isEmpty() ? "obj" : role) + "_" + (ol.objects.size() + 1);
-                    String name = base;
-                    int n = 2;
-                    HashSet<String> used = new HashSet<>();
-                    for (TileObject oo : ol.objects) if (oo != null && oo.name != null) used.add(oo.name);
-                    while (used.contains(name)) name = base + "_" + n++;
-                    ol.objects.add(new TileObject(name, sel.id, role, x, y));
-                    any = true;
-                }
-            }
-            if (any) {
-                editStarted = false;
-                if (listener != null) listener.onEdited();
-            }
-            invalidate();
-            return;
-        }
-
-        if (l.isCollision()) {
             boolean any = false;
             for (int y = y0; y <= y1; y++)
                 for (int x = x0; x <= x1; x++)
-                    if (!"1".equals(l.get(x, y, doc.width, doc.height))) any = true;
-            if (!any) { invalidate(); return; }
-            ensureEditStart();
-            for (int y = y0; y <= y1; y++)
-                for (int x = x0; x <= x1; x++)
-                    l.set(x, y, doc.width, doc.height, "1");
-            editStarted = false;
-            if (listener != null) listener.onEdited();
-            invalidate();
+                    if (placeObjectAt(x, y, sel)) any = true;
+            finishAreaEdit(any);
             return;
         }
 
-        if (sel == null || sel.id.isEmpty()) {
-            if (listener != null) listener.onStatus(Tr.t("tm_hint_pick_tile", "Elige una tesela de la paleta"));
-            invalidate();
-            return;
-        }
         boolean any = false;
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
-                if (!sel.id.equals(l.get(x, y, doc.width, doc.height))) any = true;
-        if (!any) { invalidate(); return; }
+                if (paintCellAt(l, x, y, sel)) any = true;
+        if (!any && !l.isCollision() && (sel == null || sel.id.isEmpty()) && listener != null) {
+            listener.onStatus(Tr.t("tm_hint_pick_tile", "Elige una tesela de la paleta"));
+        }
+        finishAreaEdit(any);
+    }
+
+    private void applyLine() {
+        if (doc == null) { invalidate(); return; }
+        int x0 = clamp(lineX0, 0, doc.width - 1), y0 = clamp(lineY0, 0, doc.height - 1);
+        int x1 = clamp(lineX1, 0, doc.width - 1), y1 = clamp(lineY1, 0, doc.height - 1);
+        TileAsset sel = palette == null ? null : palette.find(selectedAssetId);
+        TileLayer l = doc.layer(activeLayer);
+        if (l == null) l = doc.layer(TileMapDoc.L_TERRAIN);
+        if (l == null) { invalidate(); return; }
+        ArrayList<int[]> cells = lineCells(x0, y0, x1, y1);
+
+        if (l.isObjects() || (sel != null && sel.isObject())) {
+            if (sel == null || !sel.isObject()) {
+                if (listener != null) listener.onStatus(Tr.t("tm_hint_pick_object", "Elige un asset con rol para colocar objetos"));
+                invalidate();
+                return;
+            }
+            boolean any = false;
+            for (int[] p : cells) if (placeObjectAt(p[0], p[1], sel)) any = true;
+            finishAreaEdit(any);
+            return;
+        }
+
+        boolean any = false;
+        for (int[] p : cells) if (paintCellAt(l, p[0], p[1], sel)) any = true;
+        if (!any && !l.isCollision() && (sel == null || sel.id.isEmpty()) && listener != null) {
+            listener.onStatus(Tr.t("tm_hint_pick_tile", "Elige una tesela de la paleta"));
+        }
+        finishAreaEdit(any);
+    }
+
+    /** Paints (or marks collision) a single cell of the active layer, returning true when it changed. */
+    private boolean paintCellAt(TileLayer l, int x, int y, TileAsset sel) {
+        if (l == null || doc == null) return false;
+        if (l.isCollision()) {
+            if ("1".equals(l.get(x, y, doc.width, doc.height))) return false;
+            ensureEditStart();
+            l.set(x, y, doc.width, doc.height, "1");
+            return true;
+        }
+        if (sel == null || sel.id.isEmpty()) return false;
+        String old = l.get(x, y, doc.width, doc.height);
+        if (sel.id.equals(old) && brushFlags == l.getFlags(x, y, doc.width, doc.height)) return false;
         ensureEditStart();
-        for (int y = y0; y <= y1; y++)
-            for (int x = x0; x <= x1; x++)
-                l.set(x, y, doc.width, doc.height, sel.id);
-        editStarted = false;
-        if (listener != null) listener.onEdited();
+        l.set(x, y, doc.width, doc.height, sel.id);
+        l.setFlags(x, y, doc.width, doc.height, brushFlags);
+        return true;
+    }
+
+    /** Places one object of the selected asset in a cell, replacing any object already there. */
+    private boolean placeObjectAt(int x, int y, TileAsset sel) {
+        if (doc == null || sel == null) return false;
+        TileLayer ol = doc.objectLayer();
+        if (ol == null) return false;
+        TileObject existing = doc.objectAt(x, y);
+        if (existing != null && sel.id.equals(existing.assetId)) return false;
+        ensureEditStart();
+        if (existing != null) ol.objects.remove(existing);
+        String role = sel.role == null ? "" : sel.role;
+        String base = doc.name + "_" + (role.isEmpty() ? "obj" : role) + "_" + (ol.objects.size() + 1);
+        String name = base;
+        int n = 2;
+        HashSet<String> used = new HashSet<>();
+        for (TileObject o : ol.objects) if (o != null && o.name != null) used.add(o.name);
+        while (used.contains(name)) name = base + "_" + n++;
+        ol.objects.add(new TileObject(name, sel.id, role, x, y));
+        return true;
+    }
+
+    private void finishAreaEdit(boolean changed) {
+        if (changed) {
+            miniDirty = true;
+            editStarted = false;
+            if (listener != null) listener.onEdited();
+        }
         invalidate();
+    }
+
+    /** Bresenham line between two cells (inclusive). */
+    private static ArrayList<int[]> lineCells(int x0, int y0, int x1, int y1) {
+        ArrayList<int[]> out = new ArrayList<>();
+        int dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+        int dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+        int err = dx + dy;
+        int guard = 0;
+        while (guard++ < 4096) {
+            out.add(new int[]{x0, y0});
+            if (x0 == x1 && y0 == y1) break;
+            int e2 = 2 * err;
+            if (e2 >= dy) { err += dy; x0 += sx; }
+            if (e2 <= dx) { err += dx; y0 += sy; }
+        }
+        return out;
     }
 
     // ---------------------------------------------------------------- selection / move
@@ -823,6 +971,7 @@ public class TileCanvasView extends View {
     private void clearSelection() {
         selCells.clear();
         moveOrig.clear();
+        moveOrigFlags.clear();
         movePlaced.clear();
         selObj = null;
         selectingObject = false;
@@ -872,6 +1021,7 @@ public class TileCanvasView extends View {
             long k = key(x, y);
             if (moveOrig.containsKey(k)) continue;
             moveOrig.put(k, id);
+            moveOrigFlags.put(k, l.getFlags(x, y, doc.width, doc.height));
             selCells.add(k);
             if (x < selMinX) selMinX = x;
             if (x > selMaxX) selMaxX = x;
@@ -919,17 +1069,23 @@ public class TileCanvasView extends View {
         dy = Math.max(minDy, Math.min(maxDy, dy));
         if (dx == curDx && dy == curDy) return;
         ensureEditStart();
-        for (long k : movePlaced) l.set(keyX(k), keyY(k), doc.width, doc.height, "");
+        for (long k : movePlaced) {
+            l.set(keyX(k), keyY(k), doc.width, doc.height, "");
+            l.setFlags(keyX(k), keyY(k), doc.width, doc.height, 0);
+        }
         movePlaced.clear();
         selCells.clear();
         for (HashMap.Entry<Long, String> en : moveOrig.entrySet()) {
             int nx = keyX(en.getKey()) + dx;
             int ny = keyY(en.getKey()) + dy;
             l.set(nx, ny, doc.width, doc.height, en.getValue());
+            Integer f = moveOrigFlags.get(en.getKey());
+            l.setFlags(nx, ny, doc.width, doc.height, f == null ? 0 : f);
             long nk = key(nx, ny);
             movePlaced.add(nk);
             selCells.add(nk);
         }
+        miniDirty = true;
         curDx = dx;
         curDy = dy;
         invalidate();
@@ -938,9 +1094,11 @@ public class TileCanvasView extends View {
     private void finishSelect() {
         if (editStarted) {
             editStarted = false;
+            miniDirty = true;
             if (listener != null) listener.onEdited();
         }
         moveOrig.clear();
+        moveOrigFlags.clear();
         movePlaced.clear();
         selectingObject = false;
         selObj = null;
@@ -1090,6 +1248,7 @@ public class TileCanvasView extends View {
             drawGrid(canvas, mapRect);
             drawSelection(canvas);
             drawRectPreview(canvas);
+            drawLinePreview(canvas);
             drawLabels(canvas);
         } else {
             drawPreview(canvas);
@@ -1108,6 +1267,7 @@ public class TileCanvasView extends View {
             shapePaint.setColor(0x1542E6A0);
             canvas.drawRect(mapRect, shapePaint);
         }
+        if (!preview) drawMinimap(canvas);
     }
 
     private void drawTileLayer(Canvas canvas, TileLayer l) {
@@ -1128,20 +1288,217 @@ public class TileCanvasView extends View {
                 int variant = a.autotile ? doc.autotileMask(l, x, y, id) : -1;
                 Bitmap bmp = TileMapIO.regionBitmap(projectPath, a, variant);
                 float dx = cellScreenX(x), dy = cellScreenY(y);
-                RectF dst = new RectF(dx, dy, dx + cw + 0.6f, dy + ch + 0.6f);
                 if (bmp != null) {
-                    Rect src = new Rect(0, 0, bmp.getWidth(), bmp.getHeight());
-                    canvas.drawBitmap(bmp, src, dst, tilePaint);
+                    drawTileBitmap(canvas, bmp, dx, dy, cw, ch, l.getFlags(x, y, w, h));
                 } else {
+                    tmpDst.set(dx, dy, dx + cw + 0.6f, dy + ch + 0.6f);
                     shapePaint.setColor(0xFF2A3138);
-                    canvas.drawRect(dst, shapePaint);
+                    canvas.drawRect(tmpDst, shapePaint);
                     linePaint.setStyle(Paint.Style.STROKE);
                     linePaint.setStrokeWidth(1f);
                     linePaint.setColor(0x66FF8A80);
-                    canvas.drawRect(dst, linePaint);
+                    canvas.drawRect(tmpDst, linePaint);
                 }
             }
         }
+    }
+
+    /** Draws one tile bitmap into a cell, applying mirror / rotation about the cell centre. */
+    private void drawTileBitmap(Canvas canvas, Bitmap bmp, float dx, float dy, float cw, float ch, int flags) {
+        int f = TileXform.normalize(flags);
+        srcRect.set(0, 0, bmp.getWidth(), bmp.getHeight());
+        if (f == 0) {
+            tmpDst.set(dx, dy, dx + cw + 0.6f, dy + ch + 0.6f);
+            canvas.drawBitmap(bmp, srcRect, tmpDst, tilePaint);
+            return;
+        }
+        canvas.save();
+        canvas.clipRect(dx, dy, dx + cw, dy + ch);
+        canvas.translate(dx + cw * 0.5f, dy + ch * 0.5f);
+        int rot = TileXform.rotation(f);
+        if (rot != 0) canvas.rotate(rot * 90f);
+        if (TileXform.flipV(f)) canvas.scale(1f, -1f);
+        if (TileXform.flipH(f)) canvas.scale(-1f, 1f);
+        canvas.translate(-cw * 0.5f, -ch * 0.5f);
+        tmpDst.set(0f, 0f, cw + 0.6f, ch + 0.6f);
+        canvas.drawBitmap(bmp, srcRect, tmpDst, tilePaint);
+        canvas.restore();
+    }
+
+    // ---------------------------------------------------------------- minimap
+
+    private void ensureMinimapBitmap() {
+        if (doc == null) { mini = null; return; }
+        if (!miniDirty && mini != null) return;
+        miniDirty = false;
+        float aspect = (float) doc.width / Math.max(1, doc.height);
+        int bw, bh;
+        if (aspect >= 1f) {
+            bw = 128;
+            bh = Math.max(8, Math.round(128 / aspect));
+        } else {
+            bh = 128;
+            bw = Math.max(8, Math.round(128 * aspect));
+        }
+        if (mini == null || mini.getWidth() != bw || mini.getHeight() != bh) {
+            if (mini != null) mini.recycle();
+            try {
+                mini = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+            } catch (Throwable t) {
+                mini = null;
+                return;
+            }
+        }
+        Canvas c = new Canvas(mini);
+        c.drawColor(parseColor(doc.background, 0xFF1B3A42));
+        float sx = (float) bw / Math.max(1, doc.width);
+        float sy = (float) bh / Math.max(1, doc.height);
+        int stepX = Math.max(1, doc.width / Math.max(1, bw));
+        int stepY = Math.max(1, doc.height / Math.max(1, bh));
+        miniPaint.setStyle(Paint.Style.FILL);
+
+        // tiles: the topmost visible layer wins so the silhouette matches the canvas
+        for (int y = 0; y < doc.height; y += stepY) {
+            for (int x = 0; x < doc.width; x += stepX) {
+                String id = "";
+                if (doc.layers != null) {
+                    for (int i = doc.layers.size() - 1; i >= 0; i--) {
+                        TileLayer l = doc.layers.get(i);
+                        if (l == null || !l.isTiles() || !l.visible) continue;
+                        String v = l.get(x, y, doc.width, doc.height);
+                        if (!v.isEmpty()) { id = v; break; }
+                    }
+                }
+                if (id.isEmpty()) continue;
+                miniPaint.setColor(miniAssetColor(id));
+                c.drawRect(x * sx, y * sy, (x + stepX) * sx + 0.6f, (y + stepY) * sy + 0.6f, miniPaint);
+            }
+        }
+
+        // manual collision cells
+        TileLayer col = doc.layer(TileMapDoc.L_COLLISION);
+        if (col != null && col.visible) {
+            miniPaint.setColor(0xB3FF5252);
+            for (int y = 0; y < doc.height; y += stepY) {
+                for (int x = 0; x < doc.width; x += stepX) {
+                    if ("1".equals(col.get(x, y, doc.width, doc.height)))
+                        c.drawRect(x * sx, y * sy, (x + stepX) * sx + 0.6f, (y + stepY) * sy + 0.6f, miniPaint);
+                }
+            }
+        }
+
+        // objects as role coloured dots
+        ArrayList<TileObject> objs = doc.objects();
+        float dot = Math.max(1.6f, sx * 1.1f);
+        for (TileObject o : objs) {
+            if (o == null) continue;
+            TileAsset a = palette == null ? null : palette.find(o.assetId);
+            String role = o.role == null || o.role.isEmpty() ? (a != null ? a.role : "") : o.role;
+            miniPaint.setColor(roleColor(role));
+            c.drawCircle((o.x + 0.5f) * sx, (o.y + 0.5f) * sy, dot, miniPaint);
+        }
+    }
+
+    private int miniAssetColor(String id) {
+        Integer cached = miniColors.get(id);
+        if (cached != null) return cached;
+        int color = 0xFF3C4A55;
+        TileAsset a = palette == null ? null : palette.find(id);
+        if (a != null) {
+            Bitmap b = TileMapIO.regionBitmap(projectPath, a, a.autotile ? 0 : -1);
+            if (b != null) color = averageColor(b);
+        }
+        miniColors.put(id, color);
+        return color;
+    }
+
+    private static int averageColor(Bitmap b) {
+        if (b == null) return 0xFF3C4A55;
+        int w = b.getWidth(), h = b.getHeight();
+        if (w <= 0 || h <= 0) return 0xFF3C4A55;
+        int stepX = Math.max(1, w / 8), stepY = Math.max(1, h / 8);
+        long r = 0, g = 0, bl = 0, n = 0;
+        for (int y = 0; y < h; y += stepY) {
+            for (int x = 0; x < w; x += stepX) {
+                int p;
+                try {
+                    p = b.getPixel(x, y);
+                } catch (Throwable t) {
+                    continue;
+                }
+                if (((p >>> 24) & 0xFF) < 32) continue;
+                r += (p >> 16) & 0xFF;
+                g += (p >> 8) & 0xFF;
+                bl += p & 0xFF;
+                n++;
+            }
+        }
+        if (n == 0) return 0xFF3C4A55;
+        int rr = (int) (r / n), gg = (int) (g / n), bb = (int) (bl / n);
+        if (rr + gg + bb < 96) {
+            rr = Math.min(255, rr + 34);
+            gg = Math.min(255, gg + 34);
+            bb = Math.min(255, bb + 34);
+        }
+        return 0xFF000000 | (rr << 16) | (gg << 8) | bb;
+    }
+
+    private void drawMinimap(Canvas canvas) {
+        if (doc == null) { miniRect.setEmpty(); return; }
+        float mapW = mapScreenW(), mapH = mapScreenH();
+        boolean fullyVisible = originX >= 0f && originY >= 0f
+                && originX + mapW <= getWidth() && originY + mapH <= getHeight();
+        if (fullyVisible || getWidth() <= 0 || getHeight() <= 0) { miniRect.setEmpty(); return; }
+        float maxW = Math.min(dp(132), getWidth() * 0.32f);
+        float maxH = Math.min(dp(98), Math.min(getHeight() * 0.32f, getHeight() - dp(150)));
+        if (maxW < dp(44) || maxH < dp(32)) { miniRect.setEmpty(); return; }
+        float aspect = (float) doc.width / Math.max(1, doc.height);
+        float mw = maxW, mh = mw / aspect;
+        if (mh > maxH) { mh = maxH; mw = mh * aspect; }
+        mw = Math.max(dp(30), mw);
+        mh = Math.max(dp(24), mh);
+        float left = getWidth() - mw - dp(8);
+        float top = dp(46);
+        miniRect.set(left, top, left + mw, top + mh);
+
+        ensureMinimapBitmap();
+        if (mini != null && !mini.isRecycled()) {
+            srcRect.set(0, 0, mini.getWidth(), mini.getHeight());
+            canvas.drawBitmap(mini, srcRect, miniRect, tilePaint);
+        }
+
+        linePaint.setStyle(Paint.Style.STROKE);
+        linePaint.setStrokeWidth(Math.max(1f, dp(1f)));
+        linePaint.setColor(0xCC49C7D4);
+        canvas.drawRect(miniRect, linePaint);
+
+        float fx0 = clamp(-originX / Math.max(1f, mapW), 0f, 1f);
+        float fy0 = clamp(-originY / Math.max(1f, mapH), 0f, 1f);
+        float fx1 = clamp((getWidth() - originX) / Math.max(1f, mapW), 0f, 1f);
+        float fy1 = clamp((getHeight() - originY) / Math.max(1f, mapH), 0f, 1f);
+        float vx0 = miniRect.left + fx0 * miniRect.width();
+        float vy0 = miniRect.top + fy0 * miniRect.height();
+        float vx1 = miniRect.left + Math.max(fx0, fx1) * miniRect.width();
+        float vy1 = miniRect.top + Math.max(fy0, fy1) * miniRect.height();
+        shapePaint.setStyle(Paint.Style.FILL);
+        shapePaint.setColor(0x2642E6A0);
+        canvas.drawRect(vx0, vy0, vx1, vy1, shapePaint);
+        linePaint.setStrokeWidth(Math.max(1.2f, dp(1.2f)));
+        linePaint.setColor(0xFF42E6A0);
+        canvas.drawRect(vx0, vy0, vx1, vy1, linePaint);
+    }
+
+    private void centerOnMinimap(float screenX, float screenY) {
+        if (doc == null || miniRect.isEmpty()) return;
+        float fx = clamp((screenX - miniRect.left) / Math.max(1f, miniRect.width()), 0f, 1f);
+        float fy = clamp((screenY - miniRect.top) / Math.max(1f, miniRect.height()), 0f, 1f);
+        originX = getWidth() * 0.5f - fx * mapScreenW();
+        originY = getHeight() * 0.5f - fy * mapScreenH();
+        float margin = dp(48);
+        originX = clamp(originX, -mapScreenW() + margin, getWidth() - margin);
+        originY = clamp(originY, -mapScreenH() + margin, getHeight() - margin);
+        fitPending = false;
+        invalidate();
     }
 
     private void drawCollision(Canvas canvas) {
@@ -1314,8 +1671,25 @@ public class TileCanvasView extends View {
         canvas.drawRect(r, linePaint);
     }
 
-    private void drawPreview(Canvas canvas) {
-        if (doc == null) return;
+    private void drawLinePreview(Canvas canvas) {
+        if (mode != MODE_LINE || lineX0 < 0 || doc == null) return;
+        int x0 = clamp(lineX0, 0, doc.width - 1), y0 = clamp(lineY0, 0, doc.height - 1);
+        int x1 = clamp(lineX1, 0, doc.width - 1), y1 = clamp(lineY1, 0, doc.height - 1);
+        ArrayList<int[]> cells = lineCells(x0, y0, x1, y1);
+        float cw = cellScreenW(), ch = cellScreenH();
+        for (int[] p : cells) {
+            RectF r = new RectF(cellScreenX(p[0]), cellScreenY(p[1]), cellScreenX(p[0]) + cw, cellScreenY(p[1]) + ch);
+            shapePaint.setStyle(Paint.Style.FILL);
+            shapePaint.setColor(0x3342E6A0);
+            canvas.drawRect(r, shapePaint);
+            linePaint.setStyle(Paint.Style.STROKE);
+            linePaint.setStrokeWidth(Math.max(1f, dp(1f)));
+            linePaint.setColor(0xCC42E6A0);
+            canvas.drawRect(r, linePaint);
+        }
+    }
+
+    private void drawPreview(Canvas canvas) {        if (doc == null) return;
         float mapPxH = doc.height * doc.tileH;
         // player
         float left = originX + playerX * scale;
