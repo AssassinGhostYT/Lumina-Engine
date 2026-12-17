@@ -473,7 +473,9 @@ public class ModelStudioPanel implements PanelHost.Panel {
         if (com.lumina.engine.runtime.d3.ModelFormats.isRaw(name)) {
             // Converted output + the .obj bridge used by the .pskx / .psk importer.
             new File(dir, base + ".glb").delete();
+            new File(dir, base + ".glb.opt").delete();
             new File(dir, base + ".assimp.glb").delete();
+            new File(dir, base + ".assimp.glb.opt").delete();
             new File(dir, base + ".glb.texture").delete();
             if (com.lumina.engine.runtime.d3.ModelFormats.isPskx(name)) new File(dir, base + ".obj").delete();
         }
