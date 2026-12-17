@@ -34,6 +34,22 @@ public class Object3DDef extends ItemDef {
 	public boolean Keep_Model_Material = true;
 	public boolean Unlit = false, Double_Sided = false;
 
+	// ---- per-side textures (CUBE only: false = one texture for all sides, true = one texture for each side)
+	/** Cube: false = one texture for all sides, true = a different texture / transform for each side. */
+	public boolean Texture_Per_Side = false;
+	/** One texture per side, "" falls back to Texture. */
+	public String Top_Texture = "", Bottom_Texture = "", Front_Texture = "", Back_Texture = "", Left_Texture = "", Right_Texture = "";
+	/** Mirror the side texture horizontally / vertically. */
+	public boolean Top_Flip_H = false, Top_Flip_V = false, Bottom_Flip_H = false, Bottom_Flip_V = false;
+	public boolean Front_Flip_H = false, Front_Flip_V = false, Back_Flip_H = false, Back_Flip_V = false;
+	public boolean Left_Flip_H = false, Left_Flip_V = false, Right_Flip_H = false, Right_Flip_V = false;
+	/** Side texture rotation in degrees (0, 90, 180, 270 clockwise). */
+	public float Top_Rotation = 0, Bottom_Rotation = 0, Front_Rotation = 0, Back_Rotation = 0, Left_Rotation = 0, Right_Rotation = 0;
+	/** Side texture repeat / tiling (1 = once). */
+	public float Top_Repeat_X = 1, Top_Repeat_Y = 1, Bottom_Repeat_X = 1, Bottom_Repeat_Y = 1;
+	public float Front_Repeat_X = 1, Front_Repeat_Y = 1, Back_Repeat_X = 1, Back_Repeat_Y = 1;
+	public float Left_Repeat_X = 1, Left_Repeat_Y = 1, Right_Repeat_X = 1, Right_Repeat_Y = 1;
+
 	// ---- rendering
 	public boolean Cast_Shadows = true, Receive_Shadows = true, Outline = false, Static_Object = false, Billboard = false;
 	public String Outline_Color = "#FFFFFF";

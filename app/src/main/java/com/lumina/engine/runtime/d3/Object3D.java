@@ -58,6 +58,8 @@ public class Object3D extends Actor implements PlayerItem {
 	Water3D.WaterAttribute water;
 	UserShader.Program program;
 	Terrain3D terrain;
+	/** Per-side cube model generated for this element (null for shared shapes / models). */
+	private Model ownedModel;
 	public boolean outline;
 	public final Color outlineColor = new Color(Color.WHITE);
 	public float outlineWidth = 0.03f;
@@ -139,6 +141,8 @@ public class Object3D extends Actor implements PlayerItem {
 	/** (Re)builds the model and its look from the definition (editor: after a property change). */
 	public void buildModel() {
 		Terrain3D oldTerrain = terrain;
+		Model oldOwned = ownedModel;
+		ownedModel = null;
 		instance = null;
 		lowInstance = null;
 		anim = null;
@@ -186,13 +190,28 @@ public class Object3D extends Actor implements PlayerItem {
 			instance = null;
 		} else {
 			if (!Shapes3D.isShape(shape)) shape = Shapes3D.CUBE;
-			instance = new ModelInstance(Shapes3D.get(shape, detail, (int) def.Steps));
-			if (def.LOD_Distance > 0 && detail > 0) lowInstance = new ModelInstance(Shapes3D.get(shape, 0, (int) def.Steps));
+			if (Shapes3D.CUBE.equals(shape) && def.Texture_Per_Side) {
+				boolean[] flipH = {def.Top_Flip_H, def.Bottom_Flip_H, def.Front_Flip_H, def.Back_Flip_H, def.Left_Flip_H, def.Right_Flip_H};
+				boolean[] flipV = {def.Top_Flip_V, def.Bottom_Flip_V, def.Front_Flip_V, def.Back_Flip_V, def.Left_Flip_V, def.Right_Flip_V};
+				int[] turns = {quarterTurns(def.Top_Rotation), quarterTurns(def.Bottom_Rotation), quarterTurns(def.Front_Rotation),
+						quarterTurns(def.Back_Rotation), quarterTurns(def.Left_Rotation), quarterTurns(def.Right_Rotation)};
+				ownedModel = Shapes3D.perSideCube(flipH, flipV, turns);
+				instance = new ModelInstance(ownedModel);
+			} else {
+				instance = new ModelInstance(Shapes3D.get(shape, detail, (int) def.Steps));
+				if (def.LOD_Distance > 0 && detail > 0) lowInstance = new ModelInstance(Shapes3D.get(shape, 0, (int) def.Steps));
+			}
 		}
 		if (oldTerrain != null && oldTerrain.model != null) {
 			// a MESH body reads the old terrain's vertices: remove it before freeing them (setShape / setModel rebuild it)
 			if (rigid != null && world != null) world.physics().removeBody(this);
 			oldTerrain.model.dispose();
+		}
+		if (oldOwned != null) {
+			try {
+				oldOwned.dispose();
+			} catch (Throwable ignored) {
+			}
 		}
 		applyLook();
 		if (anim != null && def.Animation != null && def.Animation.length() > 0)
@@ -200,7 +219,12 @@ public class Object3D extends Actor implements PlayerItem {
 		transformDirty = true;
 	}
 
-	/** Frees what this element owns alone (the terrain mesh). Its body must be gone already. */
+	private static int quarterTurns(float degrees) {
+		int q = Math.round(degrees / 90f);
+		return ((q % 4) + 4) % 4;
+	}
+
+	/** Frees what this element owns alone (the terrain mesh, a per-side cube model). Its body must be gone already. */
 	void disposeOwned() {
 		if (terrain != null && terrain.model != null) {
 			try {
@@ -208,6 +232,13 @@ public class Object3D extends Actor implements PlayerItem {
 			} catch (Throwable ignored) {
 			}
 			terrain.model = null;
+		}
+		if (ownedModel != null) {
+			try {
+				ownedModel.dispose();
+			} catch (Throwable ignored) {
+			}
+			ownedModel = null;
 		}
 	}
 
@@ -232,10 +263,36 @@ public class Object3D extends Actor implements PlayerItem {
 		look.doubleSided = def.Double_Sided || Shapes3D.TORUS.equals(shape) || Shapes3D.QUAD.equals(shape) || Shapes3D.DISC.equals(shape) || Shapes3D.PLANE.equals(shape);
 		boolean model = "MODEL".equals(shape);
 		look.tintModel = model && !"#FFFFFF".equalsIgnoreCase(def.Color) && !"#FFFFFFFF".equalsIgnoreCase(def.Color);
-		Materials3D.apply(instance, look, !model || !def.Keep_Model_Material);
-		if (lowInstance != null) Materials3D.apply(lowInstance, look, true);
+		if (def.Texture_Per_Side && Shapes3D.CUBE.equals(shape)) {
+			applyPerSideLook(look);
+		} else {
+			Materials3D.apply(instance, look, !model || !def.Keep_Model_Material);
+			if (lowInstance != null) Materials3D.apply(lowInstance, look, true);
+		}
 		if (def.Shader != null && def.Shader.length() > 0) setShader(def.Shader, def.Shader_Params);
 		else program = null;
+	}
+
+	/** Per-side cube: every face has its own texture ("" falls back to Texture), repeat and global look options. */
+	private void applyPerSideLook(Materials3D.Look base) {
+		String[] paths = {def.Top_Texture, def.Bottom_Texture, def.Front_Texture, def.Back_Texture, def.Left_Texture, def.Right_Texture};
+		float[] repX = {def.Top_Repeat_X, def.Bottom_Repeat_X, def.Front_Repeat_X, def.Back_Repeat_X, def.Left_Repeat_X, def.Right_Repeat_X};
+		float[] repY = {def.Top_Repeat_Y, def.Bottom_Repeat_Y, def.Front_Repeat_Y, def.Back_Repeat_Y, def.Left_Repeat_Y, def.Right_Repeat_Y};
+		for (int i = 0; i < Shapes3D.SIDES.length; i++) {
+			Material mat = instance.getMaterial(Shapes3D.SIDES[i]);
+			if (mat == null) continue;
+			Materials3D.Look look = base.copy();
+			String path = paths[i] == null ? "" : paths[i];
+			if (path.length() == 0) path = def.Texture == null ? "" : def.Texture;
+			float rx = repX[i], ry = repY[i];
+			boolean repeat = rx != 1f || ry != 1f;
+			look.texture = Assets3D.texture(path, repeat);
+			look.normalMap = Assets3D.texture(def.Normal_Map, repeat);
+			look.rma = Assets3D.rmaTexture(def.RMA_Map, repeat);
+			look.repeatX = rx;
+			look.repeatY = ry;
+			Materials3D.applyMaterial(mat, look, true);
+		}
 	}
 
 	// ------------------------------------------------------------------ physics

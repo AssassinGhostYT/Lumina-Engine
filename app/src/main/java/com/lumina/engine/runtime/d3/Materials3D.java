@@ -46,53 +46,56 @@ public final class Materials3D {
 
 	/** Look of a primitive / terrain (replace = also for models that don't keep their own material). */
 	public static void apply(ModelInstance mi, Look look, boolean replace) {
-		for (Material mat : mi.materials) {
-			if (!replace) {
-				// Keep the model's material, but an explicitly assigned texture / normal / RMA still overrides
-				// only that slot: "Keep Model Material" keeps the imported maps the user did not replace.
-				if (look.opacity < 1f) setOpacity(mat, look.opacity);
-				if (look.doubleSided) mat.set(IntAttribute.createCullFace(0));
-				if (look.tintModel && look.color != null) {
-					ColorAttribute d = (ColorAttribute) mat.get(ColorAttribute.Diffuse);
-					if (d != null) d.color.mul(look.color);
-				}
-				if (look.texture != null) setTexture(mat, look.texture, look.repeatX, look.repeatY);
-				if (look.normalMap != null) setNormalMap(mat, look.normalMap, look.repeatX, look.repeatY);
-				if (look.rma != null) setRma(mat, look.rma, look.repeatX, look.repeatY);
-				continue;
-			}
-			Color c = look.color == null ? Color.WHITE : look.color;
-			mat.set(ColorAttribute.createDiffuse(c));
-			mat.set(PBRColorAttribute.createBaseColorFactor(c));
-			if (look.rma == null) {
-				mat.set(PBRFloatAttribute.createMetallic(look.metallic));
-				mat.set(PBRFloatAttribute.createRoughness(look.roughness));
-			}
-			float spec = (1f - look.roughness) * 0.6f + look.metallic * 0.3f;
-			mat.set(ColorAttribute.createSpecular(spec, spec, spec, 1f));
-			mat.set(FloatAttribute.createShininess(Math.max(1f, look.shininess)));
-			if (look.texture != null) setTexture(mat, look.texture, look.repeatX, look.repeatY);
-			else mat.remove(TextureAttribute.Diffuse);
-			if (look.normalMap != null) setNormalMap(mat, look.normalMap, look.repeatX, look.repeatY);
-			else mat.remove(PBRTextureAttribute.NormalTexture);
-			if (look.rma != null) setRma(mat, look.rma, look.repeatX, look.repeatY);
-			else {
-				mat.remove(PBRTextureAttribute.MetallicRoughnessTexture);
-				mat.remove(PBRTextureAttribute.OcclusionTexture);
-			}
-			if (look.emissive != null && (look.emissive.r + look.emissive.g + look.emissive.b) > 0.001f) {
-				Color e = new Color(look.emissive).mul(look.emissiveIntensity);
-				e.a = 1f;
-				mat.set(ColorAttribute.createEmissive(e));
-				mat.set(PBRColorAttribute.createEmissive(e));
-			} else {
-				mat.remove(ColorAttribute.Emissive);
-				mat.remove(PBRColorAttribute.Emissive);
-			}
-			setOpacity(mat, look.opacity);
+		for (Material mat : mi.materials) applyMaterial(mat, look, replace);
+	}
+
+	/** Applies the look to one material (also used face by face for per-side cube textures). */
+	public static void applyMaterial(Material mat, Look look, boolean replace) {
+		if (!replace) {
+			// Keep the model's material, but an explicitly assigned texture / normal / RMA still overrides
+			// only that slot: "Keep Model Material" keeps the imported maps the user did not replace.
+			if (look.opacity < 1f) setOpacity(mat, look.opacity);
 			if (look.doubleSided) mat.set(IntAttribute.createCullFace(0));
-			else mat.remove(IntAttribute.CullFace);
+			if (look.tintModel && look.color != null) {
+				ColorAttribute d = (ColorAttribute) mat.get(ColorAttribute.Diffuse);
+				if (d != null) d.color.mul(look.color);
+			}
+			if (look.texture != null) setTexture(mat, look.texture, look.repeatX, look.repeatY);
+			if (look.normalMap != null) setNormalMap(mat, look.normalMap, look.repeatX, look.repeatY);
+			if (look.rma != null) setRma(mat, look.rma, look.repeatX, look.repeatY);
+			return;
 		}
+		Color c = look.color == null ? Color.WHITE : look.color;
+		mat.set(ColorAttribute.createDiffuse(c));
+		mat.set(PBRColorAttribute.createBaseColorFactor(c));
+		if (look.rma == null) {
+			mat.set(PBRFloatAttribute.createMetallic(look.metallic));
+			mat.set(PBRFloatAttribute.createRoughness(look.roughness));
+		}
+		float spec = (1f - look.roughness) * 0.6f + look.metallic * 0.3f;
+		mat.set(ColorAttribute.createSpecular(spec, spec, spec, 1f));
+		mat.set(FloatAttribute.createShininess(Math.max(1f, look.shininess)));
+		if (look.texture != null) setTexture(mat, look.texture, look.repeatX, look.repeatY);
+		else mat.remove(TextureAttribute.Diffuse);
+		if (look.normalMap != null) setNormalMap(mat, look.normalMap, look.repeatX, look.repeatY);
+		else mat.remove(PBRTextureAttribute.NormalTexture);
+		if (look.rma != null) setRma(mat, look.rma, look.repeatX, look.repeatY);
+		else {
+			mat.remove(PBRTextureAttribute.MetallicRoughnessTexture);
+			mat.remove(PBRTextureAttribute.OcclusionTexture);
+		}
+		if (look.emissive != null && (look.emissive.r + look.emissive.g + look.emissive.b) > 0.001f) {
+			Color e = new Color(look.emissive).mul(look.emissiveIntensity);
+			e.a = 1f;
+			mat.set(ColorAttribute.createEmissive(e));
+			mat.set(PBRColorAttribute.createEmissive(e));
+		} else {
+			mat.remove(ColorAttribute.Emissive);
+			mat.remove(PBRColorAttribute.Emissive);
+		}
+		setOpacity(mat, look.opacity);
+		if (look.doubleSided) mat.set(IntAttribute.createCullFace(0));
+		else mat.remove(IntAttribute.CullFace);
 	}
 
 	private static void setTexture(Material mat, Texture texture, float repeatX, float repeatY) {
@@ -148,5 +151,25 @@ public final class Materials3D {
 		public Texture texture, normalMap, rma;
 		public float repeatX = 1, repeatY = 1, opacity = 1, metallic = 0, roughness = 0.8f, emissiveIntensity = 1, shininess = 16;
 		public boolean doubleSided, tintModel;
+
+		/** Independent copy (per-side cube faces start from the element's look and change texture / repeat). */
+		public Look copy() {
+			Look l = new Look();
+			l.color = color == null ? new Color(Color.WHITE) : new Color(color);
+			l.emissive = emissive == null ? null : new Color(emissive);
+			l.texture = texture;
+			l.normalMap = normalMap;
+			l.rma = rma;
+			l.repeatX = repeatX;
+			l.repeatY = repeatY;
+			l.opacity = opacity;
+			l.metallic = metallic;
+			l.roughness = roughness;
+			l.emissiveIntensity = emissiveIntensity;
+			l.shininess = shininess;
+			l.doubleSided = doubleSided;
+			l.tintModel = tintModel;
+			return l;
+		}
 	}
 }

@@ -11,5 +11,11 @@
  "Collider": "AUTO,BOX,SPHERE,CAPSULE,CYLINDER,CONE,MESH,CONVEX",
  "Water Quality": "AUTO,LOW,MEDIUM,HIGH",
  "Light Kind": "POINT,SPOT,DIRECTIONAL",
- "Follow Mode": "NONE,THIRD_PERSON,FIRST_PERSON,ORBIT,TOP_DOWN,SIDE,LOOK_AT"
+ "Follow Mode": "NONE,THIRD_PERSON,FIRST_PERSON,ORBIT,TOP_DOWN,SIDE,LOOK_AT",
+ "Top Rotation": "0,90,180,270",
+ "Bottom Rotation": "0,90,180,270",
+ "Front Rotation": "0,90,180,270",
+ "Back Rotation": "0,90,180,270",
+ "Left Rotation": "0,90,180,270",
+ "Right Rotation": "0,90,180,270"
 }
