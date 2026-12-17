@@ -59,7 +59,10 @@ final class PrimitiveGeometry {
 
     /** Box used to highlight the selected object (slightly padded so flat shapes stay visible). */
     static float[] selectionBox(StudioPrimitive primitive) {
-        float[] b = bounds(primitive);
+        return selectionBox(bounds(primitive));
+    }
+
+    static float[] selectionBox(float[] b) {
         float pad = 0.04f;
         float x0 = b[0] - pad, y0 = b[1] - pad, z0 = b[2] - pad;
         float x1 = b[3] + pad, y1 = b[4] + pad, z1 = b[5] + pad;

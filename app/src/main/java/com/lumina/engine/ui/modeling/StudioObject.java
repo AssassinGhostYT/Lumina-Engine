@@ -8,6 +8,10 @@ final class StudioObject {
     float rotX, rotY, rotZ;
     float sx = 1f, sy = 1f, sz = 1f;
     final float r, g, b;
+    /** Editable topology, created lazily when the mesh is inspected or edited. */
+    EditableMesh mesh;
+    /** True when mesh positions differ from the primitive defaults and must be saved. */
+    boolean meshEdited;
 
     StudioObject(StudioPrimitive primitive, float x, float y, float z) {
         this.primitive = primitive;
@@ -27,7 +31,60 @@ final class StudioObject {
         o.sx = sx;
         o.sy = sy;
         o.sz = sz;
+        if (mesh != null) {
+            o.mesh = mesh.copy();
+            o.meshEdited = meshEdited;
+        }
         return o;
+    }
+
+    EditableMesh ensureMesh() {
+        if (mesh == null && !primitive.wire) {
+            mesh = EditableMesh.fromPrimitive(primitive, null);
+        }
+        return mesh;
+    }
+
+    /** Replaces vertex positions from a saved scene, rejecting malformed data. */
+    void setMeshPositions(float[] positions) {
+        if (positions == null || primitive.wire) return;
+        for (float value : positions) {
+            if (!Float.isFinite(value)) return;
+        }
+        EditableMesh candidate = EditableMesh.fromPrimitive(primitive, positions);
+        if (candidate == null || candidate.positions.length != positions.length) return;
+        mesh = candidate;
+        meshEdited = true;
+        mesh.revision = 1;
+    }
+
+    float[] worldToLocal(float wx, float wy, float wz) {
+        float[] rot = rotationMatrix();
+        float px = wx - x, py = wy - y, pz = wz - z;
+        return new float[]{
+                (rot[0] * px + rot[1] * py + rot[2] * pz) / sx,
+                (rot[4] * px + rot[5] * py + rot[6] * pz) / sy,
+                (rot[8] * px + rot[9] * py + rot[10] * pz) / sz
+        };
+    }
+
+    float[] worldDirectionToLocal(float dx, float dy, float dz) {
+        float[] rot = rotationMatrix();
+        return new float[]{
+                (rot[0] * dx + rot[1] * dy + rot[2] * dz) / sx,
+                (rot[4] * dx + rot[5] * dy + rot[6] * dz) / sy,
+                (rot[8] * dx + rot[9] * dy + rot[10] * dz) / sz
+        };
+    }
+
+    float[] localToWorld(float lx, float ly, float lz) {
+        float[] rot = rotationMatrix();
+        float ax = lx * sx, ay = ly * sy, az = lz * sz;
+        return new float[]{
+                rot[0] * ax + rot[4] * ay + rot[8] * az + x,
+                rot[1] * ax + rot[5] * ay + rot[9] * az + y,
+                rot[2] * ax + rot[6] * ay + rot[10] * az + z
+        };
     }
 
     float[] rotationMatrix() {
@@ -64,6 +121,16 @@ final class StudioObject {
      */
     float intersectRay(float ox, float oy, float oz, float dx, float dy, float dz) {
         float[] rot = rotationMatrix();
+        if (meshEdited && mesh != null) {
+            float px = ox - x, py = oy - y, pz = oz - z;
+            float lox = (rot[0] * px + rot[1] * py + rot[2] * pz) / sx;
+            float loy = (rot[4] * px + rot[5] * py + rot[6] * pz) / sy;
+            float loz = (rot[8] * px + rot[9] * py + rot[10] * pz) / sz;
+            float ldx = (rot[0] * dx + rot[1] * dy + rot[2] * dz) / sx;
+            float ldy = (rot[4] * dx + rot[5] * dy + rot[6] * dz) / sy;
+            float ldz = (rot[8] * dx + rot[9] * dy + rot[10] * dz) / sz;
+            return mesh.intersectRay(lox, loy, loz, ldx, ldy, ldz);
+        }
         float px = ox - x, py = oy - y, pz = oz - z;
 
         // Inverse rotation is the transpose of rot. In column-major storage the transpose

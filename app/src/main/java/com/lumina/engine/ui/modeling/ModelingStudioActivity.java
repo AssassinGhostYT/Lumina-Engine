@@ -35,7 +35,8 @@ import java.util.function.Supplier;
 
 /**
  * Full-screen modeling studio: empty 3D scene with floor grid and axes, orbit/pan/zoom camera,
- * selection and transform tools, and the Add menu with search and compact categories.
+ * object selection and transforms, mesh edit mode (vertex, edge and face), scene files and the
+ * Add menu with search and compact categories.
  */
 public class ModelingStudioActivity extends AppCompatActivity {
     private static final int GL_BACKGROUND = 0xFF14171B;
@@ -48,20 +49,30 @@ public class ModelingStudioActivity extends AppCompatActivity {
     private TextView gestureHint;
     private LinearLayout gridButton;
     private LinearLayout transformBar;
+    private LinearLayout editBar;
+    private LinearLayout editButtonChip;
+    private LinearLayout duplicateButton;
+    private LinearLayout deleteButton;
     private AddMenuOverlay addMenu;
 
     private final HashMap<StudioTransform.Mode, LinearLayout> modeButtons = new HashMap<>();
     private final HashMap<StudioTransform.Axis, LinearLayout> axisButtons = new HashMap<>();
+    private final HashMap<StudioEdit.Element, LinearLayout> elementButtons = new HashMap<>();
     private StudioTransform.Mode transformMode = StudioTransform.Mode.NONE;
     private StudioTransform.Axis transformAxis = StudioTransform.Axis.FREE;
+    private StudioEdit.Element editElement = StudioEdit.Element.VERTEX;
 
     private boolean gridVisible = true;
     private boolean hintHidden;
+    private boolean editing;
     private int objectCount;
+    private int selectedElementIndex = -1;
+    private StudioPrimitive selectedPrimitive;
     private String selectedTitle;
     private String sceneName = "";
     private String projectPath = "";
     private int touchSlop;
+    private int pickRadiusPx;
 
     private int activePointerId = -1;
     private float downX, downY;
@@ -87,10 +98,12 @@ public class ModelingStudioActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         Tr.init(this);
         touchSlop = Ui.dp(this, 8);
+        pickRadiusPx = Ui.dp(this, 22);
         Intent intent = getIntent();
         projectPath = intent == null ? "" : intent.getStringExtra(EXTRA_PROJECT_PATH);
         if (projectPath == null) projectPath = "";
         renderer = new StudioRenderer();
+        renderer.setPointScale(getResources().getDisplayMetrics().density);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(GL_BACKGROUND);
@@ -131,6 +144,10 @@ public class ModelingStudioActivity extends AppCompatActivity {
     public void onBackPressed() {
         if (addMenu != null) {
             closeAddMenu();
+            return;
+        }
+        if (editing) {
+            queueStateAction(renderer::exitEditMode, null);
             return;
         }
         super.onBackPressed();
@@ -220,6 +237,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
         root.addView(toolbar, toolbarLp);
 
         buildTransformBar();
+        buildEditBar();
     }
 
     private ImageView topIconButton(int iconRes, String label, View.OnClickListener click) {
@@ -249,6 +267,21 @@ public class ModelingStudioActivity extends AppCompatActivity {
         return button;
     }
 
+    private LinearLayout labelledChip(int iconRes, String label) {
+        LinearLayout chip = Ui.row(this);
+        chip.setMinimumHeight(Ui.dp(this, 32));
+        chip.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 9), 0);
+        chip.setClickable(true);
+        chip.setBackground(Ui.toggleBg(this));
+        chip.setContentDescription(label);
+        chip.addView(Ui.smallIcon(this, iconRes, Ui.TEXT_3, 15));
+        TextView text = Ui.text(this, label, 11.5f, Ui.TEXT_2);
+        text.setSingleLine(true);
+        text.setPadding(Ui.dp(this, 4), 0, 0, 0);
+        chip.addView(text);
+        return chip;
+    }
+
     private void buildTransformBar() {
         transformBar = Ui.row(this);
         transformBar.setBackground(Ui.rounded(0xF224272C, Ui.dp(this, 16), Ui.BORDER, 1));
@@ -263,29 +296,24 @@ public class ModelingStudioActivity extends AppCompatActivity {
                 Tr.t("studio_tool_rotate", "Rotar"));
         addModeButton(StudioTransform.Mode.SCALE, R.drawable.ic_lumina_scale,
                 Tr.t("studio_tool_scale", "Escalar"));
-        addBarDivider();
+        addBarDivider(transformBar);
         addAxisButton(StudioTransform.Axis.FREE, Tr.t("studio_axis_free", "Libre"));
         addAxisButton(StudioTransform.Axis.X, "X");
         addAxisButton(StudioTransform.Axis.Y, "Y");
         addAxisButton(StudioTransform.Axis.Z, "Z");
-        addBarDivider();
+        addBarDivider(transformBar);
 
-        ImageView duplicate = Ui.iconButton(this, R.drawable.ic_lumina_copy,
-                Tr.t("studio_duplicate", "Duplicar"), v -> duplicateSelected());
-        duplicate.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32)));
-        int pad = Ui.dp(this, 7);
-        duplicate.setPadding(pad, pad, pad, pad);
-        duplicate.setImageTintList(ColorStateList.valueOf(Ui.ACCENT));
-        duplicate.setBackground(Ui.ripple(0, Ui.dp(this, 16)));
-        transformBar.addView(duplicate);
+        editButtonChip = labelledChip(R.drawable.ic_lumina_edit, Tr.t("studio_edit_mesh", "Editar malla"));
+        editButtonChip.setOnClickListener(v -> toggleEditMode());
+        transformBar.addView(editButtonChip);
 
-        ImageView delete = Ui.iconButton(this, R.drawable.ic_lumina_delete,
-                Tr.t("studio_delete", "Eliminar"), v -> deleteSelected());
-        delete.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32)));
-        delete.setPadding(pad, pad, pad, pad);
-        delete.setImageTintList(ColorStateList.valueOf(Ui.DANGER));
-        delete.setBackground(Ui.ripple(0, Ui.dp(this, 16)));
-        transformBar.addView(delete);
+        duplicateButton = makeTransformIconButton(R.drawable.ic_lumina_copy,
+                Tr.t("studio_duplicate", "Duplicar"), Ui.ACCENT, v -> duplicateSelected());
+        transformBar.addView(duplicateButton);
+
+        deleteButton = makeTransformIconButton(R.drawable.ic_lumina_delete,
+                Tr.t("studio_delete", "Eliminar"), Ui.DANGER, v -> deleteSelected());
+        transformBar.addView(deleteButton);
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -294,18 +322,56 @@ public class ModelingStudioActivity extends AppCompatActivity {
         root.addView(transformBar, lp);
     }
 
-    private void addModeButton(StudioTransform.Mode mode, int iconRes, String label) {
+    private LinearLayout makeTransformIconButton(int iconRes, String label, int tint, View.OnClickListener click) {
+        ImageView button = Ui.iconButton(this, iconRes, label, click);
+        button.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32)));
+        int pad = Ui.dp(this, 7);
+        button.setPadding(pad, pad, pad, pad);
+        button.setImageTintList(ColorStateList.valueOf(tint));
+        button.setBackground(Ui.ripple(0, Ui.dp(this, 16)));
+        // Wrap in a LinearLayout so visibility handling matches the other bar chips.
+        LinearLayout holder = Ui.row(this);
+        holder.addView(button);
+        return holder;
+    }
+
+    private void buildEditBar() {
+        editBar = Ui.row(this);
+        editBar.setBackground(Ui.rounded(0xF224272C, Ui.dp(this, 16), Ui.BORDER, 1));
+        editBar.setElevation(Ui.dp(this, 8));
+        editBar.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+        editBar.setClickable(true);
+        editBar.setVisibility(View.GONE);
+
+        addElementButton(StudioEdit.Element.VERTEX);
+        addElementButton(StudioEdit.Element.EDGE);
+        addElementButton(StudioEdit.Element.FACE);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = Ui.dp(this, 102);
+        root.addView(editBar, lp);
+    }
+
+    private void addElementButton(StudioEdit.Element element) {
+        String label = elementLabel(element);
         LinearLayout chip = Ui.row(this);
         chip.setMinimumHeight(Ui.dp(this, 32));
-        chip.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 9), 0);
+        chip.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
         chip.setClickable(true);
         chip.setBackground(Ui.toggleBg(this));
         chip.setContentDescription(label);
-        chip.addView(Ui.smallIcon(this, iconRes, Ui.TEXT_3, 15));
-        TextView text = Ui.text(this, label, 11.5f, Ui.TEXT_2);
+        TextView text = Ui.text(this, label, 12f, Ui.TEXT_2);
         text.setSingleLine(true);
-        text.setPadding(Ui.dp(this, 4), 0, 0, 0);
         chip.addView(text);
+        chip.setOnClickListener(v -> selectElementMode(element));
+        elementButtons.put(element, chip);
+        editBar.addView(chip);
+    }
+
+    private void addModeButton(StudioTransform.Mode mode, int iconRes, String label) {
+        LinearLayout chip = labelledChip(iconRes, label);
         chip.setOnClickListener(v -> {
             transformMode = transformMode == mode ? StudioTransform.Mode.NONE : mode;
             updateTransformBar();
@@ -332,13 +398,13 @@ public class ModelingStudioActivity extends AppCompatActivity {
         transformBar.addView(chip);
     }
 
-    private void addBarDivider() {
+    private void addBarDivider(LinearLayout bar) {
         View divider = new View(this);
         divider.setBackgroundColor(Ui.BORDER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 Math.max(1, Ui.dp(this, 1)), Ui.dp(this, 20));
         lp.setMargins(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
-        transformBar.addView(divider, lp);
+        bar.addView(divider, lp);
     }
 
     private void styleChip(LinearLayout chip, boolean selected) {
@@ -355,15 +421,55 @@ public class ModelingStudioActivity extends AppCompatActivity {
         }
     }
 
+    private static String elementLabel(StudioEdit.Element element) {
+        if (element == StudioEdit.Element.EDGE) return Tr.t("studio_edit_edge", "Arista");
+        if (element == StudioEdit.Element.FACE) return Tr.t("studio_edit_face", "Cara");
+        return Tr.t("studio_edit_vertex", "Vértice");
+    }
+
+    private static String elementIndexLabel(StudioEdit.Element element, int index) {
+        String pattern;
+        String fallback;
+        if (element == StudioEdit.Element.EDGE) {
+            pattern = Tr.t("studio_edit_edge_n", "Arista %d");
+            fallback = "Arista %d";
+        } else if (element == StudioEdit.Element.FACE) {
+            pattern = Tr.t("studio_edit_face_n", "Cara %d");
+            fallback = "Cara %d";
+        } else {
+            pattern = Tr.t("studio_edit_vertex_n", "Vértice %d");
+            fallback = "Vértice %d";
+        }
+        if (pattern == null || !pattern.contains("%d")) pattern = fallback;
+        return String.format(Locale.ROOT, pattern, index + 1);
+    }
+
     private void updateTransformBar() {
         boolean hasSelection = selectedTitle != null;
         if (transformBar != null) transformBar.setVisibility(hasSelection ? View.VISIBLE : View.GONE);
+        if (editBar != null) editBar.setVisibility(hasSelection && editing ? View.VISIBLE : View.GONE);
         if (!hasSelection) return;
+        if (duplicateButton != null) duplicateButton.setVisibility(editing ? View.GONE : View.VISIBLE);
+        if (deleteButton != null) deleteButton.setVisibility(editing ? View.GONE : View.VISIBLE);
+        if (editButtonChip != null) {
+            String editLabel = editing
+                    ? Tr.t("studio_edit_done", "Listo")
+                    : Tr.t("studio_edit_mesh", "Editar malla");
+            View labelView = editButtonChip.getChildCount() > 1 ? editButtonChip.getChildAt(1) : null;
+            if (labelView instanceof TextView) ((TextView) labelView).setText(editLabel);
+            editButtonChip.setContentDescription(editLabel);
+            styleChip(editButtonChip, editing);
+        }
         for (Map.Entry<StudioTransform.Mode, LinearLayout> entry : modeButtons.entrySet()) {
             styleChip(entry.getValue(), transformMode == entry.getKey());
         }
         for (Map.Entry<StudioTransform.Axis, LinearLayout> entry : axisButtons.entrySet()) {
             styleChip(entry.getValue(), transformAxis == entry.getKey());
+        }
+        if (editing) {
+            for (Map.Entry<StudioEdit.Element, LinearLayout> entry : elementButtons.entrySet()) {
+                styleChip(entry.getValue(), editElement == entry.getKey());
+            }
         }
     }
 
@@ -388,6 +494,12 @@ public class ModelingStudioActivity extends AppCompatActivity {
             state = String.format(Locale.ROOT, Tr.t("studio_objects_n", "%d objetos"), objectCount);
         }
         if (selectedTitle != null) state = state + " · " + selectedTitle;
+        if (editing) {
+            String elementText = selectedElementIndex >= 0
+                    ? elementIndexLabel(editElement, selectedElementIndex)
+                    : elementLabel(editElement);
+            state = state + " · " + elementText;
+        }
         if (sceneName != null && !sceneName.isEmpty()) state = sceneName + " · " + state;
         sceneSubtitle.setText(state);
     }
@@ -395,11 +507,20 @@ public class ModelingStudioActivity extends AppCompatActivity {
     private void applyState(StudioRenderer.State state) {
         if (state == null) return;
         objectCount = state.count;
+        boolean wasEditing = editing;
+        editing = state.editing;
+        editElement = state.element == null ? StudioEdit.Element.VERTEX : state.element;
+        selectedElementIndex = state.selectedElement;
+        selectedPrimitive = state.selectedPrimitive;
         selectedTitle = state.selectedPrimitive == null ? null : titleOf(state.selectedPrimitive);
         if (selectedTitle == null) {
             transformMode = StudioTransform.Mode.NONE;
             transformAxis = StudioTransform.Axis.FREE;
         } else {
+            if (editing != wasEditing) {
+                transformMode = editing ? StudioTransform.Mode.MOVE : StudioTransform.Mode.NONE;
+                transformAxis = StudioTransform.Axis.FREE;
+            }
             hideGestureHint();
         }
         updateTransformBar();
@@ -452,7 +573,26 @@ public class ModelingStudioActivity extends AppCompatActivity {
         if (addMenu != null) addMenu.close();
     }
 
-    // ------------------------------------------------------------ selection and transforms
+    // ------------------------------------------------------------ selection, mesh edit and transforms
+
+    private void toggleEditMode() {
+        if (selectedTitle == null) return;
+        if (editing) {
+            queueStateAction(renderer::exitEditMode, null);
+        } else {
+            if (selectedPrimitive == null || selectedPrimitive.wire) {
+                toast(Tr.t("studio_edit_unavailable", "Este objeto no tiene una malla editable"));
+                return;
+            }
+            queueStateAction(renderer::enterEditMode, null);
+        }
+        hideGestureHint();
+    }
+
+    private void selectElementMode(StudioEdit.Element element) {
+        if (!editing || element == null) return;
+        queueStateAction(() -> renderer.setEditElement(element), null);
+    }
 
     private void pickAt(float x, float y) {
         if (glView == null) return;
@@ -468,13 +608,28 @@ public class ModelingStudioActivity extends AppCompatActivity {
         });
     }
 
+    private void pickElementAt(float x, float y) {
+        if (glView == null) return;
+        final int viewW = Math.max(1, glView.getWidth());
+        final int viewH = Math.max(1, glView.getHeight());
+        final int radius = Math.max(1, pickRadiusPx);
+        glView.queueEvent(() -> {
+            final StudioRenderer.State state = renderer.pickElement(x, y, viewW, viewH, radius);
+            glView.requestRender();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                applyState(state);
+            });
+        });
+    }
+
     private void duplicateSelected() {
-        if (selectedTitle == null) return;
+        if (editing || selectedTitle == null) return;
         queueStateAction(renderer::duplicateSelected, Tr.t("studio_duplicated", "Duplicado"));
     }
 
     private void deleteSelected() {
-        if (selectedTitle == null) return;
+        if (editing || selectedTitle == null) return;
         queueStateAction(renderer::deleteSelected, Tr.t("studio_deleted", "Eliminado"));
     }
 
@@ -668,7 +823,10 @@ public class ModelingStudioActivity extends AppCompatActivity {
                     lastX = x;
                     lastY = y;
                     if (touchMoved && (dx != 0f || dy != 0f)) {
-                        if (selectedTitle != null && transformMode != StudioTransform.Mode.NONE) {
+                        boolean canTransform = editing
+                                ? selectedElementIndex >= 0 && transformMode != StudioTransform.Mode.NONE
+                                : selectedTitle != null && transformMode != StudioTransform.Mode.NONE;
+                        if (canTransform) {
                             final float fdx = dx, fdy = dy;
                             final StudioTransform.Mode mode = transformMode;
                             final StudioTransform.Axis axis = transformAxis;
@@ -702,7 +860,10 @@ public class ModelingStudioActivity extends AppCompatActivity {
                 activePointerId = -1;
                 multiTouch = false;
                 touchMoved = false;
-                if (tap) pickAt(downX, downY);
+                if (tap) {
+                    if (editing) pickElementAt(downX, downY);
+                    else pickAt(downX, downY);
+                }
                 return true;
 
             default:
