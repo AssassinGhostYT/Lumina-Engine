@@ -82,6 +82,7 @@ The old 2D background workflow is untouched: keep using a background image or th
 - **Palette search**: the search box filters the palette by asset name or category across all categories; the `+` card imports images as usual.
 - **Layers**: the layer dialog shows the used cell count and can duplicate (tiles and collision) or clear any layer; duplicated layers keep their cells and transforms.
 - **Minimap**: when the map is larger than the viewport, a minimap appears in the top-right corner; tap or drag on it to jump around the map.
+- **Stamps (`Patrones`)**: select a region with the `Mover` tool (tap a tile; the connected cells of that tile get selected), then press the copy button (or Menu > *Guardar selección como patrón*). The stamp is saved in the palette category `Patrones` as a block of cells (holes stay empty) and persisted in `tiles/palette.json` (`pattern: {w, h, cells, flags}`). Select it and paint: the whole block is written to the active tile layer, one undo step per gesture, with the current brush transform composed on every cell. Stamps do not own an image, so export/TMX keep using the original assets.
 - **Export**: transforms are baked into the atlas, so the TMX and the runtime show exactly what the editor shows; only the used autotile variants are packed.
 
 ## Tips

@@ -340,6 +340,15 @@ public class TileCanvasView extends View {
             invalidate();
             return true;
         }
+        if (!erase && a.pattern != null) {
+            editStarted = false;
+            paintPattern(l, col, row, a);
+            boolean changed = editStarted;
+            editStarted = false;
+            if (changed && listener != null) listener.onEdited();
+            invalidate();
+            return true;
+        }
         editStarted = false;
         String value = erase ? "" : a.id;
         int flags = erase ? 0 : brushFlags;
@@ -730,6 +739,11 @@ public class TileCanvasView extends View {
             return;
         }
 
+        if (!erase && sel != null && sel.pattern != null) {
+            paintPattern(l, col, row, sel);
+            return;
+        }
+
         // tile layer
         if (erase) {
             String old = l.get(col, row, doc.width, doc.height);
@@ -773,7 +787,12 @@ public class TileCanvasView extends View {
                 if (listener != null) listener.onStatus(Tr.t("tm_hint_pick_tile", "Elige una tesela de la paleta"));
                 return;
             }
-            target = sel.id;
+            // a stamp fills with its first tile: fill is a single-tile operation
+            target = sel.pattern != null ? sel.pattern.firstTile() : sel.id;
+            if (target == null || target.isEmpty()) {
+                if (listener != null) listener.onStatus(Tr.t("tm_hint_pick_tile", "Elige una tesela de la paleta"));
+                return;
+            }
         }
         String before = l.get(col, row, doc.width, doc.height);
         if (target.equals(before)) return;
@@ -912,6 +931,7 @@ public class TileCanvasView extends View {
             return true;
         }
         if (sel == null || sel.id.isEmpty()) return false;
+        if (sel.pattern != null) return paintPattern(l, x, y, sel);
         String old = l.get(x, y, doc.width, doc.height);
         if (sel.id.equals(old) && brushFlags == l.getFlags(x, y, doc.width, doc.height)) return false;
         ensureEditStart();
@@ -1103,6 +1123,73 @@ public class TileCanvasView extends View {
         selectingObject = false;
         selObj = null;
         invalidate();
+    }
+
+    /** Bounding box of the current Mover selection in grid cells ({minX,minY,maxX,maxY}), or null. */
+    public int[] selectionBounds() {
+        if (doc == null || selCells.isEmpty()) return null;
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+        for (long k : selCells) {
+            int x = keyX(k), y = keyY(k);
+            if (x >= 0 && y >= 0 && x < doc.width && y < doc.height) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+        if (minX > maxX || minY > maxY) return null;
+        return new int[]{minX, minY, maxX, maxY};
+    }
+
+    /**
+     * Copies the current Mover selection into a reusable stamp. Holes inside the bounding box stay empty so
+     * painting it later leaves those cells untouched.
+     */
+    public TilePattern copySelection() {
+        if (doc == null || selCells.isEmpty()) return null;
+        TileLayer l = doc.layer(activeLayer);
+        if (l == null || !l.isTiles()) return null;
+        int[] b = selectionBounds();
+        if (b == null) return null;
+        int w = b[2] - b[0] + 1, h = b[3] - b[1] + 1;
+        if (w <= 0 || h <= 0 || w > TilePattern.MAX_SIDE || h > TilePattern.MAX_SIDE) return null;
+        TilePattern p = new TilePattern(w, h);
+        for (long k : selCells) {
+            int x = keyX(k), y = keyY(k);
+            if (x < b[0] || y < b[1] || x > b[2] || y > b[3]) continue;
+            p.set(x - b[0], y - b[1], l.get(x, y, doc.width, doc.height), l.getFlags(x, y, doc.width, doc.height));
+        }
+        p.normalize();
+        return p.isEmpty() ? null : p;
+    }
+
+    /** Paints a stamp with its top-left corner at (col,row). Returns true when any cell changed. */
+    private boolean paintPattern(TileLayer l, int col, int row, TileAsset sel) {
+        if (doc == null || l == null || sel == null || sel.pattern == null) return false;
+        TilePattern p = sel.pattern;
+        p.normalize();
+        boolean any = false;
+        for (int py = 0; py < p.h; py++) {
+            for (int px = 0; px < p.w; px++) {
+                String id = p.get(px, py);
+                if (id.isEmpty()) continue;
+                int x = col + px, y = row + py;
+                if (x < 0 || y < 0 || x >= doc.width || y >= doc.height) continue;
+                int flags = TileXform.compose(p.flags(px, py), brushFlags);
+                if (id.equals(l.get(x, y, doc.width, doc.height))
+                        && flags == l.getFlags(x, y, doc.width, doc.height)) continue;
+                ensureEditStart();
+                l.set(x, y, doc.width, doc.height, id);
+                l.setFlags(x, y, doc.width, doc.height, flags);
+                any = true;
+            }
+        }
+        if (any) {
+            miniDirty = true;
+            invalidate();
+        }
+        return any;
     }
 
     // ---------------------------------------------------------------- coordinate helpers

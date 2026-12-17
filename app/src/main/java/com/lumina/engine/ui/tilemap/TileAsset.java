@@ -22,6 +22,11 @@ public class TileAsset {
     /** "", "player", "enemy", "chest", "flag", "item" or "spawn". */
     public String role = "";
     public boolean autotile = false;
+    /**
+     * When not null this asset is a saved stamp ("patrón"): it has no picture of its own, it paints the
+     * cells of this pattern using other palette assets.
+     */
+    public TilePattern pattern = null;
 
     public TileAsset() {}
 
@@ -41,6 +46,16 @@ public class TileAsset {
         if (sh <= 0) sh = tileH;
         if (sx < 0) sx = 0;
         if (sy < 0) sy = 0;
+        if (pattern != null) {
+            pattern.normalize();
+            if (pattern.isEmpty()) pattern = null;
+            else {
+                if (tileW <= 0) tileW = Math.max(1, fallbackW);
+                if (tileH <= 0) tileH = Math.max(1, fallbackH);
+                sw = Math.max(1, pattern.w * Math.max(1, tileW));
+                sh = Math.max(1, pattern.h * Math.max(1, tileH));
+            }
+        }
     }
 
     public static boolean isKnownRole(String r) {
@@ -62,12 +77,19 @@ public class TileAsset {
         return role != null && !role.isEmpty();
     }
 
+    /** A saved stamp: paints a block of existing tiles instead of a single picture. */
+    public boolean isPattern() {
+        return pattern != null;
+    }
+
     /** Width/height of the source cell used for one painted tile. */
     public int cellW() {
+        if (pattern != null) return Math.max(1, pattern.w * Math.max(1, tileW));
         return autotile ? Math.max(1, tileW) : Math.max(1, sw > 0 ? sw : tileW);
     }
 
     public int cellH() {
+        if (pattern != null) return Math.max(1, pattern.h * Math.max(1, tileH));
         return autotile ? Math.max(1, tileH) : Math.max(1, sh > 0 ? sh : tileH);
     }
 
@@ -86,6 +108,7 @@ public class TileAsset {
         a.solid = solid;
         a.role = role;
         a.autotile = autotile;
+        a.pattern = pattern == null ? null : pattern.copy();
         return a;
     }
 }
