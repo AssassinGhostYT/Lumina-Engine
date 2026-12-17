@@ -2,7 +2,17 @@ package com.lumina.engine.runtime.d3;
 
 import com.badlogic.gdx.files.FileHandle;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Enumeration;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 /**
  * Converts the model formats gdx-gltf cannot read to GLB with Assimp (native library "lumina_assimp").
@@ -76,19 +86,135 @@ public final class ModelImporter {
             // (static mesh only) and then take the normal Assimp -> GLB path.
             File input = source;
             File intermediate = null;
-            if (ModelFormats.isPskx(source.getName())) {
-                input = pskxToObj(source);
-                if (input == null) return null;
-                intermediate = input;
+            File archiveDir = null;
+            try {
+                if (ModelFormats.isPskx(source.getName())) {
+                    input = pskxToObj(source);
+                    if (input == null) return null;
+                    intermediate = input;
+                } else {
+                    // Some exporters (Meshy) deliver a .fbx that is really a ZIP with the FBX and textures inside.
+                    File[] archiveTemp = new File[1];
+                    input = unpackArchivedModel(source, archiveTemp);
+                    archiveDir = archiveTemp[0];
+                }
+                File result = convertTo(input, out);
+                // The OBJ is only a bridge to Assimp: do not leave it in models/ (it would show up as a second model).
+                if (result != null && intermediate != null && intermediate.isFile()) intermediate.delete();
+                return result;
+            } finally {
+                if (archiveDir != null) deleteTree(archiveDir);
             }
-            File result = convertTo(input, out);
-            // The OBJ is only a bridge to Assimp: do not leave it in models/ (it would show up as a second model).
-            if (result != null && intermediate != null && intermediate.isFile()) intermediate.delete();
-            return result;
         } catch (Throwable t) {
             LAST_ERROR.set(String.valueOf(t));
             return null;
         }
+    }
+
+    /**
+     * Some exporters (Meshy) deliver a .fbx that is really a ZIP holding the FBX and its textures. Detect it by
+     * the ZIP magic bytes and extract it to a temporary folder, keeping relative paths so the FBX texture
+     * references still resolve. Returns {@code source} unchanged when it is not a ZIP. {@code cleanup[0]}
+     * receives the temporary folder to remove after conversion.
+     */
+    static File unpackArchivedModel(File source, File[] cleanup) throws IOException {
+        if (cleanup != null) cleanup[0] = null;
+        if (!isZipFile(source)) return source;
+        File temp = createTempDir(source);
+        try {
+            File chosen = null;
+            long chosenScore = Long.MIN_VALUE;
+            String outerExt = ModelFormats.extension(source.getName());
+            String rootPath = temp.getCanonicalPath() + File.separator;
+            try (ZipFile zip = new ZipFile(source)) {
+                Enumeration<? extends ZipEntry> entries = zip.entries();
+                while (entries.hasMoreElements()) {
+                    ZipEntry entry = entries.nextElement();
+                    if (entry.isDirectory()) continue;
+                    String name = safeEntryName(entry.getName());
+                    if (name.length() == 0 || isJunkEntry(name)) continue;
+                    File dest = new File(temp, name).getCanonicalFile();
+                    if (!dest.getPath().startsWith(rootPath)) continue;
+                    File parent = dest.getParentFile();
+                    if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory())
+                        throw new IOException("cannot create " + parent.getName());
+                    try (InputStream in = new BufferedInputStream(zip.getInputStream(entry), 64 * 1024);
+                         OutputStream out = new BufferedOutputStream(new FileOutputStream(dest), 64 * 1024)) {
+                        copy(in, out);
+                    }
+                    if (ModelFormats.isConvertible(name)) {
+                        long size = Math.max(0L, entry.getSize());
+                        long score = (ModelFormats.extension(name).equals(outerExt) ? (1L << 62) : 0L) + size;
+                        if (chosen == null || score > chosenScore) {
+                            chosen = dest;
+                            chosenScore = score;
+                        }
+                    }
+                }
+            }
+            if (chosen == null) throw new IOException("ZIP archive does not contain a 3D model");
+            if (cleanup != null) cleanup[0] = temp;
+            return chosen;
+        } catch (IOException | RuntimeException e) {
+            deleteTree(temp);
+            throw e;
+        }
+    }
+
+    private static boolean isZipFile(File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            int a = in.read(), b = in.read(), c = in.read(), d = in.read();
+            return a == 'P' && b == 'K'
+                    && ((c == 3 && d == 4) || (c == 5 && d == 6) || (c == 7 && d == 8));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private static File createTempDir(File source) throws IOException {
+        String tmp = System.getProperty("java.io.tmpdir");
+        File base = tmp == null || tmp.length() == 0 ? null : new File(tmp);
+        if (base == null || !base.isDirectory() || !base.canWrite()) base = parent(source);
+        File dir = File.createTempFile("lumina_model_", "", base);
+        if (!dir.delete() || !dir.mkdirs()) {
+            deleteTree(dir);
+            throw new IOException("cannot create a temporary folder for " + source.getName());
+        }
+        return dir;
+    }
+
+    private static String safeEntryName(String raw) throws IOException {
+        if (raw == null) return "";
+        String name = raw.replace('\\', '/');
+        if (name.indexOf('\0') >= 0 || name.startsWith("/")) throw new IOException("unsafe ZIP entry");
+        StringBuilder out = new StringBuilder(name.length());
+        for (String part : name.split("/")) {
+            if (part.length() == 0 || ".".equals(part)) continue;
+            if ("..".equals(part)) throw new IOException("unsafe ZIP entry");
+            if (out.length() > 0) out.append('/');
+            out.append(part);
+        }
+        return out.toString();
+    }
+
+    private static boolean isJunkEntry(String name) {
+        return name.startsWith("__MACOSX/") || name.equals(".DS_Store") || name.endsWith("/.DS_Store")
+                || name.startsWith("._") || name.contains("/._");
+    }
+
+    private static void copy(InputStream in, OutputStream out) throws IOException {
+        byte[] buffer = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buffer)) != -1) {
+            if (n > 0) out.write(buffer, 0, n);
+        }
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) for (File child : children) deleteTree(child);
+        file.delete();
     }
 
     /** Converts a .pskx / .psk to a sibling .obj, reusing an up to date one. Null on failure. */
