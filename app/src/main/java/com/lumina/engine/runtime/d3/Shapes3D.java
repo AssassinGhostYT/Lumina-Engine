@@ -19,6 +19,8 @@ public final class Shapes3D {
 			PLANE = "PLANE", TORUS = "TORUS", RAMP = "RAMP", STAIRS = "STAIRS", PYRAMID = "PYRAMID", HEMISPHERE = "HEMISPHERE",
 			TUBE = "TUBE", WEDGE = "WEDGE", QUAD = "QUAD", DISC = "DISC";
 	public static final String[] ALL = {CUBE, SPHERE, CYLINDER, CAPSULE, CONE, PLANE, TORUS, RAMP, STAIRS, PYRAMID, HEMISPHERE, TUBE, WEDGE, QUAD, DISC};
+	/** Material ids of the six faces of a per-side cube: top, bottom, front, back, left, right. */
+	public static final String[] SIDES = {"top", "bottom", "front", "back", "left", "right"};
 
 	private static final ObjectMap<String, Model> CACHE = new ObjectMap<String, Model>();
 	private static final long ATTR = VertexAttributes.Usage.Position | VertexAttributes.Usage.Normal | VertexAttributes.Usage.TextureCoordinates;
@@ -96,6 +98,66 @@ public final class Shapes3D {
 			b.box(1f, 1f, 1f);
 		}
 		return mb.end();
+	}
+
+	// ---------------------------------------------------------------- per-side cube
+
+	/**
+	 * A 1 x 1 x 1 cube split in six parts (materials "top", "bottom", "front", "back", "left", "right") for the
+	 * different-texture-per-side mode. Flip H/V and rotation (quarter turns clockwise) are baked into the UVs; the
+	 * per-side repeat is applied to the material texture scale. The caller owns the returned Model.
+	 */
+	public static Model perSideCube(boolean[] flipH, boolean[] flipV, int[] quarterTurns) {
+		float h = 0.5f;
+		// corners of every face in the order bottom-left, bottom-right, top-right, top-left (seen from outside)
+		float[][] positions = {
+				{-h, h, h, h, h, h, h, h, -h, -h, h, -h},        // top (+Y)
+				{-h, -h, -h, h, -h, -h, h, -h, h, -h, -h, h},    // bottom (-Y)
+				{-h, -h, h, h, -h, h, h, h, h, -h, h, h},        // front (+Z)
+				{h, -h, -h, -h, -h, -h, -h, h, -h, h, h, -h},    // back (-Z)
+				{-h, -h, -h, -h, -h, h, -h, h, h, -h, h, -h},    // left (-X)
+				{h, -h, h, h, -h, -h, h, h, -h, h, h, h}         // right (+X)
+		};
+		float[][] normals = {
+				{0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}, {-1, 0, 0}, {1, 0, 0}
+		};
+		float[] baseU = {0, 1, 1, 0}, baseV = {1, 1, 0, 0};
+		ModelBuilder mb = new ModelBuilder();
+		mb.begin();
+		for (int i = 0; i < SIDES.length; i++) {
+			MeshPartBuilder b = mb.part(SIDES[i], GL20.GL_TRIANGLES, ATTR, new Material(SIDES[i]));
+			boolean fh = flipH != null && i < flipH.length && flipH[i];
+			boolean fv = flipV != null && i < flipV.length && flipV[i];
+			int turns = quarterTurns != null && i < quarterTurns.length ? quarterTurns[i] : 0;
+			float[] p = positions[i], n = normals[i];
+			MeshPartBuilder.VertexInfo[] v = new MeshPartBuilder.VertexInfo[4];
+			for (int c = 0; c < 4; c++) {
+				float[] uv = transformUv(baseU[c], baseV[c], fh, fv, turns);
+				v[c] = new MeshPartBuilder.VertexInfo()
+						.setPos(p[c * 3], p[c * 3 + 1], p[c * 3 + 2])
+						.setNor(n[0], n[1], n[2])
+						.setUV(uv[0], uv[1]);
+			}
+			b.rect(v[0], v[1], v[2], v[3]);
+		}
+		return mb.end();
+	}
+
+	/**
+	 * UV transform of a side: flip H / V first, then the inverse of a clockwise rotation by quarterTurns * 90 degrees.
+	 * Texture coordinates have v = 0 at the top of the image (libGDX), so the center is (0.5, 0.5).
+	 */
+	public static float[] transformUv(float u, float v, boolean flipH, boolean flipV, int quarterTurns) {
+		float x = u - 0.5f, y = v - 0.5f;
+		if (flipH) x = -x;
+		if (flipV) y = -y;
+		int k = ((quarterTurns % 4) + 4) % 4;
+		for (int i = 0; i < k; i++) {
+			float nx = y;
+			y = -x;
+			x = nx;
+		}
+		return new float[]{x + 0.5f, y + 0.5f};
 	}
 
 	// ---------------------------------------------------------------- custom shapes

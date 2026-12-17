@@ -340,15 +340,33 @@ public final class PropertyEditing {
         if (a != null) a.setItemProperties(); // null when the value did not change
     }
 
+    /** New per-side cube fields that change the drawn model and must refresh the selected element live. */
+    private static boolean isSideField(String field) {
+        if (field == null) return false;
+        for (String side : new String[]{"Top ", "Bottom ", "Front ", "Back ", "Left ", "Right "})
+            if (field.startsWith(side)) return true;
+        return false;
+    }
+
+    private static boolean isLiveBoolean(String field) {
+        return "Texture Per Side".equals(field)
+                || (isSideField(field) && (field.endsWith(" Flip H") || field.endsWith(" Flip V")));
+    }
+
+    private static boolean isSideRotation(String field) {
+        return isSideField(field) && field.endsWith(" Rotation");
+    }
+
     /** type "boolean": "true" / "false". */
     public static void applyBoolean(TestApp app, String field, String value) {
         LibgdxEditor editor = app.getEditor();
-        if (editor.getEditTargets().size() > 1) { applyValueMulti(editor, field, value, field.equals("Visible")); return; }
+        boolean live = field.equals("Visible") || isLiveBoolean(field);
+        if (editor.getEditTargets().size() > 1) { applyValueMulti(editor, field, value, live); return; }
         PropertySet<String, Object> propertySet = ps(editor);
         String old = propertySet.getString(field);
         propertySet.put(field, value);
         EditorAction action = EditorAction.propertiesChanged(editor, editor.getSelectedActor().getName(), field, new String[]{field, value}, new String[]{field, old});
-        if (field.equals("Visible")) {
+        if (live) {
             ((EditorItem) editor.getSelectedActor()).update();
             if (action != null) action.updateItemProperties();
         }
@@ -357,14 +375,20 @@ public final class PropertyEditing {
     /** type "spinner". (Like the original, setItemProperties() is always flagged.) */
     public static void applySpinner(TestApp app, String field, String value) {
         LibgdxEditor editor = app.getEditor();
-        if (editor.getEditTargets().size() > 1) { applyValueMulti(editor, field, value, field.equals("Light Type") || field.equals("Shape")); return; }
+        boolean live = isSideRotation(field);
+        if (editor.getEditTargets().size() > 1) { applyValueMulti(editor, field, value, field.equals("Light Type") || field.equals("Shape") || live); return; }
         PropertySet<String, Object> p = ps(editor);
         String old = p.getString(field);
         p.put(field, value);
         EditorAction action = EditorAction.propertiesChanged(editor, editor.getSelectedActor().getName(), field, new String[]{field, value}, new String[]{field, old});
         if (field.equals("Light Type") || field.equals("Shape"))
             ((EditorItem) (editor.getSelectedActor())).setProperties(ps(editor));
-        if (action != null) action.setItemProperties();
+        else if (live)
+            ((EditorItem) editor.getSelectedActor()).update();
+        if (action != null) {
+            action.setItemProperties();
+            if (live) action.updateItemProperties();
+        }
         editor.getSaveState();
     }
 

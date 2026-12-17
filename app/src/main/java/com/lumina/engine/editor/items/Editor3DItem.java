@@ -131,7 +131,11 @@ public class Editor3DItem extends Actor implements EditorItem {
 				fill(d, propertySet);
 				d.name = getName();
 				String sig = d.Mesh + "|" + d.Model + "|" + d.Model_Node + "|" + d.Detail + "|" + d.Steps + "|" + d.Heightmap + "|" + d.Terrain_Height + "|" + d.Terrain_Resolution
-						+ "|" + d.Terrain_Noise + "|" + d.Terrain_Seed + "|" + d.Water_Resolution + "|" + d.Water_Quality + "|" + d.LOD_Distance + "|" + d.Animation;
+						+ "|" + d.Terrain_Noise + "|" + d.Terrain_Seed + "|" + d.Water_Resolution + "|" + d.Water_Quality + "|" + d.LOD_Distance + "|" + d.Animation
+						+ "|" + d.Texture_Per_Side
+						+ "|" + d.Top_Flip_H + "," + d.Top_Flip_V + "," + d.Bottom_Flip_H + "," + d.Bottom_Flip_V + "," + d.Front_Flip_H + "," + d.Front_Flip_V
+						+ "," + d.Back_Flip_H + "," + d.Back_Flip_V + "," + d.Left_Flip_H + "," + d.Left_Flip_V + "," + d.Right_Flip_H + "," + d.Right_Flip_V
+						+ "|" + d.Top_Rotation + "," + d.Bottom_Rotation + "," + d.Front_Rotation + "," + d.Back_Rotation + "," + d.Left_Rotation + "," + d.Right_Rotation;
 				if (obj == null) {
 					obj = Object3D.forWorld(w, d);
 					meshSig = sig;

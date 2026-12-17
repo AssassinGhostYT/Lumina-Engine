@@ -463,7 +463,9 @@ public class PropertiesPanel implements PanelHost.Panel {
 
     private boolean isPair(String a, String b) {
         String[][] pairs = {{"x", "y"}, {"width", "height"}, {"Scale X", "Scale Y"}, {"Offset X", "Offset Y"}, {"ColliderX", "ColliderY"},
-                {"Collider Width", "Collider Height"}, {"tileX", "tileY"}, {"friction", "restitution"}, {"Progress", "Max"}};
+                {"Collider Width", "Collider Height"}, {"tileX", "tileY"}, {"friction", "restitution"}, {"Progress", "Max"},
+                {"Top Repeat X", "Top Repeat Y"}, {"Bottom Repeat X", "Bottom Repeat Y"}, {"Front Repeat X", "Front Repeat Y"},
+                {"Back Repeat X", "Back Repeat Y"}, {"Left Repeat X", "Left Repeat Y"}, {"Right Repeat X", "Right Repeat Y"}};
         for (String[] p : pairs) if (p[0].equals(a) && p[1].equals(b)) return true;
         return false;
     }
@@ -500,7 +502,8 @@ public class PropertiesPanel implements PanelHost.Panel {
     /** The values that decide which 3D properties are shown: a change rebuilds the panel. */
     private static String shapeSignature(Map<String, String> v) {
         return v.get("Mesh") + "," + v.get("Light Kind") + "," + v.get("Orthographic") + "," + v.get("Body") + "," + v.get("Collider")
-                + "," + v.get("Outline") + "," + v.get("Follow Mode") + "," + (num(v.get("Flicker")) != 0) + "," + v.get("Touch Look");
+                + "," + v.get("Outline") + "," + v.get("Follow Mode") + "," + (num(v.get("Flicker")) != 0) + "," + v.get("Touch Look")
+                + "," + v.get("Texture Per Side");
     }
 
     private static float num(String s) {
@@ -512,13 +515,26 @@ public class PropertiesPanel implements PanelHost.Panel {
         return false;
     }
 
+    private static boolean isSideTextureField(String f) {
+        for (String side : new String[]{"Top", "Bottom", "Front", "Back", "Left", "Right"}) {
+            if (!f.startsWith(side + " ")) continue;
+            if (f.endsWith(" Texture") || f.endsWith(" Flip H") || f.endsWith(" Flip V") || f.endsWith(" Rotation")
+                    || f.endsWith(" Repeat X") || f.endsWith(" Repeat Y")) return true;
+        }
+        return false;
+    }
+
     /** Only the properties that mean something for this element (its Mesh, Light Kind, camera kind, body...). */
     static boolean shows3d(String type, String f, Map<String, String> v) {
         if ("OBJ3D".equals(type)) {
             String mesh = v.get("Mesh") == null ? "CUBE" : v.get("Mesh").toUpperCase();
             boolean model = mesh.equals("MODEL"), empty = mesh.equals("EMPTY");
+            boolean cube = mesh.equals("CUBE");
+            boolean perSide = cube && "true".equals(v.get("Texture Per Side"));
             switch (f) {
                 case "Light Kind": return false;
+                case "Texture Per Side": return cube;
+                case "Texture Repeat X": case "Texture Repeat Y": return !perSide;
                 case "Model": case "Model Node": case "Keep Model Material":
                 case "Animation": case "Animation Loop": case "Animation Speed":
                 case "Animation Sound": case "Animation Sounds": case "Animation Sound Volume":
@@ -531,6 +547,7 @@ public class PropertiesPanel implements PanelHost.Panel {
                     return mesh.equals("WATER");
                 case "Outline Color": case "Outline Width": return !empty && "true".equals(v.get("Outline"));
             }
+            if (isSideTextureField(f)) return perSide;
             if (empty) {
                 // a group / pivot: transform, visibility and physics only
                 if (in(f, "Color", "Texture", "Texture Repeat X", "Texture Repeat Y", "Normal Map", "RMA Map", "Opacity", "Metallic", "Roughness", "Shininess",
@@ -606,6 +623,11 @@ public class PropertiesPanel implements PanelHost.Panel {
                     if (on == "true".equals(values.get(f))) return;
                     values.put(f, String.valueOf(on));
                     commit(() -> PropertyEditing.applyBoolean(Bridge.app(), f, String.valueOf(on)));
+                    if (f.equals("Texture Per Side")) {
+                        // show / hide the per-side fields
+                        fieldsSignature = "";
+                        s.postDelayed(this::onSelectionChanged, 250);
+                    }
                 });
                 editors.put(f, s);
                 String tip = PropertyTips.tip(f, Ui.isRtl(c));
