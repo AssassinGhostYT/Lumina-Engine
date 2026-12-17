@@ -41,6 +41,48 @@ final class PrimitiveGeometry {
         return b.toArray();
     }
 
+    /** Local-space axis-aligned bounds: minX, minY, minZ, maxX, maxY, maxZ. */
+    static float[] bounds(StudioPrimitive primitive) {
+        switch (primitive) {
+            case PLANE:
+            case CIRCLE:
+            case GRID:
+                return new float[]{-1f, 0f, -1f, 1f, 0f, 1f};
+            case TORUS: {
+                float outer = 1f + 0.36f;
+                return new float[]{-outer, -0.36f, -outer, outer, 0.36f, outer};
+            }
+            default:
+                return new float[]{-1f, -1f, -1f, 1f, 1f, 1f};
+        }
+    }
+
+    /** Box used to highlight the selected object (slightly padded so flat shapes stay visible). */
+    static float[] selectionBox(StudioPrimitive primitive) {
+        float[] b = bounds(primitive);
+        float pad = 0.04f;
+        float x0 = b[0] - pad, y0 = b[1] - pad, z0 = b[2] - pad;
+        float x1 = b[3] + pad, y1 = b[4] + pad, z1 = b[5] + pad;
+        WireBuilder w = new WireBuilder();
+        int color = 0xFF57A0FF;
+        // Bottom rectangle.
+        w.line(x0, y0, z0, x1, y0, z0, color);
+        w.line(x1, y0, z0, x1, y0, z1, color);
+        w.line(x1, y0, z1, x0, y0, z1, color);
+        w.line(x0, y0, z1, x0, y0, z0, color);
+        // Top rectangle.
+        w.line(x0, y1, z0, x1, y1, z0, color);
+        w.line(x1, y1, z0, x1, y1, z1, color);
+        w.line(x1, y1, z1, x0, y1, z1, color);
+        w.line(x0, y1, z1, x0, y1, z0, color);
+        // Vertical edges.
+        w.line(x0, y0, z0, x0, y1, z0, color);
+        w.line(x1, y0, z0, x1, y1, z0, color);
+        w.line(x1, y0, z1, x1, y1, z1, color);
+        w.line(x0, y0, z1, x0, y1, z1, color);
+        return w.toArray();
+    }
+
     /** Floor grid lines on the XZ plane (center lines are skipped: the axes cover them). */
     static float[] floorGrid() {
         WireBuilder b = new WireBuilder();

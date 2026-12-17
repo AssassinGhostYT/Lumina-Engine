@@ -19,6 +19,38 @@ final class Mat4 {
         return m;
     }
 
+    static float[] rotationX(float degrees) {
+        double r = Math.toRadians(degrees);
+        float c = (float) Math.cos(r), s = (float) Math.sin(r);
+        float[] m = identity();
+        m[5] = c;  m[6] = s;
+        m[9] = -s; m[10] = c;
+        return m;
+    }
+
+    static float[] rotationY(float degrees) {
+        double r = Math.toRadians(degrees);
+        float c = (float) Math.cos(r), s = (float) Math.sin(r);
+        float[] m = identity();
+        m[0] = c;  m[2] = -s;
+        m[8] = s;  m[10] = c;
+        return m;
+    }
+
+    static float[] rotationZ(float degrees) {
+        double r = Math.toRadians(degrees);
+        float c = (float) Math.cos(r), s = (float) Math.sin(r);
+        float[] m = identity();
+        m[0] = c;  m[1] = s;
+        m[4] = -s; m[5] = c;
+        return m;
+    }
+
+    /** Euler rotation used by scene objects: Y * X * Z (degrees). */
+    static float[] rotation(float degX, float degY, float degZ) {
+        return multiply(rotationY(degY), multiply(rotationX(degX), rotationZ(degZ)));
+    }
+
     /** Returns a * b (column-major). */
     static float[] multiply(float[] a, float[] b) {
         float[] out = new float[16];
