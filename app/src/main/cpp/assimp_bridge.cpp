@@ -11,7 +11,10 @@
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
 
+#include <exception>
 #include <string>
+
+#include "model_optimizer.h"
 
 #define LOG_TAG "LuminaAssimp"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -32,44 +35,73 @@ Java_com_lumina_engine_runtime_d3_ModelImporter_nativeConvert(JNIEnv *env, jclas
     const std::string out = jstringToStd(env, output);
     if (in.empty() || out.empty()) return env->NewStringUTF("empty input/output path");
 
-    Assimp::Importer importer;
-    importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_READ_TEXTURES, true);
-    importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
-    importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_READ_ALL_GEOMETRY_LAYERS, true);
+    try {
+        Assimp::Importer importer;
+        importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_READ_TEXTURES, true);
+        importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
+        importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_READ_ALL_GEOMETRY_LAYERS, true);
 
-    const unsigned int flags =
-            aiProcess_Triangulate |
-            aiProcess_GenSmoothNormals |
-            aiProcess_CalcTangentSpace |
-            aiProcess_JoinIdenticalVertices |
-            aiProcess_LimitBoneWeights |
-            aiProcess_ImproveCacheLocality |
-            aiProcess_RemoveRedundantMaterials |
-            aiProcess_FindInvalidData |
-            aiProcess_ValidateDataStructure;
+        const unsigned int flags =
+                aiProcess_Triangulate |
+                aiProcess_GenSmoothNormals |
+                aiProcess_CalcTangentSpace |
+                aiProcess_JoinIdenticalVertices |
+                aiProcess_LimitBoneWeights |
+                aiProcess_ImproveCacheLocality |
+                aiProcess_RemoveRedundantMaterials |
+                aiProcess_FindInvalidData |
+                aiProcess_ValidateDataStructure;
 
-    const aiScene *scene = importer.ReadFile(in, flags);
-    if (scene == nullptr || scene->mRootNode == nullptr) {
-        const char *error = importer.GetErrorString();
-        LOGE("import failed: %s (%s)", error == nullptr ? "unknown" : error, in.c_str());
-        return env->NewStringUTF(error == nullptr ? "Assimp could not read the file" : error);
+        const aiScene *loaded = importer.ReadFile(in, flags);
+        if (loaded == nullptr || loaded->mRootNode == nullptr) {
+            const char *error = importer.GetErrorString();
+            LOGE("import failed: %s (%s)", error == nullptr ? "unknown" : error, in.c_str());
+            return env->NewStringUTF(error == nullptr ? "Assimp could not read the file" : error);
+        }
+
+        // Heavy Meshy-style models can freeze or close the mobile app when rendered at full resolution:
+        // simplify dense meshes and shrink large embedded textures before writing the GLB.
+        aiScene *scene = const_cast<aiScene *>(loaded);
+        LuminaOptimizeStats stats;
+        try {
+            luminaOptimizeScene(scene, &stats);
+        } catch (const std::exception &e) {
+            LOGE("optimization failed: %s (%s)", e.what(), in.c_str());
+            return env->NewStringUTF(e.what());
+        } catch (...) {
+            LOGE("optimization failed: unknown error (%s)", in.c_str());
+            return env->NewStringUTF("Assimp could not optimize the model");
+        }
+        if (stats.trianglesBefore != stats.trianglesAfter || stats.texturesResized > 0) {
+            LOGI("optimized %s: triangles %llu -> %llu, textures resized %d",
+                 in.c_str(),
+                 static_cast<unsigned long long>(stats.trianglesBefore),
+                 static_cast<unsigned long long>(stats.trianglesAfter),
+                 stats.texturesResized);
+        }
+
+        Assimp::Exporter exporter;
+        Assimp::ExportProperties properties;
+        // glTF only writes node TRS when animations exist unless this is set; set it so every converted
+        // file keeps the same hierarchy layout and plays clips the same way.
+        properties.SetPropertyBool("GLTF2_NODE_IN_TRS", true);
+        // The converted GLB is self-contained: external textures (FBX / OBJ / glTF with .bin) travel inside it.
+        properties.SetPropertyBool("GLTF2_EMBED_TEXTURES", true);
+
+        const aiReturn result = exporter.Export(scene, "glb2", out, 0, &properties);
+        if (result != AI_SUCCESS) {
+            const char *error = exporter.GetErrorString();
+            LOGE("export failed: %s (%s)", error == nullptr ? "unknown" : error, out.c_str());
+            return env->NewStringUTF(error == nullptr ? "Assimp could not write the GLB" : error);
+        }
+
+        LOGI("converted %s -> %s", in.c_str(), out.c_str());
+        return nullptr;
+    } catch (const std::exception &e) {
+        LOGE("conversion failed: %s (%s)", e.what(), in.c_str());
+        return env->NewStringUTF(e.what());
+    } catch (...) {
+        LOGE("conversion failed: unknown error (%s)", in.c_str());
+        return env->NewStringUTF("Assimp could not convert the model");
     }
-
-    Assimp::Exporter exporter;
-    Assimp::ExportProperties properties;
-    // glTF only writes node TRS when animations exist unless this is set; set it so every converted
-    // file keeps the same hierarchy layout and plays clips the same way.
-    properties.SetPropertyBool("GLTF2_NODE_IN_TRS", true);
-    // The converted GLB is self-contained: external textures (FBX / OBJ / glTF with .bin) travel inside it.
-    properties.SetPropertyBool("GLTF2_EMBED_TEXTURES", true);
-
-    const aiReturn result = exporter.Export(scene, "glb2", out, 0, &properties);
-    if (result != AI_SUCCESS) {
-        const char *error = exporter.GetErrorString();
-        LOGE("export failed: %s (%s)", error == nullptr ? "unknown" : error, out.c_str());
-        return env->NewStringUTF(error == nullptr ? "Assimp could not write the GLB" : error);
-    }
-
-    LOGI("converted %s -> %s", in.c_str(), out.c_str());
-    return nullptr;
 }

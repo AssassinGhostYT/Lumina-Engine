@@ -81,7 +81,7 @@ public final class ModelImporter {
         try {
             // Reuse an up to date GLB before decoding / converting anything again.
             File out = new File(parent(source), baseName(source.getName()) + ".glb");
-            if (out.isFile() && out.length() > 0 && out.lastModified() >= source.lastModified()) return out;
+            if (isCurrentOutput(source, out)) return out;
             // Assimp has no ActorX reader, so .pskx / .psk first become a sibling .obj
             // (static mesh only) and then take the normal Assimp -> GLB path.
             File input = source;
@@ -250,13 +250,19 @@ public final class ModelImporter {
     }
 
     private static File convertTo(File source, File out) {
-        if (out.isFile() && out.length() > 0 && out.lastModified() >= source.lastModified()) return out;
-        if (!load()) {
-            LAST_ERROR.set(loadError);
-            return null;
-        }
+        if (isCurrentOutput(source, out)) return out;
+        // Outputs created before the mesh/texture optimizer existed have no marker: rebuild them once.
+        File marker = optimizedMarker(out);
         if (out.isFile() && !out.delete()) {
             LAST_ERROR.set("cannot replace " + out.getName());
+            return null;
+        }
+        if (marker.isFile() && !marker.delete()) {
+            LAST_ERROR.set("cannot replace " + marker.getName());
+            return null;
+        }
+        if (!load()) {
+            LAST_ERROR.set(loadError);
             return null;
         }
         String error = nativeConvert(source.getAbsolutePath(), out.getAbsolutePath());
@@ -268,7 +274,29 @@ public final class ModelImporter {
             LAST_ERROR.set("Assimp produced an empty file");
             return null;
         }
+        try {
+            marker.createNewFile();
+        } catch (IOException e) {
+            out.delete();
+            LAST_ERROR.set("cannot write " + marker.getName());
+            return null;
+        }
+        if (!marker.isFile()) {
+            out.delete();
+            LAST_ERROR.set("cannot write " + marker.getName());
+            return null;
+        }
         return out;
+    }
+
+    /** Up-to-date converted output that was produced by the current optimizer. */
+    private static boolean isCurrentOutput(File source, File out) {
+        return out.isFile() && out.length() > 0 && out.lastModified() >= source.lastModified()
+                && optimizedMarker(out).isFile();
+    }
+
+    private static File optimizedMarker(File out) {
+        return new File(parent(out), out.getName() + ".opt");
     }
 
     /** True when the folder (recursive) holds at least one raw model. */
