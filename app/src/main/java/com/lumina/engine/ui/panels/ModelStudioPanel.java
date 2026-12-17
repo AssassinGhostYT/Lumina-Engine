@@ -1,8 +1,12 @@
 package com.lumina.engine.ui.panels;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.LruCache;
 import android.view.Gravity;
@@ -27,6 +31,7 @@ import com.lumina.engine.ui.ModelPreviewGl;
 import com.lumina.engine.ui.PanelHost;
 import com.lumina.engine.ui.Tr;
 import com.lumina.engine.ui.Ui;
+import com.lumina.engine.ui.modeling.ModelingStudioActivity;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -283,6 +288,29 @@ public class ModelStudioPanel implements PanelHost.Panel {
         }));
         toolsScroll.addView(tools);
         col.addView(toolsScroll, Ui.matchWrap());
+
+        // Opens the full-screen modeling studio: empty scene, grid, camera and Add menu.
+        LinearLayout studioCard = Ui.row(c);
+        studioCard.setPadding(Ui.dp(c, 10), Ui.dp(c, 9), Ui.dp(c, 8), Ui.dp(c, 9));
+        GradientDrawable studioBg = Ui.rounded(0xFF202D3E, Ui.dp(c, 11), Ui.ACCENT_DARK, Math.max(1, Ui.dp(c, 0.8f)));
+        studioCard.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), studioBg, null));
+        studioCard.setClickable(true);
+        studioCard.addView(Ui.smallIcon(c, R.drawable.ic_lumina_view3d, Ui.ACCENT, 24));
+        LinearLayout studioTexts = Ui.column(c);
+        studioTexts.setPadding(Ui.dp(c, 10), 0, Ui.dp(c, 8), 0);
+        TextView studioTitle = Ui.text(c, Tr.t("ui_model_new_studio", "Nuevo modelo 3D"), 13, Ui.TEXT);
+        studioTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        studioTitle.setSingleLine(true);
+        studioTexts.addView(studioTitle);
+        TextView studioHint = Ui.text(c, Tr.t("ui_model_new_studio_hint",
+                "Abre el estudio de modelado con una escena vacía"), 11, Ui.TEXT_3);
+        studioHint.setSingleLine(true);
+        studioHint.setEllipsize(TextUtils.TruncateAt.END);
+        studioTexts.addView(studioHint);
+        studioCard.addView(studioTexts, Ui.weight(1));
+        studioCard.addView(Ui.smallIcon(c, R.drawable.ic_lumina_chevron_right, Ui.TEXT_2, 18));
+        studioCard.setOnClickListener(v -> ModelingStudioActivity.open(shell.activity()));
+        col.addView(studioCard, Ui.margins(Ui.matchWrap(), c, 0, 6, 0, 4));
 
         empty = Ui.text(c, Tr.t("ui_models_empty",
                 "No 3D models yet. Tap the upload arrow to import .glb, .gltf, .fbx, .obj, .pskx..."), 12, Ui.TEXT_3);
