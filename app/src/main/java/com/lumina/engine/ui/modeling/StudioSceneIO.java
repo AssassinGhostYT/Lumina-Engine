@@ -23,7 +23,7 @@ import java.util.List;
 final class StudioSceneIO {
     static final String EXTENSION = "lstudio";
     private static final String FORMAT = "lumina-studio-scene";
-    private static final int VERSION = 1;
+    private static final int VERSION = 2;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private StudioSceneIO() {}
@@ -47,6 +47,11 @@ final class StudioSceneIO {
                 item.addProperty("sx", o.sx);
                 item.addProperty("sy", o.sy);
                 item.addProperty("sz", o.sz);
+                if (o.meshEdited && o.mesh != null) {
+                    JsonArray vertices = new JsonArray();
+                    for (float value : o.mesh.positions) vertices.add(value);
+                    item.add("vertices", vertices);
+                }
                 array.add(item);
             }
         }
@@ -93,9 +98,29 @@ final class StudioSceneIO {
             o.sx = clampScale(finite(item, "sx", 1f));
             o.sy = clampScale(finite(item, "sy", 1f));
             o.sz = clampScale(finite(item, "sz", 1f));
+            float[] vertices = readVertices(item);
+            if (vertices != null) o.setMeshPositions(vertices);
             out.add(o);
         }
         return out;
+    }
+
+    private static float[] readVertices(JsonObject object) {
+        if (!object.has("vertices") || !object.get("vertices").isJsonArray()) return null;
+        JsonArray array = object.getAsJsonArray("vertices");
+        float[] values = new float[array.size()];
+        int i = 0;
+        for (JsonElement element : array) {
+            if (element == null || !element.isJsonPrimitive()) return null;
+            try {
+                float value = element.getAsFloat();
+                if (!Float.isFinite(value)) return null;
+                values[i++] = value;
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+        return values;
     }
 
     private static String string(JsonObject object, String key, String fallback) {

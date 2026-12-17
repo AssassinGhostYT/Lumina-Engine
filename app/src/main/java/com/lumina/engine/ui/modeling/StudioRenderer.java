@@ -8,6 +8,7 @@ import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 
 import javax.microedition.khronos.egl.EGLConfig;
@@ -15,7 +16,8 @@ import javax.microedition.khronos.opengles.GL10;
 
 /**
  * OpenGL ES 2.0 renderer for the modeling studio viewport: floor grid, axes, the primitive
- * objects and the selection highlight. All scene mutations run on the GL thread.
+ * objects, the selection highlight and the mesh edit cage with vertex/edge/face overlays.
+ * All scene mutations run on the GL thread.
  */
 public final class StudioRenderer implements GLSurfaceView.Renderer {
     private static final String SOLID_VS =
@@ -59,22 +61,73 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             "  gl_FragColor = vec4(vColor, 1.0);\n" +
             "}\n";
 
+    private static final String POINT_VS =
+            "uniform mat4 uMvp;\n" +
+            "uniform float uPointSize;\n" +
+            "attribute vec3 aPos;\n" +
+            "void main() {\n" +
+            "  gl_Position = uMvp * vec4(aPos, 1.0);\n" +
+            "  gl_PointSize = uPointSize;\n" +
+            "}\n";
+
+    private static final String POINT_FS =
+            "precision mediump float;\n" +
+            "uniform vec3 uColor;\n" +
+            "void main() {\n" +
+            "  gl_FragColor = vec4(uColor, 1.0);\n" +
+            "}\n";
+
+    private static final String FILL_VS =
+            "uniform mat4 uMvp;\n" +
+            "attribute vec3 aPos;\n" +
+            "void main() {\n" +
+            "  gl_Position = uMvp * vec4(aPos, 1.0);\n" +
+            "}\n";
+
+    private static final String FILL_FS =
+            "precision mediump float;\n" +
+            "uniform vec4 uColor;\n" +
+            "void main() {\n" +
+            "  gl_FragColor = uColor;\n" +
+            "}\n";
+
     private static final int STRIDE_FLOATS = 6;
     private static final int STRIDE_BYTES = STRIDE_FLOATS * 4;
     private static final int ATTR_POS = 0;
     private static final int ATTR_SECOND = 1;
+    private static final int EDIT_ACCENT = 0xFF57A0FF;
+    private static final int CAGE_COLOR = 0xFF7F95AD;
 
-    /** Snapshot of the scene selection state, handed back to the UI thread. */
+    /** Snapshot of the scene selection and mesh edit state, handed back to the UI thread. */
     static final class State {
         final int count;
         final int selectedIndex;
         final StudioPrimitive selectedPrimitive;
+        final boolean editing;
+        final StudioEdit.Element element;
+        final int selectedElement;
 
-        State(int count, int selectedIndex, StudioPrimitive selectedPrimitive) {
+        State(int count, int selectedIndex, StudioPrimitive selectedPrimitive,
+              boolean editing, StudioEdit.Element element, int selectedElement) {
             this.count = count;
             this.selectedIndex = selectedIndex;
             this.selectedPrimitive = selectedPrimitive;
+            this.editing = editing;
+            this.element = element;
+            this.selectedElement = selectedElement;
         }
+    }
+
+    /** Per-object GPU buffers that depend on the editable mesh revision. */
+    private static final class ObjectBuffers {
+        FloatBuffer solid;
+        int solidRevision = -1;
+        FloatBuffer cage;
+        int cageRevision = -1;
+        FloatBuffer points;
+        int pointsRevision = -1;
+        FloatBuffer box;
+        int boxRevision = -1;
     }
 
     private final StudioCamera camera = new StudioCamera();
@@ -82,21 +135,33 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     private final HashMap<StudioPrimitive, FloatBuffer> solidBuffers = new HashMap<>();
     private final HashMap<StudioPrimitive, FloatBuffer> wireBuffers = new HashMap<>();
     private final HashMap<StudioPrimitive, FloatBuffer> highlightBuffers = new HashMap<>();
+    private final IdentityHashMap<StudioObject, ObjectBuffers> objectBuffers = new IdentityHashMap<>();
     private final float[] lightDir = Mat4.normalize(new float[]{0.42f, 0.86f, 0.38f});
 
     private FloatBuffer floorGridBuffer;
     private FloatBuffer axesBuffer;
     private int solidProgram;
     private int lineProgram;
+    private int pointProgram;
+    private int fillProgram;
     private int solidMvpUniform;
     private int solidNormalUniform;
     private int solidColorUniform;
     private int solidLightUniform;
     private int lineMvpUniform;
+    private int pointMvpUniform;
+    private int pointSizeUniform;
+    private int pointColorUniform;
+    private int fillMvpUniform;
+    private int fillColorUniform;
     private int width = 1;
     private int height = 1;
     private int selectedIndex = -1;
     private boolean gridVisible = true;
+    private boolean editing;
+    private StudioEdit.Element editElement = StudioEdit.Element.VERTEX;
+    private int selectedElement = -1;
+    private float pointScale = 1f;
 
     // ------------------------------------------------------------ called from the UI thread via queueEvent
 
@@ -105,6 +170,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         float[] slot = freeSlot();
         objects.add(new StudioObject(primitive, slot[0], primitive.offsetY, slot[1]));
         selectedIndex = objects.size() - 1;
+        resetEditState();
     }
 
     public void resetView() {
@@ -127,100 +193,145 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         gridVisible = visible;
     }
 
+    /** Screen density multiplier so vertex handles keep a comfortable touch size. */
+    public void setPointScale(float scale) {
+        if (Float.isFinite(scale) && scale > 0f) pointScale = scale;
+    }
+
     public StudioCamera camera() {
         return camera;
     }
 
     public State state() {
         StudioPrimitive selected = null;
+        boolean canEdit = false;
         if (selectedIndex >= 0 && selectedIndex < objects.size()) {
-            selected = objects.get(selectedIndex).primitive;
+            StudioObject o = objects.get(selectedIndex);
+            selected = o.primitive;
+            canEdit = editing && o.mesh != null && !o.primitive.wire;
         }
-        return new State(objects.size(), selectedIndex, selected);
+        return new State(objects.size(), selectedIndex, selected,
+                canEdit,
+                canEdit ? editElement : StudioEdit.Element.VERTEX,
+                canEdit ? selectedElement : -1);
     }
 
     /** Selects the object under a viewport touch, or clears the selection when tapping empty space. */
     public State pick(float screenX, float screenY, int viewWidth, int viewHeight) {
-        int w = Math.max(1, viewWidth);
-        int h = Math.max(1, viewHeight);
-        float aspect = w / (float) h;
-        float ndcX = 2f * screenX / w - 1f;
-        float ndcY = 1f - 2f * screenY / h;
-
-        float[] eye = camera.eye();
-        float[] target = camera.target();
-        float[] forward = Mat4.normalize(Mat4.sub(target, eye));
-        float[] right = camera.right();
-        float[] up = camera.up();
-        float tanHalf = (float) Math.tan(camera.fovRadians() * 0.5f);
-        float sx = ndcX * aspect * tanHalf;
-        float sy = ndcY * tanHalf;
-        float[] dir = Mat4.normalize(new float[]{
-                forward[0] + right[0] * sx + up[0] * sy,
-                forward[1] + right[1] * sx + up[1] * sy,
-                forward[2] + right[2] * sx + up[2] * sy
-        });
-
+        float[] ray = screenRay(screenX, screenY, viewWidth, viewHeight);
         int best = -1;
         float bestT = Float.MAX_VALUE;
         for (int i = 0; i < objects.size(); i++) {
-            float t = objects.get(i).intersectRay(eye[0], eye[1], eye[2], dir[0], dir[1], dir[2]);
+            float t = objects.get(i).intersectRay(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5]);
             if (t >= 0f && t < bestT) {
                 bestT = t;
                 best = i;
             }
         }
         selectedIndex = best;
+        resetEditState();
         return state();
     }
 
     public State deleteSelected() {
         if (selectedIndex >= 0 && selectedIndex < objects.size()) {
-            objects.remove(selectedIndex);
+            StudioObject removed = objects.remove(selectedIndex);
+            objectBuffers.remove(removed);
         }
         selectedIndex = -1;
+        resetEditState();
         return state();
     }
 
     public State duplicateSelected() {
-        if (selectedIndex < 0 || selectedIndex >= objects.size()) return state();
+        if (editing || selectedIndex < 0 || selectedIndex >= objects.size()) return state();
         StudioObject copy = objects.get(selectedIndex).copy();
         float[] right = camera.right();
         copy.x += right[0] * 0.9f;
         copy.z += right[2] * 0.9f;
         objects.add(copy);
         selectedIndex = objects.size() - 1;
+        resetEditState();
         return state();
     }
 
-    /** Applies an incremental drag to the selected object. */
+    // ------------------------------------------------------------ mesh edit mode
+
+    /** Enters mesh edit mode on the selected object. Wire objects cannot be edited. */
+    public State enterEditMode() {
+        if (selectedIndex < 0 || selectedIndex >= objects.size()) return state();
+        StudioObject o = objects.get(selectedIndex);
+        if (o.primitive.wire) return state();
+        EditableMesh mesh = o.ensureMesh();
+        if (mesh == null) return state();
+        editing = true;
+        editElement = StudioEdit.Element.VERTEX;
+        selectedElement = -1;
+        return state();
+    }
+
+    public State exitEditMode() {
+        resetEditState();
+        return state();
+    }
+
+    public State setEditElement(StudioEdit.Element element) {
+        if (!editing || element == null) return state();
+        if (editElement != element) {
+            editElement = element;
+            selectedElement = -1;
+        }
+        return state();
+    }
+
+    /** Picks a vertex, edge or face on the object being edited, or clears the element selection. */
+    public State pickElement(float screenX, float screenY, int viewWidth, int viewHeight, float thresholdPx) {
+        if (!editing || selectedIndex < 0 || selectedIndex >= objects.size()) return state();
+        StudioObject o = objects.get(selectedIndex);
+        EditableMesh mesh = o.mesh;
+        if (mesh == null || o.primitive.wire) {
+            resetEditState();
+            return state();
+        }
+        int w = Math.max(1, viewWidth);
+        int h = Math.max(1, viewHeight);
+        float[] viewProjection = viewProjection(w, h);
+        float[] mvp = Mat4.multiply(viewProjection, o.modelMatrix());
+        float threshold = Math.max(1f, thresholdPx);
+        if (editElement == StudioEdit.Element.VERTEX) {
+            selectedElement = pickVertex(mesh, mvp, screenX, screenY, w, h, threshold);
+        } else if (editElement == StudioEdit.Element.EDGE) {
+            selectedElement = pickEdge(mesh, mvp, screenX, screenY, w, h, threshold);
+        } else {
+            float[] ray = screenRay(screenX, screenY, w, h);
+            float[] localOrigin = o.worldToLocal(ray[0], ray[1], ray[2]);
+            float[] localDir = o.worldDirectionToLocal(ray[3], ray[4], ray[5]);
+            selectedElement = mesh.pickFace(localOrigin[0], localOrigin[1], localOrigin[2],
+                    localDir[0], localDir[1], localDir[2]);
+        }
+        return state();
+    }
+
+    /** Applies an incremental drag to the selected object or, in edit mode, selected mesh elements. */
     public void transformSelected(StudioTransform.Mode mode, StudioTransform.Axis axis,
                                   float dxPx, float dyPx, int viewportHeight) {
         if (mode == null || mode == StudioTransform.Mode.NONE) return;
         if (axis == null) axis = StudioTransform.Axis.FREE;
         if (selectedIndex < 0 || selectedIndex >= objects.size()) return;
+        if (editing) {
+            transformSelectedElements(mode, axis, dxPx, dyPx, viewportHeight);
+            return;
+        }
         StudioObject o = objects.get(selectedIndex);
         float unitsPerPx = camera.unitsPerPixel(viewportHeight);
         if (unitsPerPx <= 0f) return;
 
         if (mode == StudioTransform.Mode.MOVE) {
-            if (axis == StudioTransform.Axis.FREE) {
-                float[] right = camera.right();
-                float[] up = camera.up();
-                o.x += right[0] * dxPx * unitsPerPx - up[0] * dyPx * unitsPerPx;
-                o.y += right[1] * dxPx * unitsPerPx - up[1] * dyPx * unitsPerPx;
-                o.z += right[2] * dxPx * unitsPerPx - up[2] * dyPx * unitsPerPx;
-            } else {
-                float[] dir = axisVector(axis);
-                float rx = Mat4.dot(dir, camera.right());
-                float ry = -Mat4.dot(dir, camera.up());
-                float len2 = rx * rx + ry * ry;
-                if (len2 < 0.0001f) return;
-                float amount = (dxPx * rx + dyPx * ry) / len2 * unitsPerPx;
-                o.x += dir[0] * amount;
-                o.y += dir[1] * amount;
-                o.z += dir[2] * amount;
-            }
+            float[] delta = worldMoveDelta(axis, dxPx, dyPx, unitsPerPx);
+            if (delta == null) return;
+            o.x += delta[0];
+            o.y += delta[1];
+            o.z += delta[2];
         } else if (mode == StudioTransform.Mode.ROTATE) {
             float degPerPx = 0.55f;
             if (axis == StudioTransform.Axis.FREE) {
@@ -247,15 +358,208 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         }
     }
 
+    private void transformSelectedElements(StudioTransform.Mode mode, StudioTransform.Axis axis,
+                                           float dxPx, float dyPx, int viewportHeight) {
+        if (selectedElement < 0) return;
+        StudioObject o = objects.get(selectedIndex);
+        EditableMesh mesh = o.mesh;
+        if (mesh == null) return;
+        int[] indices = selectedVertexIndices(mesh);
+        if (indices == null || indices.length == 0) return;
+        float unitsPerPx = camera.unitsPerPixel(viewportHeight);
+        if (unitsPerPx <= 0f) return;
+
+        int n = indices.length;
+        float[] world = new float[n * 3];
+        float pivotX = 0f, pivotY = 0f, pivotZ = 0f;
+        for (int i = 0; i < n; i++) {
+            int po = indices[i] * 3;
+            float[] w = o.localToWorld(mesh.positions[po], mesh.positions[po + 1], mesh.positions[po + 2]);
+            world[i * 3] = w[0];
+            world[i * 3 + 1] = w[1];
+            world[i * 3 + 2] = w[2];
+            pivotX += w[0];
+            pivotY += w[1];
+            pivotZ += w[2];
+        }
+        pivotX /= n;
+        pivotY /= n;
+        pivotZ /= n;
+
+        if (mode == StudioTransform.Mode.MOVE) {
+            float[] delta = worldMoveDelta(axis, dxPx, dyPx, unitsPerPx);
+            if (delta == null) return;
+            for (int i = 0; i < n; i++) {
+                world[i * 3] += delta[0];
+                world[i * 3 + 1] += delta[1];
+                world[i * 3 + 2] += delta[2];
+            }
+        } else if (mode == StudioTransform.Mode.ROTATE) {
+            float degPerPx = 0.55f;
+            if (axis == StudioTransform.Axis.FREE) {
+                rotatePoints(world, pivotX, pivotY, pivotZ, new float[]{0f, 1f, 0f}, dxPx * degPerPx);
+                rotatePoints(world, pivotX, pivotY, pivotZ, camera.right(), dyPx * degPerPx);
+            } else {
+                float angle = axis == StudioTransform.Axis.X ? dyPx * degPerPx : dxPx * degPerPx;
+                rotatePoints(world, pivotX, pivotY, pivotZ, axisVector(axis), angle);
+            }
+        } else if (mode == StudioTransform.Mode.SCALE) {
+            float factor = (float) Math.exp((dxPx - dyPx) * 0.006f);
+            if (!Float.isFinite(factor)) return;
+            factor = Math.max(0.2f, Math.min(5f, factor));
+            for (int i = 0; i < n; i++) {
+                float vx = world[i * 3] - pivotX;
+                float vy = world[i * 3 + 1] - pivotY;
+                float vz = world[i * 3 + 2] - pivotZ;
+                if (axis == StudioTransform.Axis.FREE || axis == StudioTransform.Axis.X) vx *= factor;
+                if (axis == StudioTransform.Axis.FREE || axis == StudioTransform.Axis.Y) vy *= factor;
+                if (axis == StudioTransform.Axis.FREE || axis == StudioTransform.Axis.Z) vz *= factor;
+                world[i * 3] = pivotX + vx;
+                world[i * 3 + 1] = pivotY + vy;
+                world[i * 3 + 2] = pivotZ + vz;
+            }
+        }
+
+        float[] local = new float[n * 3];
+        for (int i = 0; i < n; i++) {
+            float[] l = o.worldToLocal(world[i * 3], world[i * 3 + 1], world[i * 3 + 2]);
+            if (!Float.isFinite(l[0]) || !Float.isFinite(l[1]) || !Float.isFinite(l[2])) return;
+            local[i * 3] = l[0];
+            local[i * 3 + 1] = l[1];
+            local[i * 3 + 2] = l[2];
+        }
+        for (int i = 0; i < n; i++) {
+            int po = indices[i] * 3;
+            mesh.positions[po] = local[i * 3];
+            mesh.positions[po + 1] = local[i * 3 + 1];
+            mesh.positions[po + 2] = local[i * 3 + 2];
+        }
+        mesh.revision++;
+        o.meshEdited = true;
+    }
+
+    private int[] selectedVertexIndices(EditableMesh mesh) {
+        if (editElement == StudioEdit.Element.VERTEX) {
+            if (selectedElement < 0 || selectedElement >= mesh.vertexCount()) return null;
+            return new int[]{selectedElement};
+        }
+        if (editElement == StudioEdit.Element.EDGE) {
+            if (selectedElement < 0 || selectedElement >= mesh.edgeCount()) return null;
+            return new int[]{mesh.edges[selectedElement * 2], mesh.edges[selectedElement * 2 + 1]};
+        }
+        if (selectedElement < 0 || selectedElement >= mesh.faceCount()) return null;
+        return mesh.faceVertices[selectedElement];
+    }
+
+    private float[] worldMoveDelta(StudioTransform.Axis axis, float dxPx, float dyPx, float unitsPerPx) {
+        if (axis == StudioTransform.Axis.FREE) {
+            float[] right = camera.right();
+            float[] up = camera.up();
+            return new float[]{
+                    (right[0] * dxPx - up[0] * dyPx) * unitsPerPx,
+                    (right[1] * dxPx - up[1] * dyPx) * unitsPerPx,
+                    (right[2] * dxPx - up[2] * dyPx) * unitsPerPx
+            };
+        }
+        float[] dir = axisVector(axis);
+        float rx = Mat4.dot(dir, camera.right());
+        float ry = -Mat4.dot(dir, camera.up());
+        float len2 = rx * rx + ry * ry;
+        if (len2 < 0.0001f) return null;
+        float amount = (dxPx * rx + dyPx * ry) / len2 * unitsPerPx;
+        return new float[]{dir[0] * amount, dir[1] * amount, dir[2] * amount};
+    }
+
+    private static void rotatePoints(float[] points, float px, float py, float pz,
+                                     float[] axis, float degrees) {
+        if (Math.abs(degrees) < 1e-6f) return;
+        float len = (float) Math.sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+        if (len < 1e-8f) return;
+        float ax = axis[0] / len, ay = axis[1] / len, az = axis[2] / len;
+        double rad = Math.toRadians(degrees);
+        float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad), oneMinus = 1f - cos;
+        for (int i = 0; i < points.length; i += 3) {
+            float vx = points[i] - px, vy = points[i + 1] - py, vz = points[i + 2] - pz;
+            float dot = ax * vx + ay * vy + az * vz;
+            float cx = ay * vz - az * vy;
+            float cy = az * vx - ax * vz;
+            float cz = ax * vy - ay * vx;
+            points[i] = px + vx * cos + cx * sin + ax * dot * oneMinus;
+            points[i + 1] = py + vy * cos + cy * sin + ay * dot * oneMinus;
+            points[i + 2] = pz + vz * cos + cz * sin + az * dot * oneMinus;
+        }
+    }
+
+    private int pickVertex(EditableMesh mesh, float[] mvp, float screenX, float screenY,
+                           int w, int h, float threshold) {
+        float limit2 = threshold * threshold;
+        float bestDist2 = limit2;
+        float bestDepth = Float.MAX_VALUE;
+        int best = -1;
+        int count = mesh.vertexCount();
+        for (int i = 0; i < count; i++) {
+            int o = i * 3;
+            float[] p = projectPoint(mvp, mesh.positions[o], mesh.positions[o + 1], mesh.positions[o + 2], w, h);
+            if (p == null) continue;
+            float dx = p[0] - screenX, dy = p[1] - screenY;
+            float d2 = dx * dx + dy * dy;
+            if (d2 > limit2) continue;
+            if (best < 0 || d2 < bestDist2 - 4f
+                    || (Math.abs(d2 - bestDist2) <= 4f && p[2] < bestDepth)) {
+                best = i;
+                bestDist2 = d2;
+                bestDepth = p[2];
+            }
+        }
+        return best;
+    }
+
+    private int pickEdge(EditableMesh mesh, float[] mvp, float screenX, float screenY,
+                         int w, int h, float threshold) {
+        float limit2 = threshold * threshold;
+        float bestDist2 = limit2;
+        float bestDepth = Float.MAX_VALUE;
+        int best = -1;
+        int count = mesh.edgeCount();
+        for (int i = 0; i < count; i++) {
+            int a = mesh.edges[i * 2] * 3;
+            int b = mesh.edges[i * 2 + 1] * 3;
+            float[] pa = projectPoint(mvp, mesh.positions[a], mesh.positions[a + 1], mesh.positions[a + 2], w, h);
+            float[] pb = projectPoint(mvp, mesh.positions[b], mesh.positions[b + 1], mesh.positions[b + 2], w, h);
+            if (pa == null || pb == null) continue;
+            float vx = pb[0] - pa[0], vy = pb[1] - pa[1];
+            float len2 = vx * vx + vy * vy;
+            float t = len2 > 1e-6f
+                    ? ((screenX - pa[0]) * vx + (screenY - pa[1]) * vy) / len2
+                    : 0f;
+            if (t < 0f) t = 0f;
+            if (t > 1f) t = 1f;
+            float px = pa[0] + vx * t, py = pa[1] + vy * t;
+            float dx = screenX - px, dy = screenY - py;
+            float d2 = dx * dx + dy * dy;
+            if (d2 > limit2) continue;
+            float depth = pa[2] + (pb[2] - pa[2]) * t;
+            if (best < 0 || d2 < bestDist2 - 4f
+                    || (Math.abs(d2 - bestDist2) <= 4f && depth < bestDepth)) {
+                best = i;
+                bestDist2 = d2;
+                bestDepth = depth;
+            }
+        }
+        return best;
+    }
+
     /** Replaces the scene contents (used when opening a saved scene). */
     public void loadObjects(List<StudioObject> loaded) {
         objects.clear();
+        objectBuffers.clear();
         if (loaded != null) {
             for (StudioObject o : loaded) {
                 if (o != null && o.primitive != null) objects.add(o);
             }
         }
         selectedIndex = -1;
+        resetEditState();
         camera.reset();
     }
 
@@ -264,6 +568,12 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         ArrayList<StudioObject> copy = new ArrayList<>(objects.size());
         for (StudioObject o : objects) copy.add(o.copy());
         return copy;
+    }
+
+    private void resetEditState() {
+        editing = false;
+        editElement = StudioEdit.Element.VERTEX;
+        selectedElement = -1;
     }
 
     private static float[] axisVector(StudioTransform.Axis axis) {
@@ -317,6 +627,48 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         return new float[]{0f, 0f};
     }
 
+    // ------------------------------------------------------------ picking helpers
+
+    private float[] viewProjection(int w, int h) {
+        float aspect = w / (float) Math.max(1, h);
+        return Mat4.multiply(camera.projectionMatrix(aspect), camera.viewMatrix());
+    }
+
+    /** Screen ray as origin xyz + normalized direction xyz. */
+    private float[] screenRay(float screenX, float screenY, int viewWidth, int viewHeight) {
+        int w = Math.max(1, viewWidth);
+        int h = Math.max(1, viewHeight);
+        float aspect = w / (float) h;
+        float ndcX = 2f * screenX / w - 1f;
+        float ndcY = 1f - 2f * screenY / h;
+
+        float[] eye = camera.eye();
+        float[] target = camera.target();
+        float[] forward = Mat4.normalize(Mat4.sub(target, eye));
+        float[] right = camera.right();
+        float[] up = camera.up();
+        float tanHalf = (float) Math.tan(camera.fovRadians() * 0.5f);
+        float sx = ndcX * aspect * tanHalf;
+        float sy = ndcY * tanHalf;
+        float[] dir = Mat4.normalize(new float[]{
+                forward[0] + right[0] * sx + up[0] * sy,
+                forward[1] + right[1] * sx + up[1] * sy,
+                forward[2] + right[2] * sx + up[2] * sy
+        });
+        return new float[]{eye[0], eye[1], eye[2], dir[0], dir[1], dir[2]};
+    }
+
+    /** Projects a local-space point through the mvp; returns screen x, screen y and clip w, or null. */
+    private static float[] projectPoint(float[] mvp, float x, float y, float z, int w, int h) {
+        float cx = mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12];
+        float cy = mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13];
+        float cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
+        if (cw <= 1e-5f) return null;
+        float sx = (cx / cw * 0.5f + 0.5f) * w;
+        float sy = (0.5f - cy / cw * 0.5f) * h;
+        return new float[]{sx, sy, cw};
+    }
+
     // ------------------------------------------------------------ GLSurfaceView.Renderer
 
     @Override
@@ -335,10 +687,20 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         lineProgram = buildProgram(LINE_VS, LINE_FS);
         lineMvpUniform = GLES20.glGetUniformLocation(lineProgram, "uMvp");
 
+        pointProgram = buildProgram(POINT_VS, POINT_FS);
+        pointMvpUniform = GLES20.glGetUniformLocation(pointProgram, "uMvp");
+        pointSizeUniform = GLES20.glGetUniformLocation(pointProgram, "uPointSize");
+        pointColorUniform = GLES20.glGetUniformLocation(pointProgram, "uColor");
+
+        fillProgram = buildProgram(FILL_VS, FILL_FS);
+        fillMvpUniform = GLES20.glGetUniformLocation(fillProgram, "uMvp");
+        fillColorUniform = GLES20.glGetUniformLocation(fillProgram, "uColor");
+
         // The GL context may be new after a pause: re-upload every buffer.
         solidBuffers.clear();
         wireBuffers.clear();
         highlightBuffers.clear();
+        objectBuffers.clear();
         floorGridBuffer = toBuffer(PrimitiveGeometry.floorGrid());
         axesBuffer = toBuffer(PrimitiveGeometry.axes());
     }
@@ -355,14 +717,10 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         GLES20.glViewport(0, 0, width, height);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
 
-        float aspect = width / (float) height;
-        float[] projection = camera.projectionMatrix(aspect);
-        float[] view = camera.viewMatrix();
-        float[] viewProjection = Mat4.multiply(projection, view);
+        float[] viewProjection = viewProjection(width, height);
 
         if (gridVisible) {
             GLES20.glUseProgram(lineProgram);
-            GLES20.glUniformMatrix4fv(lineMvpUniform, 1, false, viewProjection, 0);
             drawWireBuffer(floorGridBuffer, lineMvpUniform, viewProjection, 1f);
             drawWireBuffer(axesBuffer, lineMvpUniform, viewProjection, 1f);
         }
@@ -382,10 +740,20 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
                 drawWireBuffer(buffer, lineMvpUniform, mvp, 1f);
                 GLES20.glUseProgram(solidProgram);
             } else {
-                FloatBuffer buffer = solidBuffers.get(object.primitive);
-                if (buffer == null) {
-                    buffer = toBuffer(PrimitiveGeometry.solid(object.primitive));
-                    solidBuffers.put(object.primitive, buffer);
+                FloatBuffer buffer;
+                if (object.meshEdited && object.mesh != null) {
+                    ObjectBuffers buffers = buffers(object);
+                    if (buffers.solid == null || buffers.solidRevision != object.mesh.revision) {
+                        buffers.solid = toBuffer(object.mesh.solidGeometry());
+                        buffers.solidRevision = object.mesh.revision;
+                    }
+                    buffer = buffers.solid;
+                } else {
+                    buffer = solidBuffers.get(object.primitive);
+                    if (buffer == null) {
+                        buffer = toBuffer(PrimitiveGeometry.solid(object.primitive));
+                        solidBuffers.put(object.primitive, buffer);
+                    }
                 }
                 GLES20.glUniformMatrix4fv(solidMvpUniform, 1, false, mvp, 0);
                 GLES20.glUniformMatrix3fv(solidNormalUniform, 1, false, object.normalMatrix(), 0);
@@ -396,23 +764,98 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
         if (selectedIndex >= 0 && selectedIndex < objects.size()) {
             StudioObject selected = objects.get(selectedIndex);
-            FloatBuffer box = highlightBuffers.get(selected.primitive);
-            if (box == null) {
-                box = toBuffer(PrimitiveGeometry.selectionBox(selected.primitive));
-                highlightBuffers.put(selected.primitive, box);
+            if (editing && selected.mesh != null && !selected.primitive.wire) {
+                drawEditOverlay(viewProjection, selected, selected.mesh);
+            } else {
+                FloatBuffer box;
+                if (selected.meshEdited && selected.mesh != null) {
+                    ObjectBuffers buffers = buffers(selected);
+                    if (buffers.box == null || buffers.boxRevision != selected.mesh.revision) {
+                        buffers.box = toBuffer(PrimitiveGeometry.selectionBox(selected.mesh.bounds()));
+                        buffers.boxRevision = selected.mesh.revision;
+                    }
+                    box = buffers.box;
+                } else {
+                    box = highlightBuffers.get(selected.primitive);
+                    if (box == null) {
+                        box = toBuffer(PrimitiveGeometry.selectionBox(selected.primitive));
+                        highlightBuffers.put(selected.primitive, box);
+                    }
+                }
+                float[] mvp = Mat4.multiply(viewProjection, selected.modelMatrix());
+                GLES20.glUseProgram(lineProgram);
+                GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+                drawWireBuffer(box, lineMvpUniform, mvp, 2f);
+                GLES20.glEnable(GLES20.GL_DEPTH_TEST);
             }
-            float[] mvp = Mat4.multiply(viewProjection, selected.modelMatrix());
-            GLES20.glUseProgram(lineProgram);
-            GLES20.glDisable(GLES20.GL_DEPTH_TEST);
-            drawWireBuffer(box, lineMvpUniform, mvp, 2f);
-            GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         }
         GLES20.glUseProgram(0);
     }
 
+    private void drawEditOverlay(float[] viewProjection, StudioObject object, EditableMesh mesh) {
+        float[] mvp = Mat4.multiply(viewProjection, object.modelMatrix());
+        ObjectBuffers buffers = buffers(object);
+        if (buffers.cage == null || buffers.cageRevision != mesh.revision) {
+            buffers.cage = toBuffer(mesh.cageLines(CAGE_COLOR));
+            buffers.cageRevision = mesh.revision;
+        }
+
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        GLES20.glUseProgram(lineProgram);
+        drawWireBuffer(buffers.cage, lineMvpUniform, mvp, 1.5f);
+
+        if (editElement == StudioEdit.Element.VERTEX) {
+            GLES20.glUseProgram(pointProgram);
+            GLES20.glUniformMatrix4fv(pointMvpUniform, 1, false, mvp, 0);
+            GLES20.glUniform3f(pointColorUniform, 0.86f, 0.90f, 0.95f);
+            GLES20.glUniform1f(pointSizeUniform, 7f * pointScale);
+            if (buffers.points == null || buffers.pointsRevision != mesh.revision) {
+                buffers.points = toBuffer(mesh.positions);
+                buffers.pointsRevision = mesh.revision;
+            }
+            drawPointsBuffer(buffers.points);
+            if (selectedElement >= 0 && selectedElement < mesh.vertexCount()) {
+                GLES20.glUniform3f(pointColorUniform, 0.34f, 0.63f, 1.0f);
+                GLES20.glUniform1f(pointSizeUniform, 16f * pointScale);
+                drawPointsBuffer(toBuffer(mesh.vertex(selectedElement)));
+            }
+        } else if (editElement == StudioEdit.Element.EDGE) {
+            if (selectedElement >= 0 && selectedElement < mesh.edgeCount()) {
+                GLES20.glUseProgram(lineProgram);
+                drawWireBuffer(toBuffer(mesh.edgeLineData(selectedElement, EDIT_ACCENT)),
+                        lineMvpUniform, mvp, 4f);
+            }
+        } else if (selectedElement >= 0 && selectedElement < mesh.faceCount()) {
+            float[] fill = mesh.faceFillData(selectedElement);
+            if (fill.length > 0) {
+                GLES20.glUseProgram(fillProgram);
+                GLES20.glUniformMatrix4fv(fillMvpUniform, 1, false, mvp, 0);
+                GLES20.glUniform4f(fillColorUniform, 0.34f, 0.63f, 1.0f, 0.32f);
+                GLES20.glEnable(GLES20.GL_BLEND);
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+                drawRawPositions(toBuffer(fill));
+                GLES20.glDisable(GLES20.GL_BLEND);
+            }
+            GLES20.glUseProgram(lineProgram);
+            drawWireBuffer(toBuffer(mesh.faceOutlineData(selectedElement, EDIT_ACCENT)),
+                    lineMvpUniform, mvp, 4f);
+        }
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        GLES20.glUseProgram(0);
+    }
+
+    private ObjectBuffers buffers(StudioObject object) {
+        ObjectBuffers buffers = objectBuffers.get(object);
+        if (buffers == null) {
+            buffers = new ObjectBuffers();
+            objectBuffers.put(object, buffers);
+        }
+        return buffers;
+    }
+
     private void drawWireBuffer(FloatBuffer buffer, int mvpUniform, float[] mvp, float lineWidth) {
         if (buffer == null || buffer.capacity() == 0) return;
-        if (mvpUniform == lineMvpUniform) GLES20.glUniformMatrix4fv(mvpUniform, 1, false, mvp, 0);
+        GLES20.glUniformMatrix4fv(mvpUniform, 1, false, mvp, 0);
         buffer.position(0);
         GLES20.glEnableVertexAttribArray(ATTR_POS);
         GLES20.glVertexAttribPointer(ATTR_POS, 3, GLES20.GL_FLOAT, false, STRIDE_BYTES, buffer);
@@ -434,6 +877,24 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, buffer.capacity() / STRIDE_FLOATS);
     }
 
+    private static void drawRawPositions(FloatBuffer buffer) {
+        if (buffer == null || buffer.capacity() == 0) return;
+        buffer.position(0);
+        GLES20.glEnableVertexAttribArray(ATTR_POS);
+        GLES20.glVertexAttribPointer(ATTR_POS, 3, GLES20.GL_FLOAT, false, 12, buffer);
+        GLES20.glDisableVertexAttribArray(ATTR_SECOND);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, buffer.capacity() / 3);
+    }
+
+    private static void drawPointsBuffer(FloatBuffer buffer) {
+        if (buffer == null || buffer.capacity() == 0) return;
+        buffer.position(0);
+        GLES20.glEnableVertexAttribArray(ATTR_POS);
+        GLES20.glVertexAttribPointer(ATTR_POS, 3, GLES20.GL_FLOAT, false, 12, buffer);
+        GLES20.glDisableVertexAttribArray(ATTR_SECOND);
+        GLES20.glDrawArrays(GLES20.GL_POINTS, 0, buffer.capacity() / 3);
+    }
+
     private static FloatBuffer toBuffer(float[] data) {
         FloatBuffer buffer = ByteBuffer.allocateDirect(data.length * 4)
                 .order(ByteOrder.nativeOrder())
@@ -450,7 +911,11 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         GLES20.glAttachShader(program, vertex);
         GLES20.glAttachShader(program, fragment);
         GLES20.glBindAttribLocation(program, ATTR_POS, "aPos");
-        GLES20.glBindAttribLocation(program, ATTR_SECOND, vertexSource.contains("aNormal") ? "aNormal" : "aColor");
+        if (vertexSource.contains("aNormal")) {
+            GLES20.glBindAttribLocation(program, ATTR_SECOND, "aNormal");
+        } else if (vertexSource.contains("aColor")) {
+            GLES20.glBindAttribLocation(program, ATTR_SECOND, "aColor");
+        }
         GLES20.glLinkProgram(program);
         int[] linked = new int[1];
         GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, linked, 0);
