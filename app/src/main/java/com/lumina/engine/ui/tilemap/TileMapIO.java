@@ -350,6 +350,51 @@ public final class TileMapIO {
         return regionBitmap(projectPath, asset, -1);
     }
 
+    /**
+     * Thumbnail/picture of a saved stamp: composes the pattern cells with their palette assets and per-cell
+     * transforms. Returns null when the pattern is empty or its assets cannot be read.
+     */
+    public static Bitmap patternBitmap(String projectPath, TilePalette palette, TileAsset asset) {
+        if (asset == null || asset.pattern == null || palette == null) return null;
+        TilePattern p = asset.pattern;
+        p.normalize();
+        if (p.isEmpty()) return null;
+        int cw = Math.max(1, asset.tileW), ch = Math.max(1, asset.tileH);
+        int pw = p.w * cw, ph = p.h * ch;
+        if (pw <= 0 || ph <= 0 || pw > 4096 || ph > 4096) return null;
+        String key = "pattern|" + (projectPath == null ? "" : projectPath) + "|" + asset.id + "|"
+                + pw + "x" + ph + "|" + p.cells.hashCode() + "|" + p.flags.hashCode();
+        Bitmap cached = REGIONS.get(key);
+        if (cached != null && !cached.isRecycled()) return cached;
+        Bitmap out;
+        try {
+            out = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888);
+        } catch (Throwable t) {
+            return null;
+        }
+        Canvas canvas = new Canvas(out);
+        Paint paint = new Paint();
+        paint.setAntiAlias(false);
+        paint.setFilterBitmap(false);
+        paint.setDither(false);
+        boolean any = false;
+        for (int y = 0; y < p.h; y++) {
+            for (int x = 0; x < p.w; x++) {
+                String id = p.get(x, y);
+                if (id.isEmpty()) continue;
+                TileAsset src = palette.find(id);
+                if (src == null || src.pattern != null) continue;
+                Bitmap bmp = regionBitmap(projectPath, src, src.autotile ? 0 : -1);
+                if (bmp == null) continue;
+                drawTileIntoAtlas(canvas, paint, bmp, x * cw, y * ch, cw, ch, p.flags(x, y));
+                any = true;
+            }
+        }
+        if (!any) return null;
+        REGIONS.put(key, out);
+        return out;
+    }
+
     // ---------------------------------------------------------------- export
 
     public static class ExportObject {

@@ -47,6 +47,7 @@ import com.lumina.engine.ui.tilemap.TileMapDoc;
 import com.lumina.engine.ui.tilemap.TileMapIO;
 import com.lumina.engine.ui.tilemap.TileMapScene;
 import com.lumina.engine.ui.tilemap.TilePalette;
+import com.lumina.engine.ui.tilemap.TilePattern;
 import com.lumina.engine.ui.tilemap.TileXform;
 
 import java.io.File;
@@ -67,6 +68,8 @@ public class TileMapPanel implements PanelHost.Panel {
     private static final int BG_DARK = 0xFF101418;
     private static final int PANEL_DARK = 0xFF171D23;
     private static final int MAX_UNDO = 80;
+    /** Palette category that holds saved stamps. */
+    private static final String PATTERN_CATEGORY = "Patrones";
 
     private final EditorShell shell;
     private Context c;
@@ -183,6 +186,7 @@ public class TileMapPanel implements PanelHost.Panel {
         toolbar.addView(flipHBtn);
         toolbar.addView(flipVBtn);
         toolbar.addView(rotBtn);
+        toolbar.addView(barButton(R.drawable.ic_lumina_copy, Tr.t("tm_save_pattern", "Guardar selección como patrón"), v -> savePattern()));
         addToolbarSeparator(c);
 
         toolbar.addView(barButton(R.drawable.ic_lumina_upload, Tr.t("tm_import", "Importar imágenes"), v -> startImport()));
@@ -812,6 +816,11 @@ public class TileMapPanel implements PanelHost.Panel {
                         .append(" · ").append(doc.tileW).append("×").append(doc.tileH).append(" px");
                 String xf = TileXform.describe(brushFlags());
                 if (!xf.isEmpty()) sb.append(" · ").append(xf);
+                TileAsset sel = palette == null ? null : palette.find(selectedAssetId);
+                if (sel != null && sel.pattern != null) {
+                    sb.append(" · ").append(Tr.t("tm_pattern", "Patrón"))
+                            .append(" ").append(sel.pattern.w).append("×").append(sel.pattern.h);
+                }
                 infoPill.setText(sb.toString());
             }
         }
@@ -1141,6 +1150,7 @@ public class TileMapPanel implements PanelHost.Panel {
         m.add(R.drawable.ic_lumina_upload, 0xFFCE93D8, Tr.t("tm_import", "Importar imágenes"), this::startImport);
         m.add(R.drawable.ic_lumina_export, 0xFF64B5F6, Tr.t("tm_export", "Exportar TMX"), this::exportMap);
         m.add(R.drawable.ic_lumina_layer2d, NEON, Tr.t("tm_add_scene", "Añadir a la escena"), this::addToScene);
+        m.add(R.drawable.ic_lumina_copy, NEON, Tr.t("tm_save_pattern", "Guardar selección como patrón"), this::savePattern);
         m.divider();
         m.add(R.drawable.ic_lumina_layers, 0xFF49C7D4, Tr.t("tm_layers_title", "Capas del mapa"), this::showLayersDialog);
         m.add(R.drawable.ic_lumina_fit, Ui.TEXT_2, Tr.t("tm_fit", "Ajustar vista"), () -> canvas.fit());
@@ -1613,8 +1623,117 @@ public class TileMapPanel implements PanelHost.Panel {
         return s;
     }
 
+    // ================================================================ stamps ("patrones")
+
+    /** Saves the current Mover selection as a reusable stamp in the {@code Patrones} palette category. */
+    private void savePattern() {
+        if (doc == null) {
+            Ui.toast(shell.activity(), Tr.t("tm_no_map_create", "Crea o abre un mapa primero"));
+            return;
+        }
+        if (canvas == null) return;
+        final TilePattern pattern = canvas.copySelection();
+        if (pattern == null) {
+            Ui.toast(shell.activity(), Tr.t("tm_pattern_empty",
+                    "Selecciona una zona con la herramienta Mover y vuelve a intentarlo"));
+            return;
+        }
+        final String base = Tr.t("tm_pattern", "Patrón");
+        Dialogs.input(c, Tr.t("tm_save_pattern", "Guardar selección como patrón"),
+                Tr.t("tm_pattern_name_field", "Nombre del patrón"), palette.uniqueName(base), value -> {
+                    String s = value == null ? "" : value.trim();
+                    if (s.isEmpty()) return Tr.t("emptyError", "Escribe un nombre");
+                    if (s.length() > 32) return Tr.t("tm_category_long", "Máximo 32 caracteres");
+                    return null;
+                }, value -> {
+                    TileAsset a = new TileAsset();
+                    a.id = palette.nextAssetId();
+                    a.name = palette.uniqueName(value.trim());
+                    a.category = PATTERN_CATEGORY;
+                    a.image = "";
+                    a.tileW = doc == null ? 16 : doc.tileW;
+                    a.tileH = doc == null ? 16 : doc.tileH;
+                    a.pattern = pattern.copy();
+                    if (!palette.categories.contains(PATTERN_CATEGORY)) palette.categories.add(PATTERN_CATEGORY);
+                    palette.assets.add(a);
+                    palette.normalize();
+                    TileMapIO.savePalette(projectPath, palette);
+                    activeCategory = PATTERN_CATEGORY;
+                    selectedAssetId = a.id;
+                    if (canvas != null) {
+                        canvas.setPalette(palette, projectPath);
+                        canvas.setSelectedAssetId(a.id);
+                    }
+                    selectTool(TileCanvasView.TOOL_PAINT);
+                    refreshTabs();
+                    refreshGrid();
+                    refreshInfo();
+                    if (grid != null) grid.scrollToPosition(0);
+                    Ui.toast(shell.activity(), Tr.t("tm_pattern_saved", "Patrón guardado")
+                            + " · " + pattern.w + "×" + pattern.h);
+                });
+    }
+
+    /** Stamp settings: rename / move category / delete (the picture comes from the pattern cells, not a crop). */
+    private void editPatternAsset(final TileAsset asset) {
+        if (asset == null || asset.pattern == null) return;
+        LinearLayout col = Ui.column(c);
+        col.setPadding(dp(18), dp(4), dp(18), 0);
+        final EditText name = dialogField(col, Tr.t("tm_asset_name", "Nombre"), asset.name, false);
+
+        TextView catLabel = Ui.text(c, Tr.t("tm_category", "Categoría"), 11.5f, Ui.TEXT_3);
+        catLabel.setPadding(0, dp(7), 0, dp(2));
+        col.addView(catLabel);
+        final Spinner cat = spinner(palette.categories.toArray(new String[0]),
+                Math.max(0, palette.categories.indexOf(asset.category)));
+        col.addView(cat, Ui.matchWrap());
+
+        TextView info = Ui.text(c, Tr.t("tm_pattern_info", "Patrón de teselas") + " · "
+                + asset.pattern.w + "×" + asset.pattern.h, 11.5f, Ui.TEXT_3);
+        info.setPadding(0, dp(9), 0, 0);
+        col.addView(info);
+
+        ScrollView scroll = new ScrollView(c);
+        scroll.addView(col);
+        final AlertDialog d = new AlertDialog.Builder(c)
+                .setTitle(Tr.t("tm_pattern", "Patrón"))
+                .setView(scroll)
+                .setPositiveButton(Tr.t("save", "Guardar"), null)
+                .setNeutralButton(Tr.t("delete", "Eliminar"), null)
+                .setNegativeButton(Tr.t("cancel", "Cancelar"), null)
+                .create();
+        d.setOnShowListener(x -> {
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String nm = name.getText().toString().trim();
+                if (nm.isEmpty()) { name.setError(Tr.t("emptyError", "Escribe un nombre")); return; }
+                String category = cat.getSelectedItem() == null ? asset.category : cat.getSelectedItem().toString();
+                if (category == null || category.trim().isEmpty()) category = palette.categories.get(0);
+                asset.name = palette.uniqueName(nm, asset.id);
+                asset.category = category;
+                if (!palette.categories.contains(asset.category)) palette.categories.add(asset.category);
+                palette.normalize();
+                TileMapIO.savePalette(projectPath, palette);
+                activeCategory = asset.category;
+                refreshTabs();
+                refreshGrid();
+                refreshInfo();
+                d.dismiss();
+                Ui.toast(shell.activity(), Tr.t("tm_asset_saved", "Asset actualizado"));
+            });
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                d.dismiss();
+                deleteAsset(asset);
+            });
+        });
+        d.show();
+    }
+
     private void editAsset(final TileAsset asset) {
         if (asset == null) return;
+        if (asset.pattern != null) {
+            editPatternAsset(asset);
+            return;
+        }
         LinearLayout col = Ui.column(c);
         col.setPadding(dp(18), dp(4), dp(18), 0);
         final EditText name = dialogField(col, Tr.t("tm_asset_name", "Nombre"), asset.name, false);
@@ -1834,7 +1953,7 @@ public class TileMapPanel implements PanelHost.Panel {
 
         @Override
         public void onBindViewHolder(@NonNull AssetHolder h, int position) {
-            int offset = searching() ? 0 : 1;
+            int offset = searching() || PATTERN_CATEGORY.equals(activeCategory) ? 0 : 1;
             if (offset == 1 && position == 0) {
                 h.card.setBackground(Ui.rounded(Ui.SURFACE_2, Ui.dp(c, 8), 0x5542E6A0, Math.max(1, Ui.dp(c, 1))));
                 h.thumbWrap.setBackground(Ui.rounded(0xFF11161B, Ui.dp(c, 7)));
@@ -1857,7 +1976,9 @@ public class TileMapPanel implements PanelHost.Panel {
             h.thumbWrap.setBackground(Ui.rounded(0xFF11161B, Ui.dp(c, 7)));
             h.thumb.setImageTintList(null);
             h.thumb.setPadding(Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2), Ui.dp(c, 2));
-            android.graphics.Bitmap bmp = TileMapIO.regionBitmap(projectPath, a, a.autotile ? 0 : -1);
+            android.graphics.Bitmap bmp = a.pattern != null
+                    ? TileMapIO.patternBitmap(projectPath, palette, a)
+                    : TileMapIO.regionBitmap(projectPath, a, a.autotile ? 0 : -1);
             if (bmp != null) h.thumb.setImageBitmap(bmp);
             else {
                 h.thumb.setImageResource(R.drawable.ic_lumina_image);
@@ -1873,7 +1994,7 @@ public class TileMapPanel implements PanelHost.Panel {
 
         @Override
         public int getItemCount() {
-            return shownAssets.size() + (searching() ? 0 : 1);
+            return shownAssets.size() + (searching() || PATTERN_CATEGORY.equals(activeCategory) ? 0 : 1);
         }
     }
 }

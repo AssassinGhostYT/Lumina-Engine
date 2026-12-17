@@ -171,6 +171,7 @@ final class TilemapTools {
                 r.add("categories", cats);
                 JsonArray assets = new JsonArray();
                 for (TileAsset a : p.assets) {
+                    if (a.pattern != null) continue; // stamps are editor-only; the map stores normal asset ids
                     JsonObject j = new JsonObject();
                     j.addProperty("id", a.id);
                     j.addProperty("name", a.name);

@@ -58,6 +58,22 @@ public final class TileXform {
 
     public static boolean isIdentity(int flags) { return normalize(flags) == 0; }
 
+    /**
+     * Composes two transforms: the result applies {@code inner} first and then {@code outer}
+     * (used to paint a saved pattern with the current brush transform on top of each cell).
+     */
+    public static int compose(int inner, int outer) {
+        int in = normalize(inner), out = normalize(outer);
+        if (out == 0) return in;
+        if (in == 0) return out;
+        int[] target = mul(matrix(out), matrix(in));
+        for (int f = 0; f < 16; f++) {
+            if ((f & FLIP_H) != 0 && (f & FLIP_V) != 0) continue;
+            if (same(target, matrix(f))) return f;
+        }
+        return out;
+    }
+
     public static String describe(int flags) {
         int f = normalize(flags);
         if (f == 0) return "";

@@ -72,9 +72,16 @@ public class TilePalette {
 
     /** Unique display name from a base (adds 2, 3... when used). */
     public String uniqueName(String base) {
+        return uniqueName(base, null);
+    }
+
+    /** Unique display name, ignoring the asset that already owns {@code exceptId} (used when renaming). */
+    public String uniqueName(String base, String exceptId) {
         String b = base == null || base.trim().isEmpty() ? "Tile" : base.trim();
         java.util.HashSet<String> names = new java.util.HashSet<>();
-        if (assets != null) for (TileAsset a : assets) if (a != null) names.add(a.name.toLowerCase(java.util.Locale.ROOT));
+        if (assets != null) for (TileAsset a : assets)
+            if (a != null && (exceptId == null || !exceptId.equals(a.id)))
+                names.add(a.name.toLowerCase(java.util.Locale.ROOT));
         if (!names.contains(b.toLowerCase(java.util.Locale.ROOT))) return b;
         int n = 2;
         while (names.contains((b + "_" + n).toLowerCase(java.util.Locale.ROOT))) n++;
