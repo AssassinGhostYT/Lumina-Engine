@@ -25,4 +25,12 @@ enum StudioPrimitive {
         this.wire = wire;
         this.keywords = keywords;
     }
+
+    static StudioPrimitive byId(String id) {
+        if (id == null) return null;
+        for (StudioPrimitive primitive : values()) {
+            if (primitive.id.equals(id)) return primitive;
+        }
+        return null;
+    }
 }

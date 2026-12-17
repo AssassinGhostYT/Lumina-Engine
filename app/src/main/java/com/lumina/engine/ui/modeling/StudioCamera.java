@@ -92,6 +92,25 @@ final class StudioCamera {
         return distance;
     }
 
+    /** Camera right vector in world space. */
+    float[] right() {
+        float sy = (float) Math.sin(yaw), cy = (float) Math.cos(yaw);
+        return new float[]{cy, 0f, -sy};
+    }
+
+    /** Camera up vector in world space. */
+    float[] up() {
+        float sy = (float) Math.sin(yaw), cy = (float) Math.cos(yaw);
+        float sp = (float) Math.sin(pitch), cp = (float) Math.cos(pitch);
+        return new float[]{-sy * sp, cp, -cy * sp};
+    }
+
+    /** World units covered by one screen pixel at the camera pivot distance. */
+    float unitsPerPixel(int viewportHeight) {
+        if (viewportHeight <= 0) return 0f;
+        return (float) (2.0 * distance * Math.tan(fovDeg * Math.PI / 360.0) / viewportHeight);
+    }
+
     float[] viewMatrix() {
         float[] up = new float[]{0f, 1f, 0f};
         return Mat4.lookAt(eye, new float[]{targetX, targetY, targetZ}, up);

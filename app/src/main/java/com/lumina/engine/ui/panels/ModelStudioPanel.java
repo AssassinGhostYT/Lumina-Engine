@@ -309,7 +309,11 @@ public class ModelStudioPanel implements PanelHost.Panel {
         studioTexts.addView(studioHint);
         studioCard.addView(studioTexts, Ui.weight(1));
         studioCard.addView(Ui.smallIcon(c, R.drawable.ic_lumina_chevron_right, Ui.TEXT_2, 18));
-        studioCard.setOnClickListener(v -> ModelingStudioActivity.open(shell.activity()));
+        studioCard.setOnClickListener(v -> {
+            String path = shell.projectPath();
+            if (path == null || path.isEmpty()) path = projectPath;
+            ModelingStudioActivity.open(shell.activity(), path);
+        });
         col.addView(studioCard, Ui.margins(Ui.matchWrap(), c, 0, 6, 0, 4));
 
         empty = Ui.text(c, Tr.t("ui_models_empty",
