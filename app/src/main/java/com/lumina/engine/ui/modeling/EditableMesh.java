@@ -3,6 +3,7 @@ package com.lumina.engine.ui.modeling;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +44,12 @@ final class EditableMesh {
     /** Builds an editable copy from the primitive geometry, optionally replacing vertex positions. */
     static EditableMesh fromPrimitive(StudioPrimitive primitive, float[] vertexOverride) {
         if (primitive == null || primitive.wire) return null;
-        float[] geo = PrimitiveGeometry.solid(primitive);
+        return fromSolid(primitive, PrimitiveGeometry.solid(primitive), vertexOverride);
+    }
+
+    /** Builds an editable mesh from a custom solid geometry (used by 3D text and mesh operations). */
+    static EditableMesh fromSolid(StudioPrimitive primitive, float[] geo, float[] vertexOverride) {
+        if (primitive == null || primitive.wire || geo == null) return null;
         int rawVertices = geo.length / 6;
         if (rawVertices < 3) return null;
 
@@ -210,6 +216,73 @@ final class EditableMesh {
             }
         }
         return mesh;
+    }
+
+    /**
+     * Rebuilds an editable mesh from explicit polygon faces. Triangles, per-face vertex lists
+     * and the deduplicated edge list are derived from the polygons, preserving topology edits.
+     */
+    static EditableMesh fromPolygons(StudioPrimitive primitive, float[] positions, int[][] sourceFaces, boolean smooth) {
+        if (primitive == null || primitive.wire || positions == null || sourceFaces == null) return null;
+        if (positions.length < 9 || positions.length % 3 != 0 || sourceFaces.length == 0) return null;
+        for (float value : positions) if (!Float.isFinite(value)) return null;
+        int vertexCount = positions.length / 3;
+        if (vertexCount > 200000 || sourceFaces.length > 200000) return null;
+        int[][] faces = new int[sourceFaces.length][];
+        int[][] faceVertices = new int[sourceFaces.length][];
+        int totalTris = 0;
+        long edgeEstimate = 0;
+        for (int f = 0; f < sourceFaces.length; f++) {
+            int[] polygon = sourceFaces[f];
+            if (polygon == null || polygon.length < 3) return null;
+            HashSet<Integer> unique = new HashSet<>();
+            for (int v : polygon) {
+                if (v < 0 || v >= vertexCount) return null;
+                unique.add(v);
+            }
+            if (unique.size() < 3) return null;
+            faces[f] = polygon.clone();
+            int[] touched = new int[unique.size()];
+            int ti = 0;
+            for (Integer v : unique) touched[ti++] = v;
+            faceVertices[f] = touched;
+            totalTris += polygon.length - 2;
+            edgeEstimate += polygon.length;
+        }
+        if (totalTris <= 0 || totalTris > 1000000) return null;
+        int[] triangles = new int[totalTris * 3];
+        int[] triangleFace = new int[totalTris];
+        int t = 0;
+        for (int f = 0; f < faces.length; f++) {
+            int[] polygon = faces[f];
+            for (int i = 1; i + 1 < polygon.length; i++) {
+                triangles[t * 3] = polygon[0];
+                triangles[t * 3 + 1] = polygon[i];
+                triangles[t * 3 + 2] = polygon[i + 1];
+                triangleFace[t] = f;
+                t++;
+            }
+        }
+        LinkedHashMap<Long, long[]> allEdges = new LinkedHashMap<>();
+        for (int[] polygon : faces) {
+            for (int i = 0; i < polygon.length; i++) {
+                int va = polygon[i];
+                int vb = polygon[(i + 1) % polygon.length];
+                if (va == vb) continue;
+                long key = pairKey(va, vb, vertexCount);
+                if (!allEdges.containsKey(key)) {
+                    allEdges.put(key, new long[]{Math.min(va, vb), Math.max(va, vb)});
+                }
+            }
+        }
+        int[] edges = new int[allEdges.size() * 2];
+        int ep = 0;
+        for (long[] pair : allEdges.values()) {
+            edges[ep++] = (int) pair[0];
+            edges[ep++] = (int) pair[1];
+        }
+        return new EditableMesh(primitive, positions.clone(), triangles, triangleFace,
+                faces, faceVertices, edges, smooth);
     }
 
     EditableMesh copy() {

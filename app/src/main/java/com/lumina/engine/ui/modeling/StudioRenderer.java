@@ -1,13 +1,18 @@
 package com.lumina.engine.ui.modeling;
 
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
+import android.opengl.GLUtils;
 
+import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 
@@ -15,33 +20,101 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * OpenGL ES 2.0 renderer for the modeling studio viewport: floor grid, axes, the primitive
- * objects, the selection highlight and the mesh edit cage with vertex/edge/face overlays.
- * All scene mutations run on the GL thread.
+ * OpenGL ES 2.0 renderer for the modeling studio viewport: floor grid, axes, primitives,
+ * PBR-style materials and textures, scene lights and cameras, the selection highlight and the
+ * mesh edit cage with vertex/edge/face overlays. All scene mutations run on the GL thread.
  */
 public final class StudioRenderer implements GLSurfaceView.Renderer {
     private static final String SOLID_VS =
             "uniform mat4 uMvp;\n" +
+            "uniform mat4 uModel;\n" +
             "uniform mat3 uNormalMat;\n" +
             "attribute vec3 aPos;\n" +
             "attribute vec3 aNormal;\n" +
             "varying vec3 vNormal;\n" +
+            "varying vec3 vWorld;\n" +
+            "varying vec3 vLocal;\n" +
             "void main() {\n" +
+            "  vLocal = aPos;\n" +
             "  vNormal = uNormalMat * aNormal;\n" +
+            "  vWorld = (uModel * vec4(aPos, 1.0)).xyz;\n" +
             "  gl_Position = uMvp * vec4(aPos, 1.0);\n" +
             "}\n";
 
     private static final String SOLID_FS =
             "precision mediump float;\n" +
             "uniform vec3 uColor;\n" +
-            "uniform vec3 uLightDir;\n" +
+            "uniform vec3 uCameraPos;\n" +
+            "uniform vec3 uKeyDir;\n" +
+            "uniform vec3 uKeyColor;\n" +
+            "uniform int uLightCount;\n" +
+            "uniform vec3 uL0Pos;\n" +
+            "uniform vec3 uL0Color;\n" +
+            "uniform vec3 uL1Pos;\n" +
+            "uniform vec3 uL1Color;\n" +
+            "uniform vec3 uL2Pos;\n" +
+            "uniform vec3 uL2Color;\n" +
+            "uniform vec3 uL3Pos;\n" +
+            "uniform vec3 uL3Color;\n" +
+            "uniform float uMetallic;\n" +
+            "uniform float uRoughness;\n" +
+            "uniform float uEmissive;\n" +
+            "uniform float uOpacity;\n" +
+            "uniform sampler2D uTexture;\n" +
+            "uniform float uUseTexture;\n" +
             "varying vec3 vNormal;\n" +
+            "varying vec3 vWorld;\n" +
+            "varying vec3 vLocal;\n" +
+            "vec2 planarUv(vec3 p, vec3 n) {\n" +
+            "  vec3 a = abs(n);\n" +
+            "  vec2 uv;\n" +
+            "  if (a.y >= a.x && a.y >= a.z) uv = p.xz;\n" +
+            "  else if (a.x >= a.z) uv = p.zy;\n" +
+            "  else uv = p.xy;\n" +
+            "  return uv * 0.5 + 0.5;\n" +
+            "}\n" +
+            "vec3 lightTerm(vec3 n, vec3 v, vec3 l, vec3 lightColor, vec3 diffuseColor,\n" +
+            "               vec3 specColor, float shininess, float specStrength) {\n" +
+            "  float ndl = max(dot(n, l), 0.0);\n" +
+            "  if (ndl <= 0.0) return vec3(0.0);\n" +
+            "  vec3 h = normalize(l + v);\n" +
+            "  float spec = pow(max(dot(n, h), 0.0), shininess) * specStrength;\n" +
+            "  return lightColor * ndl * (diffuseColor + specColor * spec);\n" +
+            "}\n" +
+            "vec3 pointTerm(vec3 n, vec3 v, vec3 pos, vec3 lightColor, vec3 worldPos,\n" +
+            "               vec3 diffuseColor, vec3 specColor, float shininess, float specStrength) {\n" +
+            "  vec3 d = pos - worldPos;\n" +
+            "  float dist = length(d);\n" +
+            "  float att = 1.0 / (1.0 + 0.16 * dist + 0.09 * dist * dist);\n" +
+            "  return lightTerm(n, v, d / max(dist, 0.0001), lightColor * att, diffuseColor,\n" +
+            "                   specColor, shininess, specStrength);\n" +
+            "}\n" +
             "void main() {\n" +
             "  vec3 n = normalize(vNormal);\n" +
-            "  float diff = max(dot(n, uLightDir), 0.0);\n" +
-            "  float sky = 0.5 + 0.5 * n.y;\n" +
-            "  float light = 0.24 + 0.16 * sky + 0.68 * diff;\n" +
-            "  gl_FragColor = vec4(uColor * light, 1.0);\n" +
+            "  if (!gl_FrontFacing) n = -n;\n" +
+            "  vec3 v = normalize(uCameraPos - vWorld);\n" +
+            "  vec4 texel = vec4(1.0);\n" +
+            "  if (uUseTexture > 0.5) texel = texture2D(uTexture, planarUv(vLocal, n));\n" +
+            "  vec3 base = uColor * texel.rgb;\n" +
+            "  float rough = clamp(uRoughness, 0.05, 1.0);\n" +
+            "  float metal = clamp(uMetallic, 0.0, 1.0);\n" +
+            "  vec3 diffuseColor = base * (1.0 - metal * 0.75);\n" +
+            "  vec3 specColor = mix(vec3(0.04), base, metal);\n" +
+            "  float shininess = mix(128.0, 6.0, rough);\n" +
+            "  float specStrength = (1.0 - rough * 0.75) * (0.35 + metal * 0.65);\n" +
+            "  vec3 result = base * (0.10 + 0.06 * max(n.y, 0.0));\n" +
+            "  result += lightTerm(n, v, normalize(uKeyDir), uKeyColor, diffuseColor, specColor,\n" +
+            "                      shininess, specStrength);\n" +
+            "  if (uLightCount > 0) result += pointTerm(n, v, uL0Pos, uL0Color, vWorld,\n" +
+            "      diffuseColor, specColor, shininess, specStrength);\n" +
+            "  if (uLightCount > 1) result += pointTerm(n, v, uL1Pos, uL1Color, vWorld,\n" +
+            "      diffuseColor, specColor, shininess, specStrength);\n" +
+            "  if (uLightCount > 2) result += pointTerm(n, v, uL2Pos, uL2Color, vWorld,\n" +
+            "      diffuseColor, specColor, shininess, specStrength);\n" +
+            "  if (uLightCount > 3) result += pointTerm(n, v, uL3Pos, uL3Color, vWorld,\n" +
+            "      diffuseColor, specColor, shininess, specStrength);\n" +
+            "  result += base * uEmissive * 1.4;\n" +
+            "  gl_FragColor = vec4(result, clamp(uOpacity * texel.a, 0.0, 1.0));\n" +
             "}\n";
 
     private static final String LINE_VS =
@@ -106,28 +179,35 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         final boolean editing;
         final StudioEdit.Element element;
         final int selectedElement;
+        /** Deep copy of the selected object (material/light/text values for the UI), or null. */
+        final StudioObject selected;
 
         State(int count, int selectedIndex, StudioPrimitive selectedPrimitive,
-              boolean editing, StudioEdit.Element element, int selectedElement) {
+              boolean editing, StudioEdit.Element element, int selectedElement, StudioObject selected) {
             this.count = count;
             this.selectedIndex = selectedIndex;
             this.selectedPrimitive = selectedPrimitive;
             this.editing = editing;
             this.element = element;
             this.selectedElement = selectedElement;
+            this.selected = selected;
         }
     }
 
-    /** Per-object GPU buffers that depend on the editable mesh revision. */
+    /** Per-object GPU buffers that depend on the editable mesh or custom shape revision. */
     private static final class ObjectBuffers {
         FloatBuffer solid;
         int solidRevision = -1;
+        FloatBuffer customSolid;
+        int customShapeRevision = -1;
         FloatBuffer cage;
         int cageRevision = -1;
         FloatBuffer points;
         int pointsRevision = -1;
         FloatBuffer box;
         int boxRevision = -1;
+        FloatBuffer customBox;
+        int customBoxRevision = -1;
     }
 
     private final StudioCamera camera = new StudioCamera();
@@ -136,7 +216,14 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     private final HashMap<StudioPrimitive, FloatBuffer> wireBuffers = new HashMap<>();
     private final HashMap<StudioPrimitive, FloatBuffer> highlightBuffers = new HashMap<>();
     private final IdentityHashMap<StudioObject, ObjectBuffers> objectBuffers = new IdentityHashMap<>();
+    private final HashMap<String, Integer> textureIds = new HashMap<>();
+    private final HashSet<String> failedTextures = new HashSet<>();
     private final float[] lightDir = Mat4.normalize(new float[]{0.42f, 0.86f, 0.38f});
+    private final float[] keyDir = new float[3];
+    private final float[] keyColor = new float[3];
+    private final float[][] lightPos = new float[4][3];
+    private final float[][] lightColor = new float[4][3];
+    private int activeLightCount;
 
     private FloatBuffer floorGridBuffer;
     private FloatBuffer axesBuffer;
@@ -145,9 +232,21 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     private int pointProgram;
     private int fillProgram;
     private int solidMvpUniform;
+    private int solidModelUniform;
     private int solidNormalUniform;
     private int solidColorUniform;
-    private int solidLightUniform;
+    private int solidCameraPosUniform;
+    private int solidKeyDirUniform;
+    private int solidKeyColorUniform;
+    private int solidLightCountUniform;
+    private final int[] solidLightPosUniform = new int[4];
+    private final int[] solidLightColorUniform = new int[4];
+    private int solidMetallicUniform;
+    private int solidRoughnessUniform;
+    private int solidEmissiveUniform;
+    private int solidOpacityUniform;
+    private int solidTextureUniform;
+    private int solidUseTextureUniform;
     private int lineMvpUniform;
     private int pointMvpUniform;
     private int pointSizeUniform;
@@ -162,15 +261,66 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     private StudioEdit.Element editElement = StudioEdit.Element.VERTEX;
     private int selectedElement = -1;
     private float pointScale = 1f;
+    private String projectPath = "";
 
     // ------------------------------------------------------------ called from the UI thread via queueEvent
 
     public void addPrimitive(StudioPrimitive primitive) {
         if (primitive == null) return;
-        float[] slot = freeSlot();
-        objects.add(new StudioObject(primitive, slot[0], primitive.offsetY, slot[1]));
+        StudioObject o = null;
+        for (int i = 0; i < 1000; i++) {
+            StudioObject candidate = createAtSlot(primitive, slotFor(i));
+            if (placementFree(candidate.x, candidate.z)) {
+                o = candidate;
+                break;
+            }
+        }
+        if (o == null) o = createAtSlot(primitive, slotFor(0));
+        objects.add(o);
         selectedIndex = objects.size() - 1;
         resetEditState();
+    }
+
+    private static StudioObject createAtSlot(StudioPrimitive primitive, float[] slot) {
+        StudioObject o = new StudioObject(primitive, slot[0], primitive.offsetY, slot[1]);
+        if (primitive == StudioPrimitive.CAMERA) {
+            o.z += 6.5f;
+            aimCameraAt(o, 0f, 0.8f, 0f);
+        } else if (primitive == StudioPrimitive.POINT_LIGHT) {
+            o.x += 1.8f;
+            o.y = Math.max(o.y, 3f);
+            o.z += 2.2f;
+        } else if (primitive == StudioPrimitive.SUN_LIGHT) {
+            o.x += 1.5f;
+            o.y = Math.max(o.y, 5f);
+            o.z += 1.5f;
+            o.rotX = -38f;
+            o.rotY = 28f;
+        } else if (primitive == StudioPrimitive.AREA_LIGHT) {
+            o.x += 1.2f;
+            o.y = Math.max(o.y, 3.6f);
+            o.z += 1.8f;
+        }
+        return o;
+    }
+
+    private boolean placementFree(float x, float z) {
+        for (StudioObject o : objects) {
+            float dx = o.x - x;
+            float dz = o.z - z;
+            if (dx * dx + dz * dz < 2.25f) return false;
+        }
+        return true;
+    }
+
+    private static void aimCameraAt(StudioObject cameraObject, float tx, float ty, float tz) {
+        float dx = tx - cameraObject.x;
+        float dy = ty - cameraObject.y;
+        float dz = tz - cameraObject.z;
+        float horizontal = (float) Math.sqrt(dx * dx + dz * dz);
+        cameraObject.rotY = (float) Math.toDegrees(Math.atan2(-dx, -dz));
+        cameraObject.rotX = (float) Math.toDegrees(Math.atan2(dy, Math.max(1e-4f, horizontal)));
+        cameraObject.rotZ = 0f;
     }
 
     public void resetView() {
@@ -193,6 +343,12 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         gridVisible = visible;
     }
 
+    /** Project folder used to resolve project-relative material textures. */
+    public void setProjectPath(String path) {
+        projectPath = path == null ? "" : path;
+        failedTextures.clear();
+    }
+
     /** Screen density multiplier so vertex handles keep a comfortable touch size. */
     public void setPointScale(float scale) {
         if (Float.isFinite(scale) && scale > 0f) pointScale = scale;
@@ -204,24 +360,30 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     public State state() {
         StudioPrimitive selected = null;
+        StudioObject snapshot = null;
         boolean canEdit = false;
         if (selectedIndex >= 0 && selectedIndex < objects.size()) {
             StudioObject o = objects.get(selectedIndex);
             selected = o.primitive;
+            snapshot = o.copy();
             canEdit = editing && o.mesh != null && !o.primitive.wire;
         }
         return new State(objects.size(), selectedIndex, selected,
                 canEdit,
                 canEdit ? editElement : StudioEdit.Element.VERTEX,
-                canEdit ? selectedElement : -1);
+                canEdit ? selectedElement : -1,
+                snapshot);
     }
 
     /** Selects the object under a viewport touch, or clears the selection when tapping empty space. */
     public State pick(float screenX, float screenY, int viewWidth, int viewHeight) {
         float[] ray = screenRay(screenX, screenY, viewWidth, viewHeight);
+        StudioObject activeCam = activeCameraObject();
         int best = -1;
         float bestT = Float.MAX_VALUE;
         for (int i = 0; i < objects.size(); i++) {
+            // The active camera eye sits inside its own gizmo bounds; never let it block picking.
+            if (activeCam != null && objects.get(i) == activeCam) continue;
             float t = objects.get(i).intersectRay(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5]);
             if (t >= 0f && t < bestT) {
                 bestT = t;
@@ -246,6 +408,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     public State duplicateSelected() {
         if (editing || selectedIndex < 0 || selectedIndex >= objects.size()) return state();
         StudioObject copy = objects.get(selectedIndex).copy();
+        copy.cameraActive = false;
         float[] right = camera.right();
         copy.x += right[0] * 0.9f;
         copy.z += right[2] * 0.9f;
@@ -253,6 +416,111 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         selectedIndex = objects.size() - 1;
         resetEditState();
         return state();
+    }
+
+    private StudioObject selectedObject() {
+        if (selectedIndex < 0 || selectedIndex >= objects.size()) return null;
+        return objects.get(selectedIndex);
+    }
+
+    // ------------------------------------------------------------ object properties
+
+    public State setSelectedColor(int rgb) {
+        StudioObject o = selectedObject();
+        if (o == null) return state();
+        o.setColorRgb(rgb & 0xFFFFFF);
+        return state();
+    }
+
+    public State setSelectedMaterial(float metallic, float roughness, float emissive, float opacity) {
+        StudioObject o = selectedObject();
+        if (o == null) return state();
+        o.metallic = clamp01(metallic);
+        o.roughness = clamp01(roughness);
+        o.emissive = clamp01(emissive);
+        o.opacity = clamp01(opacity);
+        return state();
+    }
+
+    public State setSelectedTexture(String path) {
+        StudioObject o = selectedObject();
+        if (o == null) return state();
+        String clean = path == null ? "" : path.trim().replace('\\', '/');
+        if (clean.contains("..")) clean = "";
+        if (!clean.isEmpty() && !clean.startsWith("/")) clean = "/" + clean;
+        o.texturePath = clean;
+        failedTextures.remove(clean);
+        return state();
+    }
+
+    public State resetSelectedMaterial() {
+        StudioObject o = selectedObject();
+        if (o == null) return state();
+        o.setColorRgb(o.primitive.color);
+        o.metallic = 0f;
+        o.roughness = 0.55f;
+        o.emissive = 0f;
+        o.opacity = 1f;
+        o.texturePath = "";
+        return state();
+    }
+
+    public State setSelectedLight(int rgb, float intensity) {
+        StudioObject o = selectedObject();
+        if (o == null || !isLight(o.primitive)) return state();
+        o.setLightColorRgb(rgb & 0xFFFFFF);
+        o.lightIntensity = Math.max(0f, Math.min(20f, Float.isFinite(intensity) ? intensity : 1.5f));
+        return state();
+    }
+
+    public State setSelectedCameraActive(boolean active) {
+        StudioObject o = selectedObject();
+        if (o == null || o.primitive != StudioPrimitive.CAMERA) return state();
+        if (active) {
+            for (StudioObject other : objects) {
+                if (other.primitive == StudioPrimitive.CAMERA) other.cameraActive = false;
+            }
+            o.cameraActive = true;
+        } else if (o.cameraActive) {
+            o.cameraActive = false;
+        }
+        return state();
+    }
+
+    public State setSelectedText(String text) {
+        StudioObject o = selectedObject();
+        if (o == null || o.primitive != StudioPrimitive.TEXT_3D) return state();
+        String previous = o.text;
+        o.setText(text);
+        if (!o.text.equals(previous)) resetEditState();
+        return state();
+    }
+
+    /** Applies one advanced mesh tool to the selected element of the mesh being edited. */
+    public State applyMeshOperation(MeshOperations.Operation operation) {
+        if (!editing || operation == null) return state();
+        StudioObject o = selectedObject();
+        if (o == null || o.primitive.wire) return state();
+        EditableMesh mesh = o.mesh != null ? o.mesh : o.ensureMesh();
+        if (mesh == null) return state();
+        EditableMesh updated = MeshOperations.apply(mesh, editElement, selectedElement, operation);
+        if (updated == null) return state();
+        o.mesh = updated;
+        o.meshEdited = true;
+        o.meshTopologyEdited = true;
+        selectedElement = -1;
+        return state();
+    }
+
+    private static boolean isLight(StudioPrimitive primitive) {
+        return primitive == StudioPrimitive.POINT_LIGHT
+                || primitive == StudioPrimitive.SUN_LIGHT
+                || primitive == StudioPrimitive.AREA_LIGHT;
+    }
+
+    private static float clamp01(float value) {
+        if (!Float.isFinite(value)) return 0f;
+        return Math.max(0f, Math.min(1f, value));
     }
 
     // ------------------------------------------------------------ mesh edit mode
@@ -396,9 +664,10 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             }
         } else if (mode == StudioTransform.Mode.ROTATE) {
             float degPerPx = 0.55f;
+            float[][] basis = viewBasis();
             if (axis == StudioTransform.Axis.FREE) {
                 rotatePoints(world, pivotX, pivotY, pivotZ, new float[]{0f, 1f, 0f}, dxPx * degPerPx);
-                rotatePoints(world, pivotX, pivotY, pivotZ, camera.right(), dyPx * degPerPx);
+                rotatePoints(world, pivotX, pivotY, pivotZ, basis[2], dyPx * degPerPx);
             } else {
                 float angle = axis == StudioTransform.Axis.X ? dyPx * degPerPx : dxPx * degPerPx;
                 rotatePoints(world, pivotX, pivotY, pivotZ, axisVector(axis), angle);
@@ -452,9 +721,10 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     }
 
     private float[] worldMoveDelta(StudioTransform.Axis axis, float dxPx, float dyPx, float unitsPerPx) {
+        float[][] basis = viewBasis();
+        float[] right = basis[2];
+        float[] up = basis[3];
         if (axis == StudioTransform.Axis.FREE) {
-            float[] right = camera.right();
-            float[] up = camera.up();
             return new float[]{
                     (right[0] * dxPx - up[0] * dyPx) * unitsPerPx,
                     (right[1] * dxPx - up[1] * dyPx) * unitsPerPx,
@@ -462,8 +732,8 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             };
         }
         float[] dir = axisVector(axis);
-        float rx = Mat4.dot(dir, camera.right());
-        float ry = -Mat4.dot(dir, camera.up());
+        float rx = Mat4.dot(dir, right);
+        float ry = -Mat4.dot(dir, up);
         float len2 = rx * rx + ry * ry;
         if (len2 < 0.0001f) return null;
         float amount = (dxPx * rx + dyPx * ry) / len2 * unitsPerPx;
@@ -610,28 +880,50 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         return new float[]{x, z};
     }
 
-    private float[] freeSlot() {
-        for (int i = 0; i < 1000; i++) {
-            float[] slot = slotFor(i);
-            boolean free = true;
-            for (StudioObject o : objects) {
-                float dx = o.x - slot[0];
-                float dz = o.z - slot[1];
-                if (dx * dx + dz * dz < 2.25f) {
-                    free = false;
-                    break;
-                }
-            }
-            if (free) return slot;
+    // ------------------------------------------------------------ picking helpers
+
+    private StudioObject activeCameraObject() {
+        for (StudioObject o : objects) {
+            if (o != null && o.primitive == StudioPrimitive.CAMERA && o.cameraActive) return o;
         }
-        return new float[]{0f, 0f};
+        return null;
     }
 
-    // ------------------------------------------------------------ picking helpers
+    private float[] activeCameraEye() {
+        StudioObject cam = activeCameraObject();
+        if (cam != null) return new float[]{cam.x, cam.y, cam.z};
+        return camera.eye();
+    }
+
+    private float[][] viewBasis() {
+        StudioObject cam = activeCameraObject();
+        if (cam != null) {
+            float[] rot = cam.rotationMatrix();
+            float[] right = Mat4.normalize(new float[]{rot[0], rot[1], rot[2]});
+            float[] up = Mat4.normalize(new float[]{rot[4], rot[5], rot[6]});
+            float[] forward = Mat4.normalize(new float[]{-rot[8], -rot[9], -rot[10]});
+            if (Mat4.dot(right, right) > 0.5f && Mat4.dot(up, up) > 0.5f
+                    && Mat4.dot(forward, forward) > 0.5f) {
+                return new float[][]{{cam.x, cam.y, cam.z}, forward, right, up};
+            }
+        }
+        float[] eye = camera.eye();
+        float[] forward = Mat4.normalize(Mat4.sub(camera.target(), eye));
+        return new float[][]{eye, forward, camera.right(), camera.up()};
+    }
 
     private float[] viewProjection(int w, int h) {
         float aspect = w / (float) Math.max(1, h);
-        return Mat4.multiply(camera.projectionMatrix(aspect), camera.viewMatrix());
+        float[] projection = camera.projectionMatrix(aspect);
+        StudioObject cam = activeCameraObject();
+        if (cam != null) {
+            float[][] b = viewBasis();
+            float[] eye = b[0], f = b[1], up = b[3];
+            float[] target = new float[]{eye[0] + f[0], eye[1] + f[1], eye[2] + f[2]};
+            float[] view = Mat4.lookAt(eye, target, up);
+            return Mat4.multiply(projection, view);
+        }
+        return Mat4.multiply(projection, camera.viewMatrix());
     }
 
     /** Screen ray as origin xyz + normalized direction xyz. */
@@ -642,11 +934,8 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         float ndcX = 2f * screenX / w - 1f;
         float ndcY = 1f - 2f * screenY / h;
 
-        float[] eye = camera.eye();
-        float[] target = camera.target();
-        float[] forward = Mat4.normalize(Mat4.sub(target, eye));
-        float[] right = camera.right();
-        float[] up = camera.up();
+        float[][] basis = viewBasis();
+        float[] eye = basis[0], forward = basis[1], right = basis[2], up = basis[3];
         float tanHalf = (float) Math.tan(camera.fovRadians() * 0.5f);
         float sx = ndcX * aspect * tanHalf;
         float sy = ndcY * tanHalf;
@@ -680,9 +969,23 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
         solidProgram = buildProgram(SOLID_VS, SOLID_FS);
         solidMvpUniform = GLES20.glGetUniformLocation(solidProgram, "uMvp");
+        solidModelUniform = GLES20.glGetUniformLocation(solidProgram, "uModel");
         solidNormalUniform = GLES20.glGetUniformLocation(solidProgram, "uNormalMat");
         solidColorUniform = GLES20.glGetUniformLocation(solidProgram, "uColor");
-        solidLightUniform = GLES20.glGetUniformLocation(solidProgram, "uLightDir");
+        solidCameraPosUniform = GLES20.glGetUniformLocation(solidProgram, "uCameraPos");
+        solidKeyDirUniform = GLES20.glGetUniformLocation(solidProgram, "uKeyDir");
+        solidKeyColorUniform = GLES20.glGetUniformLocation(solidProgram, "uKeyColor");
+        solidLightCountUniform = GLES20.glGetUniformLocation(solidProgram, "uLightCount");
+        for (int i = 0; i < 4; i++) {
+            solidLightPosUniform[i] = GLES20.glGetUniformLocation(solidProgram, "uL" + i + "Pos");
+            solidLightColorUniform[i] = GLES20.glGetUniformLocation(solidProgram, "uL" + i + "Color");
+        }
+        solidMetallicUniform = GLES20.glGetUniformLocation(solidProgram, "uMetallic");
+        solidRoughnessUniform = GLES20.glGetUniformLocation(solidProgram, "uRoughness");
+        solidEmissiveUniform = GLES20.glGetUniformLocation(solidProgram, "uEmissive");
+        solidOpacityUniform = GLES20.glGetUniformLocation(solidProgram, "uOpacity");
+        solidTextureUniform = GLES20.glGetUniformLocation(solidProgram, "uTexture");
+        solidUseTextureUniform = GLES20.glGetUniformLocation(solidProgram, "uUseTexture");
 
         lineProgram = buildProgram(LINE_VS, LINE_FS);
         lineMvpUniform = GLES20.glGetUniformLocation(lineProgram, "uMvp");
@@ -696,13 +999,22 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         fillMvpUniform = GLES20.glGetUniformLocation(fillProgram, "uMvp");
         fillColorUniform = GLES20.glGetUniformLocation(fillProgram, "uColor");
 
-        // The GL context may be new after a pause: re-upload every buffer.
+        // The GL context may be new after a pause: re-upload every buffer and texture.
+        if (!textureIds.isEmpty()) {
+            int[] ids = new int[textureIds.size()];
+            int i = 0;
+            for (Integer id : textureIds.values()) ids[i++] = id;
+            GLES20.glDeleteTextures(ids.length, ids, 0);
+            textureIds.clear();
+        }
+        failedTextures.clear();
         solidBuffers.clear();
         wireBuffers.clear();
         highlightBuffers.clear();
         objectBuffers.clear();
         floorGridBuffer = toBuffer(PrimitiveGeometry.floorGrid());
         axesBuffer = toBuffer(PrimitiveGeometry.axes());
+        updateLighting();
     }
 
     @Override
@@ -725,41 +1037,50 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             drawWireBuffer(axesBuffer, lineMvpUniform, viewProjection, 1f);
         }
 
+        updateLighting();
+        float[] camPos = activeCameraEye();
+
         GLES20.glUseProgram(solidProgram);
-        GLES20.glUniform3f(solidLightUniform, lightDir[0], lightDir[1], lightDir[2]);
+        uploadLighting(camPos);
         for (StudioObject object : objects) {
-            float[] model = object.modelMatrix();
-            float[] mvp = Mat4.multiply(viewProjection, model);
-            if (object.primitive.wire) {
-                FloatBuffer buffer = wireBuffers.get(object.primitive);
-                if (buffer == null) {
-                    buffer = toBuffer(PrimitiveGeometry.wire(object.primitive));
-                    wireBuffers.put(object.primitive, buffer);
-                }
-                GLES20.glUseProgram(lineProgram);
-                drawWireBuffer(buffer, lineMvpUniform, mvp, 1f);
-                GLES20.glUseProgram(solidProgram);
-            } else {
-                FloatBuffer buffer;
-                if (object.meshEdited && object.mesh != null) {
-                    ObjectBuffers buffers = buffers(object);
-                    if (buffers.solid == null || buffers.solidRevision != object.mesh.revision) {
-                        buffers.solid = toBuffer(object.mesh.solidGeometry());
-                        buffers.solidRevision = object.mesh.revision;
-                    }
-                    buffer = buffers.solid;
-                } else {
-                    buffer = solidBuffers.get(object.primitive);
-                    if (buffer == null) {
-                        buffer = toBuffer(PrimitiveGeometry.solid(object.primitive));
-                        solidBuffers.put(object.primitive, buffer);
-                    }
-                }
-                GLES20.glUniformMatrix4fv(solidMvpUniform, 1, false, mvp, 0);
-                GLES20.glUniformMatrix3fv(solidNormalUniform, 1, false, object.normalMatrix(), 0);
-                GLES20.glUniform3f(solidColorUniform, object.r, object.g, object.b);
-                drawSolidBuffer(buffer);
+            if (object.primitive.wire) continue;
+            float alpha = clamp01(object.opacity);
+            if (alpha < 0.999f) continue;
+            drawSolidObject(object, viewProjection);
+        }
+
+        GLES20.glUseProgram(lineProgram);
+        for (StudioObject object : objects) {
+            if (!object.primitive.wire) continue;
+            FloatBuffer buffer = wireBuffers.get(object.primitive);
+            if (buffer == null) {
+                buffer = toBuffer(PrimitiveGeometry.wire(object.primitive));
+                wireBuffers.put(object.primitive, buffer);
             }
+            float[] mvp = Mat4.multiply(viewProjection, object.modelMatrix());
+            drawWireBuffer(buffer, lineMvpUniform, mvp, 1f);
+        }
+
+        boolean hasTransparent = false;
+        for (StudioObject object : objects) {
+            if (!object.primitive.wire && clamp01(object.opacity) < 0.999f) {
+                hasTransparent = true;
+                break;
+            }
+        }
+        if (hasTransparent) {
+            GLES20.glUseProgram(solidProgram);
+            uploadLighting(camPos);
+            GLES20.glEnable(GLES20.GL_BLEND);
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+            GLES20.glDepthMask(false);
+            for (StudioObject object : objects) {
+                if (object.primitive.wire) continue;
+                if (clamp01(object.opacity) >= 0.999f) continue;
+                drawSolidObject(object, viewProjection);
+            }
+            GLES20.glDepthMask(true);
+            GLES20.glDisable(GLES20.GL_BLEND);
         }
 
         if (selectedIndex >= 0 && selectedIndex < objects.size()) {
@@ -775,6 +1096,14 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
                         buffers.boxRevision = selected.mesh.revision;
                     }
                     box = buffers.box;
+                } else if (selected.primitive == StudioPrimitive.TEXT_3D) {
+                    ObjectBuffers buffers = buffers(selected);
+                    if (buffers.customBox == null || buffers.customBoxRevision != selected.shapeRevision) {
+                        buffers.customBox = toBuffer(PrimitiveGeometry.selectionBox(
+                                PrimitiveGeometry.bounds(selected.primitive, selected.text)));
+                        buffers.customBoxRevision = selected.shapeRevision;
+                    }
+                    box = buffers.customBox;
                 } else {
                     box = highlightBuffers.get(selected.primitive);
                     if (box == null) {
@@ -790,6 +1119,156 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             }
         }
         GLES20.glUseProgram(0);
+    }
+
+    private void updateLighting() {
+        System.arraycopy(lightDir, 0, keyDir, 0, 3);
+        keyColor[0] = 0.82f; keyColor[1] = 0.84f; keyColor[2] = 0.88f;
+        activeLightCount = 0;
+        boolean sunSet = false;
+        for (StudioObject o : objects) {
+            if (o == null || o.primitive == null) continue;
+            if (o.primitive == StudioPrimitive.SUN_LIGHT) {
+                if (sunSet) continue;
+                float[] rot = o.rotationMatrix();
+                float[] dir = Mat4.normalize(new float[]{rot[4], rot[5], rot[6]});
+                if (Mat4.dot(dir, dir) > 0.5f) {
+                    keyDir[0] = dir[0]; keyDir[1] = dir[1]; keyDir[2] = dir[2];
+                    float intensity = Math.max(0f, Math.min(6f, o.lightIntensity));
+                    keyColor[0] = o.lightR * intensity;
+                    keyColor[1] = o.lightG * intensity;
+                    keyColor[2] = o.lightB * intensity;
+                    sunSet = true;
+                }
+            } else if (o.primitive == StudioPrimitive.POINT_LIGHT || o.primitive == StudioPrimitive.AREA_LIGHT) {
+                if (activeLightCount >= 4) continue;
+                int i = activeLightCount++;
+                lightPos[i][0] = o.x;
+                lightPos[i][1] = o.y;
+                lightPos[i][2] = o.z;
+                float intensity = Math.max(0f, Math.min(8f, o.lightIntensity));
+                lightColor[i][0] = o.lightR * intensity;
+                lightColor[i][1] = o.lightG * intensity;
+                lightColor[i][2] = o.lightB * intensity;
+            }
+        }
+    }
+
+    private void uploadLighting(float[] camPos) {
+        GLES20.glUniform3f(solidCameraPosUniform, camPos[0], camPos[1], camPos[2]);
+        GLES20.glUniform3f(solidKeyDirUniform, keyDir[0], keyDir[1], keyDir[2]);
+        GLES20.glUniform3f(solidKeyColorUniform, keyColor[0], keyColor[1], keyColor[2]);
+        GLES20.glUniform1i(solidLightCountUniform, activeLightCount);
+        for (int i = 0; i < 4; i++) {
+            GLES20.glUniform3f(solidLightPosUniform[i], lightPos[i][0], lightPos[i][1], lightPos[i][2]);
+            GLES20.glUniform3f(solidLightColorUniform[i], lightColor[i][0], lightColor[i][1], lightColor[i][2]);
+        }
+    }
+
+    private void drawSolidObject(StudioObject object, float[] viewProjection) {
+        float[] model = object.modelMatrix();
+        float[] mvp = Mat4.multiply(viewProjection, model);
+        FloatBuffer buffer;
+        if (object.meshEdited && object.mesh != null) {
+            ObjectBuffers buffers = buffers(object);
+            if (buffers.solid == null || buffers.solidRevision != object.mesh.revision) {
+                buffers.solid = toBuffer(object.mesh.solidGeometry());
+                buffers.solidRevision = object.mesh.revision;
+            }
+            buffer = buffers.solid;
+        } else if (object.primitive == StudioPrimitive.TEXT_3D) {
+            ObjectBuffers buffers = buffers(object);
+            if (buffers.customSolid == null || buffers.customShapeRevision != object.shapeRevision) {
+                buffers.customSolid = toBuffer(PrimitiveGeometry.solid(object.primitive, object.text));
+                buffers.customShapeRevision = object.shapeRevision;
+            }
+            buffer = buffers.customSolid;
+        } else {
+            buffer = solidBuffers.get(object.primitive);
+            if (buffer == null) {
+                buffer = toBuffer(PrimitiveGeometry.solid(object.primitive, object.text));
+                solidBuffers.put(object.primitive, buffer);
+            }
+        }
+        if (buffer == null || buffer.capacity() == 0) return;
+        GLES20.glUniformMatrix4fv(solidMvpUniform, 1, false, mvp, 0);
+        GLES20.glUniformMatrix4fv(solidModelUniform, 1, false, model, 0);
+        GLES20.glUniformMatrix3fv(solidNormalUniform, 1, false, object.normalMatrix(), 0);
+        GLES20.glUniform3f(solidColorUniform, object.r, object.g, object.b);
+        GLES20.glUniform1f(solidMetallicUniform, clamp01(object.metallic));
+        GLES20.glUniform1f(solidRoughnessUniform, clamp01(object.roughness));
+        GLES20.glUniform1f(solidEmissiveUniform, clamp01(object.emissive));
+        GLES20.glUniform1f(solidOpacityUniform, clamp01(object.opacity));
+        boolean textured = bindTexture(object.texturePath);
+        GLES20.glUniform1i(solidTextureUniform, 0);
+        GLES20.glUniform1f(solidUseTextureUniform, textured ? 1f : 0f);
+        drawSolidBuffer(buffer);
+    }
+
+    private File resolveTextureFile(String path) {
+        if (path == null || path.isEmpty() || projectPath.isEmpty()) return null;
+        String relative = path.startsWith("/") ? path.substring(1) : path;
+        try {
+            File root = new File(projectPath).getCanonicalFile();
+            File file = new File(root, relative).getCanonicalFile();
+            String rootPath = root.getPath();
+            String filePath = file.getPath();
+            if (!filePath.equals(rootPath) && !filePath.startsWith(rootPath + File.separator)) return null;
+            return file;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private boolean bindTexture(String path) {
+        File file = resolveTextureFile(path);
+        if (file == null || !file.isFile()) return false;
+        String key = file.getAbsolutePath();
+        Integer id = textureIds.get(key);
+        if (id == null) {
+            if (failedTextures.contains(key)) return false;
+            id = loadTexture(file);
+            if (id == null) {
+                failedTextures.add(key);
+                return false;
+            }
+            textureIds.put(key, id);
+        }
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id);
+        return true;
+    }
+
+    private Integer loadTexture(File file) {
+        Bitmap bitmap = null;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = 1;
+            while (bounds.outWidth / (sample * 2) >= 1024 && bounds.outHeight / (sample * 2) >= 1024) {
+                sample *= 2;
+            }
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+            if (bitmap == null) return null;
+            int[] ids = new int[1];
+            GLES20.glGenTextures(1, ids, 0);
+            if (ids[0] == 0) return null;
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0]);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0);
+            return ids[0];
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (bitmap != null) bitmap.recycle();
+        }
     }
 
     private void drawEditOverlay(float[] viewProjection, StudioObject object, EditableMesh mesh) {

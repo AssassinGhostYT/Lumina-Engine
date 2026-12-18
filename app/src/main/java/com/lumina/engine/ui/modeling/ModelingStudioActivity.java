@@ -6,21 +6,28 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.lumina.engine.R;
 import com.lumina.engine.ui.Dialogs;
+import com.lumina.engine.ui.FilePickerDialog;
 import com.lumina.engine.ui.Tr;
 import com.lumina.engine.ui.Ui;
 
@@ -68,6 +75,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
     private int objectCount;
     private int selectedElementIndex = -1;
     private StudioPrimitive selectedPrimitive;
+    private StudioObject selectedSnapshot;
     private String selectedTitle;
     private String sceneName = "";
     private String projectPath = "";
@@ -104,6 +112,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
         if (projectPath == null) projectPath = "";
         renderer = new StudioRenderer();
         renderer.setPointScale(getResources().getDisplayMetrics().density);
+        renderer.setProjectPath(projectPath);
 
         root = new FrameLayout(this);
         root.setBackgroundColor(GL_BACKGROUND);
@@ -307,6 +316,9 @@ public class ModelingStudioActivity extends AppCompatActivity {
         editButtonChip.setOnClickListener(v -> toggleEditMode());
         transformBar.addView(editButtonChip);
 
+        transformBar.addView(makeTransformIconButton(R.drawable.ic_lumina_properties,
+                Tr.t("studio_properties", "Propiedades"), Ui.ACCENT, v -> openPropertiesDialog()));
+
         duplicateButton = makeTransformIconButton(R.drawable.ic_lumina_copy,
                 Tr.t("studio_duplicate", "Duplicar"), Ui.ACCENT, v -> duplicateSelected());
         transformBar.addView(duplicateButton);
@@ -346,6 +358,12 @@ public class ModelingStudioActivity extends AppCompatActivity {
         addElementButton(StudioEdit.Element.VERTEX);
         addElementButton(StudioEdit.Element.EDGE);
         addElementButton(StudioEdit.Element.FACE);
+        addBarDivider(editBar);
+        addMeshOpButton(MeshOperations.Operation.EXTRUDE, Tr.t("studio_op_extrude", "Extruir"));
+        addMeshOpButton(MeshOperations.Operation.INSET, Tr.t("studio_op_inset", "Inset"));
+        addMeshOpButton(MeshOperations.Operation.BEVEL, Tr.t("studio_op_bevel", "Bisel"));
+        addMeshOpButton(MeshOperations.Operation.SUBDIVIDE, Tr.t("studio_op_subdivide", "Subdividir"));
+        addMeshOpButton(MeshOperations.Operation.LOOP_CUT, Tr.t("studio_op_loop_cut", "Corte bucle"));
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -368,6 +386,33 @@ public class ModelingStudioActivity extends AppCompatActivity {
         chip.setOnClickListener(v -> selectElementMode(element));
         elementButtons.put(element, chip);
         editBar.addView(chip);
+    }
+
+    private void addMeshOpButton(MeshOperations.Operation operation, String label) {
+        LinearLayout chip = Ui.row(this);
+        chip.setMinimumHeight(Ui.dp(this, 32));
+        chip.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        chip.setClickable(true);
+        chip.setBackground(Ui.toggleBg(this));
+        chip.setContentDescription(label);
+        TextView text = Ui.text(this, label, 12f, Ui.TEXT_2);
+        text.setSingleLine(true);
+        chip.addView(text);
+        chip.setOnClickListener(v -> applyMeshOperation(operation));
+        editBar.addView(chip);
+    }
+
+    private void applyMeshOperation(MeshOperations.Operation operation) {
+        if (!editing || operation == null) return;
+        if (selectedElementIndex < 0) {
+            toast(Tr.t("studio_op_select_first", "Selecciona un vértice, arista o cara"));
+            return;
+        }
+        if (operation == MeshOperations.Operation.INSET && editElement != StudioEdit.Element.FACE) {
+            toast(Tr.t("studio_op_face_only", "Inset necesita una cara seleccionada"));
+            return;
+        }
+        queueStateAction(() -> renderer.applyMeshOperation(operation), Tr.t("studio_op_applied", "Malla actualizada"));
     }
 
     private void addModeButton(StudioTransform.Mode mode, int iconRes, String label) {
@@ -512,6 +557,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
         editElement = state.element == null ? StudioEdit.Element.VERTEX : state.element;
         selectedElementIndex = state.selectedElement;
         selectedPrimitive = state.selectedPrimitive;
+        selectedSnapshot = state.selected;
         selectedTitle = state.selectedPrimitive == null ? null : titleOf(state.selectedPrimitive);
         if (selectedTitle == null) {
             transformMode = StudioTransform.Mode.NONE;
@@ -541,6 +587,243 @@ public class ModelingStudioActivity extends AppCompatActivity {
 
     private void toast(String message) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    // ------------------------------------------------------------ object properties
+
+    private void openPropertiesDialog() {
+        final StudioObject data = selectedSnapshot;
+        final StudioPrimitive primitive = selectedPrimitive;
+        if (data == null || primitive == null) {
+            toast(Tr.t("studio_props_no_selection", "Selecciona un objeto primero"));
+            return;
+        }
+        boolean light = isLightPrimitive(primitive);
+        boolean camera = primitive == StudioPrimitive.CAMERA;
+        boolean text = primitive == StudioPrimitive.TEXT_3D;
+        boolean material = !primitive.wire;
+        if (!material && !light && !camera) {
+            toast(Tr.t("studio_props_none", "Este objeto no tiene propiedades editables"));
+            return;
+        }
+
+        LinearLayout content = Ui.column(this);
+        int pad = Ui.dp(this, 18);
+        content.setPadding(pad, Ui.dp(this, 2), pad, Ui.dp(this, 10));
+
+        if (text) {
+            content.addView(Ui.sectionLabel(this, Tr.t("studio_props_text", "Texto 3D")));
+            final EditText textInput = Ui.input(this, data.text == null ? "" : data.text, "Texto");
+            content.addView(textInput, Ui.matchWrap());
+            LinearLayout textRow = Ui.row(this);
+            textRow.addView(Ui.button(this, R.drawable.ic_lumina_font, Tr.t("studio_apply_text", "Aplicar texto"), false,
+                    v -> {
+                        final String value = textInput.getText().toString();
+                        queueStateAction(() -> renderer.setSelectedText(value), Tr.t("studio_text_applied", "Texto actualizado"));
+                    }));
+            content.addView(textRow, Ui.matchWrap());
+        }
+
+        if (material) {
+            content.addView(Ui.sectionLabel(this, Tr.t("studio_props_material", "Material")));
+            final EditText colorInput = Ui.input(this,
+                    String.format(Locale.ROOT, "#%06X", data.colorRgb()), "#RRGGBB");
+            colorInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            content.addView(colorInput, Ui.matchWrap());
+
+            LinearLayout colorRow = Ui.row(this);
+            LinearLayout applyColor = Ui.button(this, R.drawable.ic_lumina_palette, Tr.t("studio_apply_color", "Aplicar color"), false,
+                    v -> {
+                        int rgb = parseHexColor(colorInput.getText().toString());
+                        if (rgb < 0) {
+                            toast(Tr.t("studio_invalid_color", "Color no válido (usa #RRGGBB)"));
+                            return;
+                        }
+                        queueStateAction(() -> renderer.setSelectedColor(rgb), Tr.t("studio_color_applied", "Color aplicado"));
+                    });
+            colorRow.addView(applyColor);
+            content.addView(colorRow, Ui.matchWrap());
+
+            LinearLayout swatchRow = Ui.row(this);
+            final int[] presets = {0x6FA3E8, 0xE39A63, 0xB983E6, 0x62C4B2, 0xE07070, 0xE0C062, 0xE6E8EB};
+            for (final int preset : presets) {
+                View swatch = new View(this);
+                swatch.setBackground(Ui.rounded(0xFF000000 | preset, Ui.dp(this, 9), Ui.BORDER, 1));
+                swatch.setClickable(true);
+                swatch.setContentDescription(String.format(Locale.ROOT, "#%06X", preset));
+                swatch.setOnClickListener(v -> {
+                    colorInput.setText(String.format(Locale.ROOT, "#%06X", preset));
+                    queueStateAction(() -> renderer.setSelectedColor(preset), Tr.t("studio_color_applied", "Color aplicado"));
+                });
+                int size = Ui.dp(this, 24);
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(size, size);
+                slp.setMarginEnd(Ui.dp(this, 6));
+                swatchRow.addView(swatch, slp);
+            }
+            content.addView(swatchRow, Ui.matchWrap());
+
+            final SeekBar[] pbrBars = new SeekBar[4];
+            pbrBars[0] = addPropSlider(content, Tr.t("studio_pbr_metallic", "Metálico"), 100,
+                    Math.round(clamp01(data.metallic) * 100f), true, () -> applyPbrBars(pbrBars));
+            pbrBars[1] = addPropSlider(content, Tr.t("studio_pbr_roughness", "Rugosidad"), 100,
+                    Math.round(clamp01(data.roughness) * 100f), true, () -> applyPbrBars(pbrBars));
+            pbrBars[2] = addPropSlider(content, Tr.t("studio_pbr_emissive", "Emisivo"), 100,
+                    Math.round(clamp01(data.emissive) * 100f), true, () -> applyPbrBars(pbrBars));
+            pbrBars[3] = addPropSlider(content, Tr.t("studio_pbr_opacity", "Opacidad"), 100,
+                    Math.round(clamp01(data.opacity) * 100f), true, () -> applyPbrBars(pbrBars));
+
+            content.addView(Ui.sectionLabel(this, Tr.t("studio_props_texture", "Textura")));
+            boolean hasTexture = data.texturePath != null && !data.texturePath.isEmpty();
+            TextView texState = Ui.text(this, hasTexture ? data.texturePath : Tr.t("studio_no_texture", "Sin textura"),
+                    12f, hasTexture ? Ui.TEXT : Ui.TEXT_3);
+            texState.setSingleLine(true);
+            texState.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            content.addView(texState, Ui.matchWrap());
+            LinearLayout textureRow = Ui.row(this);
+            textureRow.addView(Ui.button(this, R.drawable.ic_lumina_image, Tr.t("studio_pick_texture", "Elegir textura"), false,
+                    v -> pickTextureForSelected()));
+            textureRow.addView(Ui.button(this, R.drawable.ic_lumina_close, Tr.t("studio_clear_texture", "Quitar textura"), false,
+                    v -> queueStateAction(() -> renderer.setSelectedTexture(""), Tr.t("studio_texture_cleared", "Textura quitada"))));
+            content.addView(textureRow, Ui.matchWrap());
+
+            LinearLayout resetRow = Ui.row(this);
+            resetRow.addView(Ui.button(this, R.drawable.ic_lumina_refresh, Tr.t("studio_material_reset", "Restablecer material"), false,
+                    v -> queueStateAction(renderer::resetSelectedMaterial, Tr.t("studio_material_reset_done", "Material restablecido"))));
+            content.addView(resetRow, Ui.matchWrap());
+        }
+
+        if (light) {
+            content.addView(Ui.sectionLabel(this, Tr.t("studio_props_light", "Luz")));
+            final EditText lightColor = Ui.input(this,
+                    String.format(Locale.ROOT, "#%06X", data.lightColorRgb()), "#RRGGBB");
+            content.addView(lightColor, Ui.matchWrap());
+            final SeekBar[] lightBar = new SeekBar[1];
+            final Runnable applyLight = () -> {
+                int rgb = parseHexColor(lightColor.getText().toString());
+                if (rgb < 0) {
+                    toast(Tr.t("studio_invalid_color", "Color no válido (usa #RRGGBB)"));
+                    return;
+                }
+                if (lightBar[0] == null) return;
+                final float intensity = lightBar[0].getProgress() / 100f;
+                queueStateAction(() -> renderer.setSelectedLight(rgb, intensity), null);
+            };
+            int initialIntensity = Math.round(Math.max(0f, Math.min(20f, data.lightIntensity)) * 100f);
+            lightBar[0] = addPropSlider(content, Tr.t("studio_light_intensity", "Intensidad"), 2000,
+                    initialIntensity, false, applyLight);
+            LinearLayout lightRow = Ui.row(this);
+            lightRow.addView(Ui.button(this, R.drawable.ic_lumina_light, Tr.t("studio_apply_light", "Aplicar luz"), false,
+                    v -> applyLight.run()));
+            content.addView(lightRow, Ui.matchWrap());
+        }
+
+        if (camera) {
+            content.addView(Ui.sectionLabel(this, Tr.t("studio_props_camera", "Cámara")));
+            CheckBox active = new CheckBox(this);
+            active.setText(Tr.t("studio_camera_active", "Usar como cámara activa"));
+            active.setTextColor(Ui.TEXT);
+            active.setChecked(data.cameraActive);
+            active.setOnCheckedChangeListener((buttonView, checked) -> {
+                String message = checked
+                        ? Tr.t("studio_camera_activated", "Cámara activa actualizada")
+                        : Tr.t("studio_camera_deactivated", "Vista libre");
+                queueStateAction(() -> renderer.setSelectedCameraActive(checked), message);
+            });
+            content.addView(active, Ui.matchWrap());
+            content.addView(Ui.text(this, Tr.t("studio_camera_hint", "La vista usa la cámara activa."),
+                    11.5f, Ui.TEXT_3), Ui.matchWrap());
+        }
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int maxH = Math.min(Ui.dp(this, 460), (int) (getResources().getDisplayMetrics().heightPixels * 0.66f));
+        scroll.setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(Ui.dp(this, 180), maxH)));
+        AlertDialog dialog = Dialogs.custom(this,
+                Tr.t("studio_properties", "Propiedades") + " · " + selectedTitle, scroll, null, null);
+        if (dialog != null) dialog.setCanceledOnTouchOutside(true);
+    }
+
+    private SeekBar addPropSlider(LinearLayout parent, String label, int max, int progress,
+                                  boolean percent, Runnable onStop) {
+        LinearLayout header = Ui.row(this);
+        header.addView(Ui.text(this, label, 12.5f, Ui.TEXT_2), Ui.weight(1));
+        final TextView value = Ui.text(this,
+                percent ? (progress + "%") : String.format(Locale.ROOT, "%.2f", progress / 100f),
+                12.5f, Ui.TEXT);
+        header.addView(value);
+        parent.addView(header, Ui.matchWrap());
+        final SeekBar bar = new SeekBar(this);
+        bar.setMax(Math.max(1, max));
+        bar.setProgress(Math.max(0, Math.min(max, progress)));
+        parent.addView(bar, Ui.matchWrap());
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int p, boolean fromUser) {
+                value.setText(percent ? (p + "%") : String.format(Locale.ROOT, "%.2f", p / 100f));
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                if (onStop != null) onStop.run();
+            }
+        });
+        return bar;
+    }
+
+    private void applyPbrBars(SeekBar[] bars) {
+        if (bars == null || bars.length < 4) return;
+        for (SeekBar bar : bars) if (bar == null) return;
+        final float metallic = bars[0].getProgress() / 100f;
+        final float roughness = bars[1].getProgress() / 100f;
+        final float emissive = bars[2].getProgress() / 100f;
+        final float opacity = bars[3].getProgress() / 100f;
+        queueStateAction(() -> renderer.setSelectedMaterial(metallic, roughness, emissive, opacity), null);
+    }
+
+    private void pickTextureForSelected() {
+        if (projectPath == null || projectPath.isEmpty()) {
+            toast(Tr.t("studio_texture_need_project", "Abre un proyecto para asignar texturas"));
+            return;
+        }
+        FilePickerDialog.show(this, Tr.t("studio_pick_texture", "Elegir textura"), projectPath,
+                new String[]{"png", "jpg", "jpeg", "webp", "bmp"}, true,
+                (file, relativePath) -> queueStateAction(
+                        () -> renderer.setSelectedTexture(relativePath),
+                        Tr.t("studio_texture_applied", "Textura asignada")));
+    }
+
+    private static boolean isLightPrimitive(StudioPrimitive primitive) {
+        return primitive == StudioPrimitive.POINT_LIGHT
+                || primitive == StudioPrimitive.SUN_LIGHT
+                || primitive == StudioPrimitive.AREA_LIGHT;
+    }
+
+    private static float clamp01(float value) {
+        if (!Float.isFinite(value)) return 0f;
+        return Math.max(0f, Math.min(1f, value));
+    }
+
+    private static int parseHexColor(String raw) {
+        if (raw == null) return -1;
+        String s = raw.trim();
+        if (s.startsWith("#")) s = s.substring(1);
+        else if (s.startsWith("0x") || s.startsWith("0X")) s = s.substring(2);
+        if (s.length() != 6) return -1;
+        for (int i = 0; i < 6; i++) {
+            char ch = s.charAt(i);
+            boolean hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+            if (!hex) return -1;
+        }
+        try {
+            return Integer.parseInt(s, 16) & 0xFFFFFF;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     // ------------------------------------------------------------ add menu

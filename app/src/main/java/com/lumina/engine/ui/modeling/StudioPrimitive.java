@@ -10,6 +10,17 @@ enum StudioPrimitive {
     CYLINDER("cylinder", 1f, 0xFF62B8DE, false, "cylinder cilindro tubo tube"),
     CONE("cone", 1f, 0xFFE07070, false, "cone cono"),
     TORUS("torus", 0.36f, 0xFFE0C062, false, "torus toro dona ring anillo"),
+    BEZIER("bezier", 1f, 0xFFE0A35A, false, "bezier curve curva"),
+    NURBS_CURVE("nurbs_curve", 1f, 0xFFE0A35A, false, "nurbs curve curva"),
+    PATH_CURVE("path_curve", 1f, 0xFFE0A35A, false, "path camino curve curva"),
+    NURBS_SURFACE("nurbs_surface", 1f, 0xFF62C4B2, false, "nurbs surface superficie"),
+    SURFACE_SPHERE("surface_sphere", 1f, 0xFF62C4B2, false, "surface sphere esfera superficie"),
+    SURFACE_PLANE("surface_plane", 1f, 0xFF62C4B2, false, "surface plane plano superficie"),
+    TEXT_3D("text_3d", 1f, 0xFFE0C062, false, "3d text texto letra"),
+    CAMERA("camera", 1.8f, 0xFFB0BEC5, true, "camera camara vista"),
+    POINT_LIGHT("point_light", 3f, 0xFFFFD54F, true, "point light luz punto"),
+    SUN_LIGHT("sun_light", 5f, 0xFFFFD54F, true, "sun sol luz light"),
+    AREA_LIGHT("area_light", 3.5f, 0xFFFFD54F, true, "area light luz area"),
     GRID("grid", 0.018f, 0xFF7FB0E6, true, "grid rejilla cuadricula malla");
 
     final String id;

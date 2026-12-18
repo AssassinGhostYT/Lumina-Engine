@@ -7,20 +7,80 @@ final class StudioObject {
     /** Euler angles in degrees, applied as Y * X * Z. */
     float rotX, rotY, rotZ;
     float sx = 1f, sy = 1f, sz = 1f;
-    final float r, g, b;
+    /** Base color and simple PBR material parameters. */
+    float r, g, b;
+    float metallic = 0f;
+    float roughness = 0.55f;
+    float emissive = 0f;
+    float opacity = 1f;
+    /** Project-relative texture path, or empty when no texture is assigned. */
+    String texturePath = "";
+    /** Light settings used by point, sun and area light objects. */
+    float lightR = 1f, lightG = 0.93f, lightB = 0.78f;
+    float lightIntensity = 1.5f;
+    /** True when this camera object drives the viewport view. */
+    boolean cameraActive = false;
+    /** Text shown by a 3D text object. */
+    String text = PrimitiveGeometry.DEFAULT_TEXT;
+    int shapeRevision;
     /** Editable topology, created lazily when the mesh is inspected or edited. */
     EditableMesh mesh;
     /** True when mesh positions differ from the primitive defaults and must be saved. */
     boolean meshEdited;
+    /** True when topology tools changed the polygon faces and faces must be saved too. */
+    boolean meshTopologyEdited;
 
     StudioObject(StudioPrimitive primitive, float x, float y, float z) {
         this.primitive = primitive;
         this.x = x;
         this.y = y;
         this.z = z;
-        this.r = ((primitive.color >> 16) & 0xFF) / 255f;
-        this.g = ((primitive.color >> 8) & 0xFF) / 255f;
-        this.b = (primitive.color & 0xFF) / 255f;
+        setColorRgb(primitive.color);
+    }
+
+    /** Sets the base color from an 0xRRGGBB value. */
+    void setColorRgb(int color) {
+        this.r = ((color >> 16) & 0xFF) / 255f;
+        this.g = ((color >> 8) & 0xFF) / 255f;
+        this.b = (color & 0xFF) / 255f;
+    }
+
+    int colorRgb() {
+        int ri = Math.max(0, Math.min(255, Math.round(r * 255f)));
+        int gi = Math.max(0, Math.min(255, Math.round(g * 255f)));
+        int bi = Math.max(0, Math.min(255, Math.round(b * 255f)));
+        return (ri << 16) | (gi << 8) | bi;
+    }
+
+    void setLightColorRgb(int color) {
+        this.lightR = ((color >> 16) & 0xFF) / 255f;
+        this.lightG = ((color >> 8) & 0xFF) / 255f;
+        this.lightB = (color & 0xFF) / 255f;
+    }
+
+    int lightColorRgb() {
+        int ri = Math.max(0, Math.min(255, Math.round(lightR * 255f)));
+        int gi = Math.max(0, Math.min(255, Math.round(lightG * 255f)));
+        int bi = Math.max(0, Math.min(255, Math.round(lightB * 255f)));
+        return (ri << 16) | (gi << 8) | bi;
+    }
+
+    void setText(String value) {
+        String clean = sanitizeText(value);
+        if (clean.equals(text)) return;
+        text = clean;
+        shapeRevision++;
+        mesh = null;
+        meshEdited = false;
+        meshTopologyEdited = false;
+    }
+
+    static String sanitizeText(String value) {
+        if (value == null) return PrimitiveGeometry.DEFAULT_TEXT;
+        String clean = value.replace('\n', ' ').replace('\r', ' ').trim();
+        if (clean.isEmpty()) return PrimitiveGeometry.DEFAULT_TEXT;
+        if (clean.length() > 32) clean = clean.substring(0, 32);
+        return clean;
     }
 
     StudioObject copy() {
@@ -31,16 +91,34 @@ final class StudioObject {
         o.sx = sx;
         o.sy = sy;
         o.sz = sz;
+        o.r = r;
+        o.g = g;
+        o.b = b;
+        o.metallic = metallic;
+        o.roughness = roughness;
+        o.emissive = emissive;
+        o.opacity = opacity;
+        o.texturePath = texturePath == null ? "" : texturePath;
+        o.lightR = lightR;
+        o.lightG = lightG;
+        o.lightB = lightB;
+        o.lightIntensity = lightIntensity;
+        o.cameraActive = cameraActive;
+        o.text = text;
+        o.shapeRevision = shapeRevision;
         if (mesh != null) {
             o.mesh = mesh.copy();
+            o.mesh.revision = mesh.revision;
             o.meshEdited = meshEdited;
+            o.meshTopologyEdited = meshTopologyEdited;
         }
         return o;
     }
 
     EditableMesh ensureMesh() {
         if (mesh == null && !primitive.wire) {
-            mesh = EditableMesh.fromPrimitive(primitive, null);
+            float[] geo = PrimitiveGeometry.solid(primitive, text);
+            mesh = EditableMesh.fromSolid(primitive, geo, null);
         }
         return mesh;
     }
@@ -51,11 +129,26 @@ final class StudioObject {
         for (float value : positions) {
             if (!Float.isFinite(value)) return;
         }
-        EditableMesh candidate = EditableMesh.fromPrimitive(primitive, positions);
+        float[] geo = PrimitiveGeometry.solid(primitive, text);
+        EditableMesh candidate = EditableMesh.fromSolid(primitive, geo, positions);
         if (candidate == null || candidate.positions.length != positions.length) return;
         mesh = candidate;
         meshEdited = true;
+        meshTopologyEdited = false;
         mesh.revision = 1;
+    }
+
+    /** Replaces the mesh with saved topology (faces + positions), preserving advanced edits. */
+    boolean setMeshTopology(float[] positions, int[][] faces, boolean smooth) {
+        if (positions == null || faces == null || primitive == null || primitive.wire) return false;
+        for (float value : positions) if (!Float.isFinite(value)) return false;
+        EditableMesh candidate = EditableMesh.fromPolygons(primitive, positions, faces, smooth);
+        if (candidate == null) return false;
+        mesh = candidate;
+        meshEdited = true;
+        meshTopologyEdited = true;
+        mesh.revision = 1;
+        return true;
     }
 
     float[] worldToLocal(float wx, float wy, float wz) {
@@ -143,7 +236,7 @@ final class StudioObject {
         float ldy = (rot[4] * dx + rot[5] * dy + rot[6] * dz) / sy;
         float ldz = (rot[8] * dx + rot[9] * dy + rot[10] * dz) / sz;
 
-        float[] b = PrimitiveGeometry.bounds(primitive);
+        float[] b = PrimitiveGeometry.bounds(primitive, text);
         float tMin = 0f;
         float tMax = Float.MAX_VALUE;
 
