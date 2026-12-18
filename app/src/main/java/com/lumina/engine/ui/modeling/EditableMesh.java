@@ -175,6 +175,21 @@ final class EditableMesh {
             }
             int[] polygon = boundaryLoop(boundaryCount, vertexCount);
             if (polygon == null || polygon.length < 3) continue;
+            // boundaryLoop is undirected; align the polygon winding with the source triangles.
+            if (!group.isEmpty()) {
+                int sample = group.get(0);
+                float[] pn = polygonNormal(positions, polygon);
+                float dot = pn[0] * triNormals[sample * 3]
+                        + pn[1] * triNormals[sample * 3 + 1]
+                        + pn[2] * triNormals[sample * 3 + 2];
+                if (dot < 0f) {
+                    for (int i = 0, j = polygon.length - 1; i < j; i++, j--) {
+                        int tmp = polygon[i];
+                        polygon[i] = polygon[j];
+                        polygon[j] = tmp;
+                    }
+                }
+            }
             int faceIndex = faceList.size();
             faceList.add(polygon);
             LinkedHashMap<Integer, Boolean> uniqueVertices = new LinkedHashMap<>();
@@ -541,6 +556,22 @@ final class EditableMesh {
         long by = Math.round(y * 10000f) + 100000L;
         long bz = Math.round(z * 10000f) + 100000L;
         return (bx << 40) | (by << 20) | bz;
+    }
+
+    private static float[] polygonNormal(float[] positions, int[] polygon) {
+        float nx = 0f, ny = 0f, nz = 0f;
+        for (int i = 0; i < polygon.length; i++) {
+            int a = polygon[i] * 3;
+            int b = polygon[(i + 1) % polygon.length] * 3;
+            float ax = positions[a], ay = positions[a + 1], az = positions[a + 2];
+            float bx = positions[b], by = positions[b + 1], bz = positions[b + 2];
+            nx += (ay - by) * (az + bz);
+            ny += (az - bz) * (ax + bx);
+            nz += (ax - bx) * (ay + by);
+        }
+        float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (len < 1e-12f) return new float[]{0f, 0f, 0f};
+        return new float[]{nx / len, ny / len, nz / len};
     }
 
     private static long pairKey(int a, int b, int vertexCount) {

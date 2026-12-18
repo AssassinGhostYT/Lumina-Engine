@@ -6,6 +6,8 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -60,7 +62,19 @@ public class ModelingStudioActivity extends AppCompatActivity {
     private LinearLayout editButtonChip;
     private LinearLayout duplicateButton;
     private LinearLayout deleteButton;
+    private LinearLayout snapButton;
+    private ImageView undoButton;
+    private ImageView redoButton;
+    private ImageView playButton;
+    private LinearLayout timelineBar;
+    private SeekBar timelineSeek;
+    private TextView timelineLabel;
+    private LinearLayout loopChip;
     private AddMenuOverlay addMenu;
+    private AlertDialog outlinerDialog;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private Runnable animationTick;
+    private boolean tickScheduled;
 
     private final HashMap<StudioTransform.Mode, LinearLayout> modeButtons = new HashMap<>();
     private final HashMap<StudioTransform.Axis, LinearLayout> axisButtons = new HashMap<>();
@@ -87,6 +101,15 @@ public class ModelingStudioActivity extends AppCompatActivity {
     private float lastX, lastY, lastMidX, lastMidY, lastSpan;
     private boolean multiTouch;
     private boolean touchMoved;
+    private boolean transformHistoryRecorded;
+    private boolean snapping;
+    private boolean animationPlaying;
+    private float animationTime;
+    private float animationDuration = 5f;
+    private boolean animationLoop = true;
+    private int keyframeCount;
+    private int selectedIndex = -1;
+    private boolean suppressTimeline;
 
     public static void open(Activity from) {
         open(from, "");
@@ -132,6 +155,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
         setContentView(root);
         Ui.insets(this, GL_BACKGROUND);
         refreshSceneLabels();
+        updateTimelineUi();
     }
 
     @Override
@@ -145,6 +169,12 @@ public class ModelingStudioActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        if (animationTick != null) uiHandler.removeCallbacks(animationTick);
+        tickScheduled = false;
+        if (animationPlaying && glView != null) {
+            glView.queueEvent(() -> renderer.setAnimationPlaying(false));
+        }
+        animationPlaying = false;
         if (glView != null) glView.onPause();
         super.onPause();
     }
@@ -193,6 +223,16 @@ public class ModelingStudioActivity extends AppCompatActivity {
         titles.addView(sceneSubtitle);
         topBar.addView(titles, Ui.weight(1));
 
+        undoButton = topIconButton(R.drawable.ic_lumina_undo,
+                Tr.t("studio_undo", "Deshacer"), v -> undoAction());
+        topBar.addView(undoButton);
+        redoButton = topIconButton(R.drawable.ic_lumina_redo,
+                Tr.t("studio_redo", "Rehacer"), v -> redoAction());
+        topBar.addView(redoButton);
+        ImageView more = topIconButton(R.drawable.ic_lumina_more,
+                Tr.t("studio_more", "Más acciones"), v -> openStudioMenu());
+        topBar.addView(more);
+
         ImageView open = topIconButton(R.drawable.ic_lumina_folder_open,
                 Tr.t("studio_open", "Abrir escena"), v -> promptOpenScene());
         topBar.addView(open);
@@ -238,6 +278,9 @@ public class ModelingStudioActivity extends AppCompatActivity {
         gridButton = toolButton(R.drawable.ic_lumina_grid, Tr.t("studio_grid", "Rejilla"), true, null);
         gridButton.setOnClickListener(v -> toggleGrid());
         toolbar.addView(gridButton);
+        snapButton = toolButton(R.drawable.ic_lumina_link, Tr.t("studio_snap", "Imán"), false, null);
+        snapButton.setOnClickListener(v -> toggleSnapping());
+        toolbar.addView(snapButton);
 
         FrameLayout.LayoutParams toolbarLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -247,6 +290,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
 
         buildTransformBar();
         buildEditBar();
+        buildTimelineBar();
     }
 
     private ImageView topIconButton(int iconRes, String label, View.OnClickListener click) {
@@ -552,6 +596,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
     private void applyState(StudioRenderer.State state) {
         if (state == null) return;
         objectCount = state.count;
+        selectedIndex = state.selectedIndex;
         boolean wasEditing = editing;
         editing = state.editing;
         editElement = state.element == null ? StudioEdit.Element.VERTEX : state.element;
@@ -559,6 +604,22 @@ public class ModelingStudioActivity extends AppCompatActivity {
         selectedPrimitive = state.selectedPrimitive;
         selectedSnapshot = state.selected;
         selectedTitle = state.selectedPrimitive == null ? null : titleOf(state.selectedPrimitive);
+        snapping = state.snapping;
+        animationTime = state.animationTime;
+        animationDuration = state.animationDuration;
+        animationLoop = state.animationLoop;
+        animationPlaying = state.playing;
+        keyframeCount = state.keyframeCount;
+        if (undoButton != null) {
+            undoButton.setAlpha(state.undoCount > 0 ? 1f : 0.35f);
+            undoButton.setEnabled(state.undoCount > 0);
+        }
+        if (redoButton != null) {
+            redoButton.setAlpha(state.redoCount > 0 ? 1f : 0.35f);
+            redoButton.setEnabled(state.redoCount > 0);
+        }
+        updateSnapButton();
+        updateTimelineUi();
         if (selectedTitle == null) {
             transformMode = StudioTransform.Mode.NONE;
             transformAxis = StudioTransform.Axis.FREE;
@@ -571,6 +632,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
         }
         updateTransformBar();
         refreshSceneLabels();
+        if (animationPlaying) scheduleAnimationTick();
     }
 
     private static String titleOf(StudioPrimitive primitive) {
@@ -965,10 +1027,12 @@ public class ModelingStudioActivity extends AppCompatActivity {
         if (glView == null) return;
         glView.queueEvent(() -> {
             final ArrayList<StudioObject> snapshot = renderer.snapshot();
+            final float duration = renderer.animationDuration();
+            final boolean loop = renderer.animationLoop();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 try {
-                    StudioSceneIO.save(file, snapshot);
+                    StudioSceneIO.save(file, snapshot, duration, loop);
                     sceneName = name;
                     refreshSceneLabels();
                     toast(Tr.t("studio_saved_scene", "Escena guardada") + ": " + name);
@@ -1008,9 +1072,9 @@ public class ModelingStudioActivity extends AppCompatActivity {
     }
 
     private void loadScene(File file) {
-        final ArrayList<StudioObject> loaded;
+        final StudioSceneIO.SceneData data;
         try {
-            loaded = StudioSceneIO.load(file);
+            data = StudioSceneIO.loadData(file);
         } catch (Throwable ignored) {
             toast(Tr.t("studio_open_error", "No se pudo abrir la escena"));
             return;
@@ -1018,7 +1082,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
         final String name = sceneBaseName(file.getName());
         if (glView == null) return;
         glView.queueEvent(() -> {
-            renderer.loadObjects(loaded);
+            renderer.loadScene(data);
             final StudioRenderer.State state = renderer.state();
             glView.requestRender();
             runOnUiThread(() -> {
@@ -1026,10 +1090,691 @@ public class ModelingStudioActivity extends AppCompatActivity {
                 sceneName = name;
                 transformMode = StudioTransform.Mode.NONE;
                 transformAxis = StudioTransform.Axis.FREE;
+                animationPlaying = false;
                 applyState(state);
                 toast(Tr.t("studio_opened_scene", "Escena abierta") + ": " + name);
             });
         });
+    }
+
+    // ------------------------------------------------------------ phase 5 studio tools
+
+    private void undoAction() {
+        if (glView == null) return;
+        queueStateAction(renderer::undo, null);
+    }
+
+    private void redoAction() {
+        if (glView == null) return;
+        queueStateAction(renderer::redo, null);
+    }
+
+    private void toggleSnapping() {
+        if (glView == null) return;
+        final boolean target = !snapping;
+        glView.queueEvent(() -> {
+            final StudioRenderer.State state = renderer.setSnapping(target);
+            glView.requestRender();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                applyState(state);
+            });
+        });
+    }
+
+    private void updateSnapButton() {
+        if (snapButton == null) return;
+        snapButton.setSelected(snapping);
+        View icon = snapButton.getChildAt(0);
+        if (icon instanceof ImageView) {
+            ((ImageView) icon).setImageTintList(ColorStateList.valueOf(snapping ? Ui.ACCENT : Ui.TEXT_3));
+        }
+        View label = snapButton.getChildAt(1);
+        if (label instanceof TextView) {
+            ((TextView) label).setTextColor(snapping ? Ui.TEXT : Ui.TEXT_3);
+        }
+    }
+
+    private TextView actionChip(String label, View.OnClickListener click) {
+        TextView chip = Ui.text(this, label, 12f, Ui.TEXT);
+        chip.setSingleLine(true);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(Ui.dp(this, 10), Ui.dp(this, 7), Ui.dp(this, 10), Ui.dp(this, 7));
+        chip.setBackground(Ui.rounded(Ui.SURFACE_2, Ui.dp(this, 10), Ui.BORDER, 1));
+        chip.setClickable(true);
+        chip.setOnClickListener(click);
+        return chip;
+    }
+
+    private void openStudioMenu() {
+        String[] items = {
+                Tr.t("studio_menu_outliner", "Esquema de escena"),
+                Tr.t("studio_menu_modifiers", "Modificadores"),
+                Tr.t("studio_menu_booleans", "Operaciones booleanas"),
+                Tr.t("studio_menu_rename", "Renombrar objeto"),
+                Tr.t("studio_menu_import_obj", "Importar OBJ"),
+                Tr.t("studio_menu_export", "Exportar escena"),
+                Tr.t("studio_menu_turntable", "Render turntable (PNG)")
+        };
+        Dialogs.choose(this, Tr.t("studio_more", "Más acciones"), items, index -> {
+            if (index == 0) openOutlinerDialog();
+            else if (index == 1) openModifiersDialog();
+            else if (index == 2) openBooleansDialog();
+            else if (index == 3) openRenameSelected();
+            else if (index == 4) promptImportObj();
+            else if (index == 5) promptExport();
+            else if (index == 6) openTurntableDialog();
+        });
+    }
+
+    // ------------------------------------------------------------ outliner
+
+    private void openOutlinerDialog() {
+        if (glView == null) return;
+        glView.queueEvent(() -> {
+            final ArrayList<StudioRenderer.OutlinerItem> items = renderer.outliner();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                showOutlinerDialog(items);
+            });
+        });
+    }
+
+    private void showOutlinerDialog(ArrayList<StudioRenderer.OutlinerItem> items) {
+        if (items == null || items.isEmpty()) {
+            toast(Tr.t("studio_scene_empty", "Escena vacía"));
+            return;
+        }
+        final AlertDialog[] holder = new AlertDialog[1];
+        LinearLayout content = Ui.column(this);
+        int pad = Ui.dp(this, 12);
+        content.setPadding(pad, Ui.dp(this, 4), pad, Ui.dp(this, 4));
+        for (final StudioRenderer.OutlinerItem item : items) {
+            LinearLayout row = Ui.row(this);
+            row.setMinimumHeight(Ui.dp(this, 42));
+            row.setPadding(Ui.dp(this, 8), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
+            row.setBackground(item.selected
+                    ? Ui.rounded(0x2257A0FF, Ui.dp(this, 10), Ui.ACCENT, 1)
+                    : Ui.ripple(0, Ui.dp(this, 10)));
+            row.setClickable(true);
+            row.setContentDescription(item.name);
+            String label = (item.index + 1) + ". " + item.name
+                    + (item.hasKeyframes ? "  ◆" : "")
+                    + (item.locked ? "  🔒" : "");
+            TextView name = Ui.text(this, label, 13f,
+                    !item.visible ? Ui.TEXT_3 : (item.selected ? Ui.ACCENT : Ui.TEXT));
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 6), 0);
+            row.addView(name, Ui.weight(1));
+            row.setOnClickListener(v -> {
+                if (holder[0] != null) holder[0].dismiss();
+                queueObjectAction(() -> renderer.selectObject(item.index), null, false);
+            });
+            ImageView eye = topIconButton(item.visible ? R.drawable.ic_lumina_visible : R.drawable.ic_lumina_visible_off,
+                    Tr.t("studio_outliner_visible", "Visibilidad"),
+                    v -> {
+                        if (holder[0] != null) holder[0].dismiss();
+                        queueObjectAction(() -> renderer.setObjectVisible(item.index, !item.visible), null, true);
+                    });
+            row.addView(eye);
+            ImageView lock = topIconButton(item.locked ? R.drawable.ic_lumina_lock : R.drawable.ic_lumina_lock_open,
+                    Tr.t("studio_outliner_lock", "Bloqueo"),
+                    v -> {
+                        if (holder[0] != null) holder[0].dismiss();
+                        queueObjectAction(() -> renderer.setObjectLocked(item.index, !item.locked), null, true);
+                    });
+            row.addView(lock);
+            ImageView rename = topIconButton(R.drawable.ic_lumina_edit,
+                    Tr.t("studio_outliner_rename", "Renombrar"), v -> {
+                        if (holder[0] != null) holder[0].dismiss();
+                        showRenameDialog(item.index, item.name, true);
+                    });
+            row.addView(rename);
+            content.addView(row, Ui.matchWrap());
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(Tr.t("studio_outliner", "Esquema de escena"))
+                .setView(scroll)
+                .setNegativeButton(Tr.t("studio_close", "Cerrar"), null)
+                .create();
+        holder[0] = dialog;
+        outlinerDialog = dialog;
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+    }
+
+    private void queueObjectAction(Supplier<StudioRenderer.State> action, String message, boolean reopenOutliner) {
+        if (glView == null || action == null) return;
+        glView.queueEvent(() -> {
+            final StudioRenderer.State state = action.get();
+            glView.requestRender();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                applyState(state);
+                if (message != null) toast(message);
+                if (reopenOutliner) openOutlinerDialog();
+            });
+        });
+    }
+
+    private void openRenameSelected() {
+        if (selectedTitle == null) {
+            toast(Tr.t("studio_props_no_selection", "Selecciona un objeto primero"));
+            return;
+        }
+        String current = selectedSnapshot != null && selectedSnapshot.name != null ? selectedSnapshot.name : "";
+        showRenameDialog(selectedIndex, current, false);
+    }
+
+    private void showRenameDialog(final int index, String current, final boolean reopen) {
+        Dialogs.input(this, Tr.t("studio_rename_title", "Renombrar objeto"),
+                Tr.t("studio_rename_hint", "Nombre visible en el esquema (vacío = automático)"),
+                current == null ? "" : current, value -> null, value ->
+                        queueObjectAction(() -> renderer.renameObject(index, value),
+                                Tr.t("studio_renamed", "Objeto renombrado"), reopen));
+    }
+
+    // ------------------------------------------------------------ modifiers and booleans
+
+    private void openModifiersDialog() {
+        if (selectedTitle == null) {
+            toast(Tr.t("studio_props_no_selection", "Selecciona un objeto primero"));
+            return;
+        }
+        LinearLayout content = Ui.column(this);
+        int pad = Ui.dp(this, 16);
+        content.setPadding(pad, Ui.dp(this, 4), pad, Ui.dp(this, 8));
+
+        content.addView(Ui.sectionLabel(this, Tr.t("studio_mod_mirror", "Espejo")));
+        LinearLayout mirrorRow = Ui.row(this);
+        String[] axisLabels = {"X", "Y", "Z"};
+        for (int axis = 0; axis < 3; axis++) {
+            final int a = axis;
+            TextView chip = actionChip(axisLabels[axis], v ->
+                    queueStateAction(() -> renderer.mirrorSelected(a, true),
+                            Tr.t("studio_mod_applied", "Modificador aplicado")));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMarginEnd(Ui.dp(this, 8));
+            mirrorRow.addView(chip, lp);
+        }
+        content.addView(mirrorRow, Ui.matchWrap());
+
+        content.addView(Ui.sectionLabel(this, Tr.t("studio_mod_array", "Matriz")));
+        LinearLayout arrayRow = Ui.row(this);
+        final EditText countInput = Ui.input(this, "3", "N");
+        final EditText dxInput = Ui.input(this, "1.5", "dx");
+        final EditText dyInput = Ui.input(this, "0", "dy");
+        final EditText dzInput = Ui.input(this, "0", "dz");
+        arrayRow.addView(countInput, Ui.weight(1));
+        arrayRow.addView(dxInput, Ui.weight(1));
+        arrayRow.addView(dyInput, Ui.weight(1));
+        arrayRow.addView(dzInput, Ui.weight(1));
+        content.addView(arrayRow, Ui.matchWrap());
+        TextView arrayApply = actionChip(Tr.t("studio_apply", "Aplicar"), v -> {
+            int count = parseIntValue(countInput.getText().toString());
+            float dx = parseFloatValue(dxInput.getText().toString());
+            float dy = parseFloatValue(dyInput.getText().toString());
+            float dz = parseFloatValue(dzInput.getText().toString());
+            if (count < 2 || !Float.isFinite(dx) || !Float.isFinite(dy) || !Float.isFinite(dz)
+                    || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 1e-5f) {
+                toast(Tr.t("studio_mod_invalid", "Valores no válidos"));
+                return;
+            }
+            queueStateAction(() -> renderer.arraySelected(count, dx, dy, dz),
+                    Tr.t("studio_mod_applied", "Modificador aplicado"));
+        });
+        content.addView(arrayApply, Ui.matchWrap());
+
+        content.addView(Ui.sectionLabel(this, Tr.t("studio_mod_solidify", "Solidificar")));
+        LinearLayout solidRow = Ui.row(this);
+        final EditText thicknessInput = Ui.input(this, "0.1", Tr.t("studio_mod_thickness", "Grosor"));
+        solidRow.addView(thicknessInput, Ui.weight(1));
+        TextView solidApply = actionChip(Tr.t("studio_apply", "Aplicar"), v -> {
+            float thickness = parseFloatValue(thicknessInput.getText().toString());
+            if (!Float.isFinite(thickness) || thickness <= 0f) {
+                toast(Tr.t("studio_mod_invalid", "Valores no válidos"));
+                return;
+            }
+            queueStateAction(() -> renderer.solidifySelected(thickness),
+                    Tr.t("studio_mod_applied", "Modificador aplicado"));
+        });
+        solidRow.addView(solidApply);
+        content.addView(solidRow, Ui.matchWrap());
+
+        content.addView(Ui.sectionLabel(this, Tr.t("studio_mod_shading", "Sombreado")));
+        LinearLayout shadeRow = Ui.row(this);
+        TextView smooth = actionChip(Tr.t("studio_mod_smooth", "Suavizar"), v ->
+                queueStateAction(() -> renderer.setSelectedSmooth(true),
+                        Tr.t("studio_mod_applied", "Modificador aplicado")));
+        TextView flat = actionChip(Tr.t("studio_mod_flat", "Plano"), v ->
+                queueStateAction(() -> renderer.setSelectedSmooth(false),
+                        Tr.t("studio_mod_applied", "Modificador aplicado")));
+        LinearLayout.LayoutParams margin = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        margin.setMarginEnd(Ui.dp(this, 8));
+        shadeRow.addView(smooth, margin);
+        shadeRow.addView(flat);
+        content.addView(shadeRow, Ui.matchWrap());
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(Tr.t("studio_modifiers", "Modificadores"))
+                .setView(scroll)
+                .setNegativeButton(Tr.t("studio_close", "Cerrar"), null)
+                .create();
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+    }
+
+    private void openBooleansDialog() {
+        if (selectedTitle == null) {
+            toast(Tr.t("studio_props_no_selection", "Selecciona un objeto primero"));
+            return;
+        }
+        if (glView == null) return;
+        glView.queueEvent(() -> {
+            final ArrayList<StudioRenderer.OutlinerItem> items = renderer.outliner();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                showBooleansDialog(items);
+            });
+        });
+    }
+
+    private void showBooleansDialog(ArrayList<StudioRenderer.OutlinerItem> items) {
+        if (items == null || items.size() < 2) {
+            toast(Tr.t("studio_bool_need_two", "Añade otro objeto sólido para combinar"));
+            return;
+        }
+        final AlertDialog[] holder = new AlertDialog[1];
+        LinearLayout content = Ui.column(this);
+        int pad = Ui.dp(this, 16);
+        content.setPadding(pad, Ui.dp(this, 4), pad, Ui.dp(this, 8));
+        content.addView(Ui.text(this, Tr.t("studio_bool_hint",
+                "Elige otro objeto y la operación booleana (ambos deben ser mallas cerradas)."),
+                11.5f, Ui.TEXT_3), Ui.matchWrap());
+        int candidates = 0;
+        for (final StudioRenderer.OutlinerItem item : items) {
+            if (item.index == selectedIndex || item.primitive == null || item.primitive.wire) continue;
+            candidates++;
+            LinearLayout card = Ui.column(this);
+            card.setBackground(Ui.rounded(Ui.SURFACE_2, Ui.dp(this, 10), Ui.BORDER, 1));
+            card.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+            TextView name = Ui.text(this, (item.index + 1) + ". " + item.name, 12.5f, Ui.TEXT);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            card.addView(name, Ui.matchWrap());
+            LinearLayout ops = Ui.row(this);
+            String[] labels = {
+                    Tr.t("studio_bool_union", "Unión"),
+                    Tr.t("studio_bool_difference", "Diferencia"),
+                    Tr.t("studio_bool_intersection", "Intersección")
+            };
+            for (int opIndex = 0; opIndex < 3; opIndex++) {
+                final MeshBoolean.Op op = opIndex == 0 ? MeshBoolean.Op.UNION
+                        : (opIndex == 1 ? MeshBoolean.Op.DIFFERENCE : MeshBoolean.Op.INTERSECTION);
+                TextView opChip = actionChip(labels[opIndex], v -> {
+                    if (holder[0] != null) holder[0].dismiss();
+                    applyBooleanFromDialog(op, item.index);
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMarginEnd(Ui.dp(this, 6));
+                lp.topMargin = Ui.dp(this, 4);
+                ops.addView(opChip, lp);
+            }
+            card.addView(ops, Ui.matchWrap());
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cardLp.bottomMargin = Ui.dp(this, 8);
+            content.addView(card, cardLp);
+        }
+        if (candidates == 0) {
+            toast(Tr.t("studio_bool_need_two", "Añade otro objeto sólido para combinar"));
+            return;
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(Tr.t("studio_booleans", "Operaciones booleanas"))
+                .setView(scroll)
+                .setNegativeButton(Tr.t("studio_close", "Cerrar"), null)
+                .create();
+        holder[0] = dialog;
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+    }
+
+    private void applyBooleanFromDialog(final MeshBoolean.Op op, final int otherIndex) {
+        if (glView == null) return;
+        final int beforeCount = objectCount;
+        glView.queueEvent(() -> {
+            final StudioRenderer.State state = renderer.applyBoolean(op, otherIndex);
+            final boolean ok = state != null && state.count < beforeCount;
+            glView.requestRender();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (state != null) applyState(state);
+                toast(ok ? Tr.t("studio_bool_applied", "Operación booleana aplicada")
+                        : Tr.t("studio_bool_failed", "Ambos objetos deben ser mallas cerradas"));
+            });
+        });
+    }
+
+    // ------------------------------------------------------------ import / export / turntable
+
+    private void promptImportObj() {
+        if (projectPath == null || projectPath.isEmpty()) {
+            toast(Tr.t("studio_need_project", "Abre un proyecto para guardar y abrir escenas"));
+            return;
+        }
+        FilePickerDialog.show(this, Tr.t("studio_import_obj", "Importar OBJ"), projectPath,
+                new String[]{"obj"}, false, (file, relativePath) -> {
+                    if (file == null) return;
+                    toast(Tr.t("studio_importing", "Importando OBJ..."));
+                    new Thread(() -> {
+                        try {
+                            final StudioObject imported = StudioImport.importObj(file);
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                queueStateAction(() -> renderer.addObject(imported),
+                                        Tr.t("studio_imported", "Modelo OBJ importado"));
+                            });
+                        } catch (Throwable ignored) {
+                            runOnUiThread(() -> {
+                                if (isFinishing() || isDestroyed()) return;
+                                toast(Tr.t("studio_import_error", "No se pudo importar el OBJ"));
+                            });
+                        }
+                    }, "studio-obj-import").start();
+                });
+    }
+
+    private void promptExport() {
+        if (projectPath == null || projectPath.isEmpty()) {
+            toast(Tr.t("studio_need_project", "Abre un proyecto para guardar y abrir escenas"));
+            return;
+        }
+        String[] formats = {
+                Tr.t("studio_export_obj", "OBJ (.obj)"),
+                Tr.t("studio_export_glb", "GLB (.glb)")
+        };
+        Dialogs.choose(this, Tr.t("studio_export_title", "Exportar escena"), formats, index -> {
+            if (index != 0 && index != 1) return;
+            final int format = index;
+            String initial = sceneName == null || sceneName.isEmpty()
+                    ? Tr.t("studio_default_scene", "escena") : sceneName;
+            Dialogs.input(this, Tr.t("studio_export_name", "Nombre del archivo"),
+                    Tr.t("studio_save_hint", "Solo letras, números y guion bajo"), initial, value -> {
+                        String name = value == null ? "" : value.trim();
+                        return Dialogs.checkName(name);
+                    }, value -> {
+                        final String name = value == null ? "" : value.trim();
+                        final String ext = format == 0 ? "obj" : "glb";
+                        final File dir = new File(new File(projectPath, "models"), "exports");
+                        final File file = new File(dir, name + "." + ext);
+                        if (file.exists()) {
+                            Dialogs.confirm(this, Tr.t("studio_export_overwrite_title", "¿Sobrescribir archivo?"),
+                                    Tr.t("studio_export_overwrite_message", "Ya existe un archivo exportado con ese nombre."),
+                                    Tr.t("studio_overwrite", "Sobrescribir"),
+                                    () -> exportToFile(file, format, name));
+                        } else {
+                            exportToFile(file, format, name);
+                        }
+                    });
+        });
+    }
+
+    private void exportToFile(final File file, final int format, final String displayName) {
+        if (glView == null) return;
+        glView.queueEvent(() -> {
+            final ArrayList<StudioObject> snapshot = renderer.snapshot();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                new Thread(() -> {
+                    try {
+                        final int count = format == 0
+                                ? StudioExport.exportObj(file, snapshot)
+                                : StudioExport.exportGlb(file, snapshot);
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            String pattern = Tr.t("studio_export_done", "Exportado (%d objetos)");
+                            if (pattern == null || !pattern.contains("%d")) pattern = "Exportado (%d objetos)";
+                            toast(String.format(Locale.ROOT, pattern, count) + ": " + displayName);
+                        });
+                    } catch (Throwable ignored) {
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            toast(Tr.t("studio_export_error", "No se pudo exportar la escena"));
+                        });
+                    }
+                }, "studio-export").start();
+            });
+        });
+    }
+
+    private void openTurntableDialog() {
+        if (projectPath == null || projectPath.isEmpty()) {
+            toast(Tr.t("studio_need_project", "Abre un proyecto para guardar y abrir escenas"));
+            return;
+        }
+        Dialogs.input(this, Tr.t("studio_turntable_title", "Render turntable"),
+                Tr.t("studio_turntable_hint", "Fotogramas (1-120) a 512x512 PNG"),
+                "36", value -> {
+                    int frames = parseIntValue(value);
+                    if (frames < 1 || frames > 120) {
+                        return Tr.t("studio_turntable_invalid", "Usa un número entre 1 y 120");
+                    }
+                    return null;
+                }, value -> startTurntable(parseIntValue(value)));
+    }
+
+    private void startTurntable(final int frames) {
+        if (glView == null) return;
+        toast(Tr.t("studio_turntable_started", "Generando secuencia PNG..."));
+        glView.queueEvent(() -> renderer.renderTurntable(frames, 512, (count, directory, error) -> {
+            glView.requestRender();
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (error != null || count <= 0 || directory == null) {
+                    toast(Tr.t("studio_turntable_error", "No se pudo generar la secuencia PNG"));
+                } else {
+                    String pattern = Tr.t("studio_turntable_done", "Secuencia PNG lista (%d fotogramas)");
+                    if (pattern == null || !pattern.contains("%d")) {
+                        pattern = "Secuencia PNG lista (%d fotogramas)";
+                    }
+                    toast(String.format(Locale.ROOT, pattern, count) + ": " + directory.getName());
+                }
+            });
+        }));
+    }
+
+    // ------------------------------------------------------------ timeline
+
+    private void buildTimelineBar() {
+        timelineBar = Ui.row(this);
+        timelineBar.setBackground(Ui.rounded(0xF224272C, Ui.dp(this, 16), Ui.BORDER, 1));
+        timelineBar.setElevation(Ui.dp(this, 6));
+        timelineBar.setPadding(Ui.dp(this, 4), Ui.dp(this, 3), Ui.dp(this, 6), Ui.dp(this, 3));
+        timelineBar.setClickable(true);
+
+        playButton = topIconButton(R.drawable.ic_lumina_play,
+                Tr.t("studio_anim_play", "Reproducir"), v -> togglePlayback());
+        timelineBar.addView(playButton);
+
+        timelineSeek = new SeekBar(this);
+        timelineSeek.setMax(1000);
+        timelineSeek.setContentDescription(Tr.t("studio_timeline", "Línea de tiempo"));
+        timelineSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser || suppressTimeline) return;
+                final float time = animationDuration * (progress / 1000f);
+                animationTime = Math.max(0f, Math.min(animationDuration, time));
+                updateTimelineText();
+                if (glView != null) {
+                    glView.queueEvent(() -> {
+                        renderer.setAnimationTime(animationTime);
+                        glView.requestRender();
+                    });
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+                if (animationPlaying) {
+                    animationPlaying = false;
+                    if (glView != null) glView.queueEvent(() -> renderer.setAnimationPlaying(false));
+                    updateTimelineUi();
+                }
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        });
+        timelineBar.addView(timelineSeek, Ui.weight(1));
+
+        timelineLabel = Ui.text(this, "", 11.5f, Ui.TEXT_2);
+        timelineLabel.setSingleLine(true);
+        timelineLabel.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 8), 0);
+        timelineLabel.setContentDescription(Tr.t("studio_anim_duration", "Duración de animación"));
+        timelineLabel.setOnClickListener(v -> openAnimationDurationDialog());
+        timelineBar.addView(timelineLabel);
+
+        TextView addKey = actionChip(Tr.t("studio_anim_add_key", "+ Clave"), v -> addKeyframeAtPlayhead());
+        timelineBar.addView(addKey);
+        TextView removeKey = actionChip(Tr.t("studio_anim_remove_key", "− Clave"), v -> removeKeyframeAtPlayhead());
+        timelineBar.addView(removeKey);
+        loopChip = labelledChip(R.drawable.ic_lumina_refresh, Tr.t("studio_anim_loop", "Bucle"));
+        loopChip.setOnClickListener(v -> {
+            if (glView == null) return;
+            final boolean target = !animationLoop;
+            queueStateAction(() -> renderer.setAnimationLoop(target), null);
+        });
+        timelineBar.addView(loopChip);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        lp.topMargin = Ui.dp(this, 54);
+        lp.leftMargin = Ui.dp(this, 8);
+        lp.rightMargin = Ui.dp(this, 8);
+        root.addView(timelineBar, lp);
+    }
+
+    private void updateTimelineUi() {
+        if (timelineSeek == null || timelineLabel == null) return;
+        float duration = Math.max(0.5f, animationDuration);
+        float ratio = Math.max(0f, Math.min(1f, animationTime / duration));
+        suppressTimeline = true;
+        timelineSeek.setProgress(Math.round(ratio * 1000f));
+        suppressTimeline = false;
+        updateTimelineText();
+        if (playButton != null) {
+            playButton.setImageResource(animationPlaying ? R.drawable.ic_lumina_pause : R.drawable.ic_lumina_play);
+            playButton.setContentDescription(animationPlaying
+                    ? Tr.t("studio_anim_pause", "Pausar") : Tr.t("studio_anim_play", "Reproducir"));
+        }
+        styleChip(loopChip, animationLoop);
+    }
+
+    private void updateTimelineText() {
+        if (timelineLabel == null) return;
+        String pattern = Tr.t("studio_anim_keys", "%d claves");
+        if (pattern == null || !pattern.contains("%d")) pattern = "%d claves";
+        timelineLabel.setText(String.format(Locale.ROOT, "%.1f / %.1f s", animationTime, animationDuration)
+                + " · " + String.format(Locale.ROOT, pattern, keyframeCount));
+    }
+
+    private void togglePlayback() {
+        if (glView == null) return;
+        final boolean target = !animationPlaying;
+        queueStateAction(() -> renderer.setAnimationPlaying(target), null);
+    }
+
+    private void addKeyframeAtPlayhead() {
+        if (selectedTitle == null) {
+            toast(Tr.t("studio_props_no_selection", "Selecciona un objeto primero"));
+            return;
+        }
+        queueStateAction(renderer::addKeyframe, Tr.t("studio_anim_key_added", "Clave añadida"));
+    }
+
+    private void removeKeyframeAtPlayhead() {
+        if (selectedTitle == null) {
+            toast(Tr.t("studio_props_no_selection", "Selecciona un objeto primero"));
+            return;
+        }
+        if (keyframeCount <= 0) {
+            toast(Tr.t("studio_anim_no_keys", "El objeto no tiene claves"));
+            return;
+        }
+        queueStateAction(renderer::removeKeyframe, Tr.t("studio_anim_key_removed", "Clave eliminada"));
+    }
+
+    private void openAnimationDurationDialog() {
+        Dialogs.input(this, Tr.t("studio_anim_duration", "Duración de animación"),
+                Tr.t("studio_anim_duration_hint", "Segundos (0.5 - 600)"),
+                String.format(Locale.ROOT, "%.1f", animationDuration), value -> {
+                    float duration = parseFloatValue(value);
+                    if (!Float.isFinite(duration) || duration < 0.5f || duration > 600f) {
+                        return Tr.t("studio_anim_duration_invalid", "Usa un número entre 0.5 y 600");
+                    }
+                    return null;
+                }, value -> {
+                    final float duration = parseFloatValue(value);
+                    queueStateAction(() -> renderer.setAnimationDuration(duration), null);
+                });
+    }
+
+    private void scheduleAnimationTick() {
+        if (tickScheduled || !animationPlaying) return;
+        tickScheduled = true;
+        if (animationTick == null) {
+            animationTick = () -> {
+                tickScheduled = false;
+                if (!animationPlaying || glView == null) return;
+                glView.queueEvent(() -> {
+                    if (!animationPlaying) return;
+                    renderer.advanceAnimation(0.033f);
+                    final StudioRenderer.State state = renderer.state();
+                    glView.requestRender();
+                    runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        applyState(state);
+                    });
+                });
+            };
+        }
+        uiHandler.postDelayed(animationTick, 33);
+    }
+
+    private static float parseFloatValue(String raw) {
+        if (raw == null) return Float.NaN;
+        try {
+            float value = Float.parseFloat(raw.trim().replace(',', '.'));
+            return Float.isFinite(value) ? value : Float.NaN;
+        } catch (NumberFormatException e) {
+            return Float.NaN;
+        }
+    }
+
+    private static int parseIntValue(String raw) {
+        if (raw == null) return -1;
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     // ------------------------------------------------------------ viewport gestures
@@ -1053,12 +1798,14 @@ public class ModelingStudioActivity extends AppCompatActivity {
                 lastSpan = 0f;
                 multiTouch = false;
                 touchMoved = false;
+                transformHistoryRecorded = false;
                 return true;
 
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (e.getPointerCount() >= 2) {
                     multiTouch = true;
                     touchMoved = true;
+                    transformHistoryRecorded = false;
                     lastSpan = pointerSpan(e);
                     lastMidX = (e.getX(0) + e.getX(1)) * 0.5f;
                     lastMidY = (e.getY(0) + e.getY(1)) * 0.5f;
@@ -1114,7 +1861,12 @@ public class ModelingStudioActivity extends AppCompatActivity {
                             final StudioTransform.Mode mode = transformMode;
                             final StudioTransform.Axis axis = transformAxis;
                             final int viewportHeight = Math.max(1, glView.getHeight());
-                            queueGl(() -> renderer.transformSelected(mode, axis, fdx, fdy, viewportHeight));
+                            final boolean recordHistory = !transformHistoryRecorded;
+                            transformHistoryRecorded = true;
+                            queueGl(() -> {
+                                if (recordHistory) renderer.beginTransform();
+                                renderer.transformSelected(mode, axis, fdx, fdy, viewportHeight);
+                            });
                         } else {
                             final float fdx = dx, fdy = dy;
                             queueGl(() -> renderer.orbit(fdx, fdy));
@@ -1134,6 +1886,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
                 }
                 lastSpan = 0f;
                 multiTouch = true;
+                transformHistoryRecorded = false;
                 return true;
 
             case MotionEvent.ACTION_UP:
@@ -1143,6 +1896,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
                 activePointerId = -1;
                 multiTouch = false;
                 touchMoved = false;
+                transformHistoryRecorded = false;
                 if (tap) {
                     if (editing) pickElementAt(downX, downY);
                     else pickAt(downX, downY);
