@@ -115,7 +115,7 @@ public final class ModelFormats {
         return out.toString();
     }
 
-    private static String readJson(FileHandle file) {
+    static String readJson(FileHandle file) {
         if (file == null) return "";
         String ext = extension(file);
         try (InputStream in = file.read()) {

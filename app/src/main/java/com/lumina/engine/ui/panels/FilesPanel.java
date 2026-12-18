@@ -159,9 +159,9 @@ public class FilesPanel implements PanelHost.Panel {
         shell.host().importFiles(target.getAbsolutePath(), () -> {
             String targetPath = target.getAbsolutePath().replace('\\', '/');
             if (target.isDirectory() && (targetPath.endsWith("/models") || targetPath.contains("/models/"))
-                    && com.lumina.engine.runtime.d3.ModelImporter.hasRaw(target)) {
+                    && com.lumina.engine.runtime.d3.ModelImporter.hasPending(target)) {
                 new Thread(() -> {
-                    final int n = com.lumina.engine.runtime.d3.ModelImporter.convertAll(target);
+                    final int n = com.lumina.engine.runtime.d3.ModelImporter.prepareAll(target);
                     Ui.ui(() -> {
                         reload();
                         if (n > 0) Ui.toast(shell.activity(), Tr.t("s3_import_done", "Imported") + ": " + n);
@@ -1048,6 +1048,9 @@ public class FilesPanel implements PanelHost.Panel {
                         return;
                     }
                     source = glb;
+                } else if (com.lumina.engine.runtime.d3.ModelFormats.isGltf(source.getName())) {
+                    // Heavy GLB / GLTF: optimize before the GL thread decodes it (Assets3D reuses the cached copy).
+                    com.lumina.engine.runtime.d3.ModelImporter.optimizedGltf(source);
                 }
                 final String path = modelPath(source);
                 Ui.ui(() -> Bridge.gl(() -> {

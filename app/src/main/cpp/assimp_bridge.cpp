@@ -50,7 +50,10 @@ Java_com_lumina_engine_runtime_d3_ModelImporter_nativeConvert(JNIEnv *env, jclas
                 aiProcess_ImproveCacheLocality |
                 aiProcess_RemoveRedundantMaterials |
                 aiProcess_FindInvalidData |
-                aiProcess_ValidateDataStructure;
+                aiProcess_ValidateDataStructure |
+                // External textures (Meshy FBX / glTF packages): read them into the scene so the
+                // optimizer can shrink them and the exported GLB stays self-contained on the phone.
+                aiProcess_EmbedTextures;
 
         const aiScene *loaded = importer.ReadFile(in, flags);
         if (loaded == nullptr || loaded->mRootNode == nullptr) {
@@ -85,9 +88,8 @@ Java_com_lumina_engine_runtime_d3_ModelImporter_nativeConvert(JNIEnv *env, jclas
         // glTF only writes node TRS when animations exist unless this is set; set it so every converted
         // file keeps the same hierarchy layout and plays clips the same way.
         properties.SetPropertyBool("GLTF2_NODE_IN_TRS", true);
-        // The converted GLB is self-contained: external textures (FBX / OBJ / glTF with .bin) travel inside it.
-        properties.SetPropertyBool("GLTF2_EMBED_TEXTURES", true);
-
+        // Textures were embedded at import time (aiProcess_EmbedTextures); the GLB exporter packs those
+        // hidden "*id" textures into the BIN chunk so the converted file travels self-contained.
         const aiReturn result = exporter.Export(scene, "glb2", out, 0, &properties);
         if (result != AI_SUCCESS) {
             const char *error = exporter.GetErrorString();

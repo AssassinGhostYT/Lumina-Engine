@@ -93,7 +93,21 @@ final class StudioObject {
         return clean;
     }
 
+    /** Deep copy: editable mesh positions and keyframes are duplicated (duplicate, save snapshots, tests). */
     StudioObject copy() {
+        return copyInternal(true);
+    }
+
+    /**
+     * Lightweight snapshot for UI state and undo history: scalars and keyframes are copied while the editable
+     * mesh reference is shared. The live mesh is cloned before any in-place vertex edit (see
+     * StudioRenderer.beginTransform), so snapshots stay stable without copying large position arrays.
+     */
+    StudioObject copyForSnapshot() {
+        return copyInternal(false);
+    }
+
+    private StudioObject copyInternal(boolean copyMesh) {
         StudioObject o = new StudioObject(primitive, x, y, z);
         o.rotX = rotX;
         o.rotY = rotY;
@@ -123,8 +137,12 @@ final class StudioObject {
             if (key != null) o.keyframes.add(key.copy());
         }
         if (mesh != null) {
-            o.mesh = mesh.copy();
-            o.mesh.revision = mesh.revision;
+            if (copyMesh) {
+                o.mesh = mesh.copy();
+                o.mesh.revision = mesh.revision;
+            } else {
+                o.mesh = mesh;
+            }
             o.meshEdited = meshEdited;
             o.meshTopologyEdited = meshTopologyEdited;
         }

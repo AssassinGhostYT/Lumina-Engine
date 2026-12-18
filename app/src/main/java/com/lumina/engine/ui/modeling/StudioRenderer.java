@@ -448,7 +448,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         if (selectedIndex >= 0 && selectedIndex < objects.size()) {
             StudioObject o = objects.get(selectedIndex);
             selected = o.primitive;
-            snapshot = o.copy();
+            snapshot = o.copyForSnapshot();
             canEdit = editing && o.mesh != null && !o.primitive.wire;
         }
         return new State(objects.size(), selectedIndex, selected,
@@ -465,7 +465,9 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     private ArrayList<StudioObject> copyObjects() {
         ArrayList<StudioObject> copy = new ArrayList<>(objects.size());
-        for (StudioObject o : objects) copy.add(o.copy());
+        // History snapshots share editable meshes (see StudioObject.copyForSnapshot); edits that mutate
+        // vertex positions in place clone the live mesh first in beginTransform.
+        for (StudioObject o : objects) copy.add(o.copyForSnapshot());
         return copy;
     }
 
@@ -495,6 +497,14 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         if (o.locked || !o.visible) return;
         if (editing && selectedElement < 0) return;
         pushHistory();
+        // Element drags mutate positions in place: give the live object a private mesh after the history
+        // snapshot took its reference, keeping the undo state intact without copying on every refresh.
+        if (editing && selectedElement >= 0 && o.mesh != null) {
+            EditableMesh old = o.mesh;
+            EditableMesh live = old.copy();
+            live.revision = old.revision;
+            o.mesh = live;
+        }
     }
 
     public State undo() {
