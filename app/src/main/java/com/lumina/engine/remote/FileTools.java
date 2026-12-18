@@ -508,6 +508,8 @@ final class FileTools {
             java.io.File glb = com.lumina.engine.runtime.d3.ModelImporter.convert(f);
             if (glb != null) rel = Proj.rel(p, glb);
             else conversionError = " (conversion failed: " + com.lumina.engine.runtime.d3.ModelImporter.lastError() + ")";
+        } else if (com.lumina.engine.runtime.d3.ModelFormats.isGltf(f.getName())) {
+            com.lumina.engine.runtime.d3.ModelImporter.optimizedGltf(f);
         }
         final String useRel = rel;
         if (rel.startsWith("models/")) {

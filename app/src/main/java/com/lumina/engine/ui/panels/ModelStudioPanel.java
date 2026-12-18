@@ -442,8 +442,8 @@ public class ModelStudioPanel implements PanelHost.Panel {
         modelsDir.mkdirs();
         shell.host().importFiles(modelsDir.getAbsolutePath(), () -> new Thread(() -> {
             try {
-                if (com.lumina.engine.runtime.d3.ModelImporter.hasRaw(modelsDir))
-                    com.lumina.engine.runtime.d3.ModelImporter.convertAll(modelsDir);
+                if (com.lumina.engine.runtime.d3.ModelImporter.hasPending(modelsDir))
+                    com.lumina.engine.runtime.d3.ModelImporter.prepareAll(modelsDir);
             } catch (Throwable ignored) {
             }
             Ui.ui(this::refresh);
@@ -478,6 +478,10 @@ public class ModelStudioPanel implements PanelHost.Panel {
             new File(dir, base + ".assimp.glb.opt").delete();
             new File(dir, base + ".glb.texture").delete();
             if (com.lumina.engine.runtime.d3.ModelFormats.isPskx(name)) new File(dir, base + ".obj").delete();
+        } else if (com.lumina.engine.runtime.d3.ModelFormats.isGltf(name)) {
+            // Optimized / fallback copies generated for heavy GLB / GLTF.
+            new File(dir, base + ".assimp.glb").delete();
+            new File(dir, base + ".assimp.glb.opt").delete();
         }
     }
 

@@ -34,6 +34,9 @@ constexpr size_t kSimplifyTriggerTriangles = 150000;
 constexpr size_t kMaxTriangles = 100000;
 constexpr int kMaxTextureSize = 1024;
 constexpr float kSimplifyTargetError = 0.05f;
+// Attribute-aware simplification allocates extra per-vertex temporary data; very dense Meshy-style
+// meshes simplify by position only to keep the peak memory of an import bounded on mobile.
+constexpr size_t kAttributeSimplifyMaxVertices = 300000;
 
 bool isTriangleMesh(const aiMesh* mesh) {
     if (mesh == nullptr || mesh->mVertices == nullptr || mesh->mNumVertices < 3 || mesh->mNumFaces == 0) return false;
@@ -98,11 +101,11 @@ size_t simplifyMesh(aiMesh* mesh, size_t targetFaces) {
         if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return faceCount;
     }
 
+    const bool useAttributes = mesh->HasNormals() && vertexCount <= kAttributeSimplifyMaxVertices;
     std::vector<float> attributes;
     const float* attributeData = nullptr;
     float attributeWeights[3] = {0.5f, 0.5f, 0.5f};
-    const bool hasNormals = mesh->HasNormals();
-    if (hasNormals) {
+    if (useAttributes) {
         attributes.resize(vertexCount * 3);
         for (size_t i = 0; i < vertexCount; ++i) {
             const aiVector3D& n = mesh->mNormals[i];
@@ -115,7 +118,7 @@ size_t simplifyMesh(aiMesh* mesh, size_t targetFaces) {
 
     std::vector<unsigned int> result(indices.size());
     size_t newIndexCount = 0;
-    if (hasNormals) {
+    if (useAttributes) {
         newIndexCount = meshopt_simplifyWithAttributes(
                 result.data(), indices.data(), indices.size(),
                 &mesh->mVertices[0].x, vertexCount, sizeof(aiVector3D),
@@ -131,6 +134,10 @@ size_t simplifyMesh(aiMesh* mesh, size_t targetFaces) {
     newIndexCount -= newIndexCount % 3;
     if (newIndexCount == 0) return faceCount;
     result.resize(newIndexCount);
+    result.shrink_to_fit();
+    // Release the temporary index and attribute buffers before allocating compacted arrays.
+    std::vector<unsigned int>().swap(indices);
+    std::vector<float>().swap(attributes);
 
     std::vector<unsigned int> remap(vertexCount, ~0u);
     unsigned int unique = 0;
@@ -142,6 +149,11 @@ size_t simplifyMesh(aiMesh* mesh, size_t targetFaces) {
     for (unsigned int& index : result) index = remap[index];
 
     size_t newFaces = newIndexCount / 3;
+    // The result only holds compacted indices now: free the old face list before building the new one.
+    for (unsigned int f = 0; f < faceCount; ++f) delete[] mesh->mFaces[f].mIndices;
+    delete[] mesh->mFaces;
+    mesh->mFaces = nullptr;
+    mesh->mNumFaces = 0;
     aiFace* faces = new aiFace[newFaces];
     for (size_t f = 0; f < newFaces; ++f) {
         faces[f].mNumIndices = 3;
@@ -150,17 +162,18 @@ size_t simplifyMesh(aiMesh* mesh, size_t targetFaces) {
         faces[f].mIndices[1] = result[f * 3 + 1];
         faces[f].mIndices[2] = result[f * 3 + 2];
     }
+    mesh->mFaces = faces;
+    mesh->mNumFaces = static_cast<unsigned int>(newFaces);
 
-    aiVector3D* newVertices = remapArray(mesh->mVertices, vertexCount, unique, remap);
-    aiVector3D* newNormals = mesh->mNormals ? remapArray(mesh->mNormals, vertexCount, unique, remap) : nullptr;
-    aiVector3D* newTangents = mesh->mTangents ? remapArray(mesh->mTangents, vertexCount, unique, remap) : nullptr;
-    aiVector3D* newBitangents = mesh->mBitangents ? remapArray(mesh->mBitangents, vertexCount, unique, remap) : nullptr;
-    aiColor4D* newColors[AI_MAX_NUMBER_OF_COLOR_SETS] = {nullptr};
-    aiVector3D* newCoords[AI_MAX_NUMBER_OF_TEXTURECOORDS] = {nullptr};
+    // Replace each vertex stream in turn so an old array is freed as soon as its compacted copy exists.
+    replaceRemapped(mesh->mVertices, vertexCount, unique, remap);
+    replaceRemapped(mesh->mNormals, vertexCount, unique, remap);
+    replaceRemapped(mesh->mTangents, vertexCount, unique, remap);
+    replaceRemapped(mesh->mBitangents, vertexCount, unique, remap);
     for (unsigned int c = 0; c < AI_MAX_NUMBER_OF_COLOR_SETS; ++c)
-        if (mesh->mColors[c]) newColors[c] = remapArray(mesh->mColors[c], vertexCount, unique, remap);
+        replaceRemapped(mesh->mColors[c], vertexCount, unique, remap);
     for (unsigned int c = 0; c < AI_MAX_NUMBER_OF_TEXTURECOORDS; ++c)
-        if (mesh->mTextureCoords[c]) newCoords[c] = remapArray(mesh->mTextureCoords[c], vertexCount, unique, remap);
+        replaceRemapped(mesh->mTextureCoords[c], vertexCount, unique, remap);
 
     for (unsigned int b = 0; b < mesh->mNumBones; ++b) {
         aiBone* bone = mesh->mBones[b];
@@ -179,25 +192,6 @@ size_t simplifyMesh(aiMesh* mesh, size_t targetFaces) {
     for (unsigned int a = 0; a < mesh->mNumAnimMeshes; ++a)
         remapAnimMesh(mesh->mAnimMeshes[a], vertexCount, unique, remap);
 
-    delete[] mesh->mVertices;
-    mesh->mVertices = newVertices;
-    delete[] mesh->mNormals;
-    mesh->mNormals = newNormals;
-    delete[] mesh->mTangents;
-    mesh->mTangents = newTangents;
-    delete[] mesh->mBitangents;
-    mesh->mBitangents = newBitangents;
-    for (unsigned int c = 0; c < AI_MAX_NUMBER_OF_COLOR_SETS; ++c) {
-        delete[] mesh->mColors[c];
-        mesh->mColors[c] = newColors[c];
-    }
-    for (unsigned int c = 0; c < AI_MAX_NUMBER_OF_TEXTURECOORDS; ++c) {
-        delete[] mesh->mTextureCoords[c];
-        mesh->mTextureCoords[c] = newCoords[c];
-    }
-    delete[] mesh->mFaces;
-    mesh->mFaces = faces;
-    mesh->mNumFaces = static_cast<unsigned int>(newFaces);
     mesh->mNumVertices = unique;
     mesh->mPrimitiveTypes = aiPrimitiveType_TRIANGLE;
     return newFaces;

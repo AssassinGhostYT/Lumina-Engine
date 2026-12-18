@@ -65,6 +65,7 @@ public final class Assets3D {
 			ERRORS.put(k, "model not found: " + path);
 			return null;
 		}
+		File original = null;
 		FileHandle repaired = null;
 		try {
 			if (ModelImporter.isRaw(f)) {
@@ -75,7 +76,12 @@ public final class Assets3D {
 				}
 				f = glb;
 			}
+			original = f.file();
 			if (ModelFormats.isGltf(f)) {
+				// Heavy GLB / GLTF (dense Meshy-style meshes or 4K textures) is simplified/resized through
+				// Assimp first so gdx-gltf does not have to decode it at full size on the mobile device.
+				File optimized = ModelImporter.optimizedGltf(original);
+				if (optimized != null && optimized.isFile()) f = Gdx.files.absolute(optimized.getAbsolutePath());
 				try {
 					a = loadGltf(f);
 				} catch (Throwable first) {
@@ -101,7 +107,8 @@ public final class Assets3D {
 				// Draco / meshopt / a required extension gdx-gltf does not implement: let Assimp decode it and
 				// write a plain GLB that gdx-gltf can read. Prefer the repaired copy (images in the BIN chunk and
 				// the inverseBindMatrices already normalized), otherwise Assimp would reject the original again.
-				File fallback = ModelImporter.convertFallback(repaired != null ? repaired.file() : f.file());
+				File fallback = ModelImporter.convertFallback(repaired != null ? repaired.file()
+						: original != null ? original : f.file());
 				if (fallback != null) {
 					try {
 						a = loadGltf(Gdx.files.absolute(fallback.getAbsolutePath()));

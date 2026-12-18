@@ -246,8 +246,16 @@ public class AddItemPanel implements PanelHost.Panel {
             String firstError = "";
             for (java.io.File m : models) {
                 com.badlogic.gdx.files.FileHandle fh = com.badlogic.gdx.Gdx.files.absolute(m.getAbsolutePath());
-                com.badlogic.gdx.files.FileHandle glb = com.lumina.engine.runtime.d3.ModelImporter.isRaw(m)
-                        ? com.lumina.engine.runtime.d3.ModelImporter.convert(fh) : fh;
+                com.badlogic.gdx.files.FileHandle glb;
+                if (com.lumina.engine.runtime.d3.ModelImporter.isRaw(m)) {
+                    glb = com.lumina.engine.runtime.d3.ModelImporter.convert(fh);
+                } else {
+                    // Heavy GLB / GLTF (Meshy-style dense mesh or 4K textures): pre-optimize on this worker
+                    // before the GL thread loads it. Keep the original path as the element reference.
+                    if (com.lumina.engine.runtime.d3.ModelFormats.isGltf(m.getName()))
+                        com.lumina.engine.runtime.d3.ModelImporter.optimizedGltf(m);
+                    glb = fh;
+                }
                 if (glb == null) {
                     if (firstError.isEmpty()) firstError = com.lumina.engine.runtime.d3.ModelImporter.lastError();
                     continue;
