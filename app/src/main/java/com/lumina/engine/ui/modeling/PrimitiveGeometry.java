@@ -3,6 +3,7 @@ package com.lumina.engine.ui.modeling;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * CPU-side geometry for the modeling studio viewport.
@@ -14,7 +15,16 @@ final class PrimitiveGeometry {
 
     private static final int GRID_HALF = 10;
 
+    static final String DEFAULT_TEXT = "Texto";
+    private static final float TEXT_CELL = 0.11f;
+    private static final float TEXT_DEPTH = 0.26f;
+
     static float[] solid(StudioPrimitive primitive) {
+        return solid(primitive, DEFAULT_TEXT);
+    }
+
+    static float[] solid(StudioPrimitive primitive, String text) {
+        if (primitive == null) return new float[0];
         switch (primitive) {
             case PLANE: return plane();
             case CUBE: return cube();
@@ -24,12 +34,30 @@ final class PrimitiveGeometry {
             case CYLINDER: return cylinder(32);
             case CONE: return cone(32);
             case TORUS: return torus(32, 16);
+            case BEZIER: return bezierCurve();
+            case NURBS_CURVE: return nurbsCurve();
+            case PATH_CURVE: return pathCurve();
+            case NURBS_SURFACE: return nurbsSurface();
+            case SURFACE_SPHERE: return uvSphere(24, 36);
+            case SURFACE_PLANE: return surfacePlane(12);
+            case TEXT_3D: return text3d(text);
             default: return new float[0];
         }
     }
 
     static float[] wire(StudioPrimitive primitive) {
-        if (primitive != StudioPrimitive.GRID) return new float[0];
+        if (primitive == null) return new float[0];
+        switch (primitive) {
+            case GRID: return gridWire();
+            case CAMERA: return cameraWire();
+            case POINT_LIGHT: return pointLightWire();
+            case SUN_LIGHT: return sunWire();
+            case AREA_LIGHT: return areaLightWire();
+            default: return new float[0];
+        }
+    }
+
+    private static float[] gridWire() {
         WireBuilder b = new WireBuilder();
         int color = 0xFF7FB0E6;
         int n = 10;
@@ -41,16 +69,135 @@ final class PrimitiveGeometry {
         return b.toArray();
     }
 
+    private static float[] cameraWire() {
+        WireBuilder b = new WireBuilder();
+        int color = 0xFFD0D8E0;
+        float x = 0.36f, y = 0.24f, z0 = 0.12f, z1 = 0.68f;
+        // Camera body behind the lens (the camera looks down local -Z).
+        boxWire(b, -x, -y, z0, x, y, z1, color);
+        // Frustum pyramid in front.
+        float fx = 0.48f, fy = 0.34f, fz = -0.92f, ax = 0f, ay = 0f, az = -0.12f;
+        float[][] c = {
+                {-fx, -fy, fz}, {fx, -fy, fz}, {fx, fy, fz}, {-fx, fy, fz}
+        };
+        for (float[] p : c) b.line(ax, ay, az, p[0], p[1], p[2], color);
+        for (int i = 0; i < 4; i++) {
+            float[] p = c[i], q = c[(i + 1) % 4];
+            b.line(p[0], p[1], p[2], q[0], q[1], q[2], color);
+        }
+        // Lens ring.
+        for (int i = 0; i < 8; i++) {
+            double a = Math.PI * 2.0 * i / 8.0;
+            double c2 = Math.PI * 2.0 * (i + 1) / 8.0;
+            b.line((float) Math.cos(a) * 0.17f, (float) Math.sin(a) * 0.17f, az,
+                    (float) Math.cos(c2) * 0.17f, (float) Math.sin(c2) * 0.17f, az, 0xFF57A0FF);
+        }
+        return b.toArray();
+    }
+
+    private static float[] pointLightWire() {
+        WireBuilder b = new WireBuilder();
+        int color = 0xFFFFD54F;
+        float r = 0.34f;
+        for (int i = 0; i < 8; i++) {
+            double a = Math.PI * 2.0 * i / 8.0;
+            float cx = (float) Math.cos(a) * r, cy = (float) Math.sin(a) * r;
+            b.line(-cx, -cy, 0f, cx, cy, 0f, color);
+            b.line(0f, -cx, -cy, 0f, cx, cy, color);
+            b.line(-cy, 0f, -cx, cy, 0f, cx, color);
+        }
+        // Small halo diamond.
+        b.line(0f, 0.48f, 0f, 0.2f, 0.2f, 0f, color);
+        b.line(0.2f, 0.2f, 0f, 0f, -0.48f, 0f, color);
+        b.line(0f, -0.48f, 0f, -0.2f, 0.2f, 0f, color);
+        b.line(-0.2f, 0.2f, 0f, 0f, 0.48f, 0f, color);
+        return b.toArray();
+    }
+
+    private static float[] sunWire() {
+        WireBuilder b = new WireBuilder();
+        int color = 0xFFFFD54F;
+        int seg = 16;
+        for (int i = 0; i < seg; i++) {
+            double a = Math.PI * 2.0 * i / seg;
+            double c = Math.PI * 2.0 * (i + 1) / seg;
+            b.line((float) Math.cos(a) * 0.22f, (float) Math.sin(a) * 0.22f, 0f,
+                    (float) Math.cos(c) * 0.22f, (float) Math.sin(c) * 0.22f, 0f, color);
+        }
+        for (int i = 0; i < 8; i++) {
+            double a = Math.PI * 2.0 * i / 8.0;
+            float cx = (float) Math.cos(a), cy = (float) Math.sin(a);
+            b.line(cx * 0.31f, cy * 0.31f, 0f, cx * 0.5f, cy * 0.5f, 0f, color);
+        }
+        // Light direction arrow along local -Y.
+        b.line(0f, 0.1f, 0f, 0f, -0.62f, 0f, 0xFFFFF2A8);
+        b.line(0f, -0.62f, 0f, -0.12f, -0.44f, 0f, 0xFFFFF2A8);
+        b.line(0f, -0.62f, 0f, 0.12f, -0.44f, 0f, 0xFFFFF2A8);
+        return b.toArray();
+    }
+
+    private static float[] areaLightWire() {
+        WireBuilder b = new WireBuilder();
+        int color = 0xFFFFD54F;
+        float x = 0.62f, z = 0.42f;
+        // Emitting rectangle in the local XZ plane.
+        b.line(-x, 0f, -z, x, 0f, -z, color);
+        b.line(x, 0f, -z, x, 0f, z, color);
+        b.line(x, 0f, z, -x, 0f, z, color);
+        b.line(-x, 0f, z, -x, 0f, -z, color);
+        b.line(-x, 0f, 0f, x, 0f, 0f, 0xFFE0B84A);
+        b.line(0f, 0f, -z, 0f, 0f, z, 0xFFE0B84A);
+        // Rays pointing down local -Y.
+        for (int ix = -1; ix <= 1; ix += 2) {
+            for (int iz = -1; iz <= 1; iz += 2) {
+                b.line(ix * x * 0.7f, 0f, iz * z * 0.7f,
+                        ix * x, -0.42f, iz * z, 0xFFFFE082);
+            }
+        }
+        return b.toArray();
+    }
+
+    private static void boxWire(WireBuilder b, float x0, float y0, float z0,
+                                float x1, float y1, float z1, int color) {
+        b.line(x0, y0, z0, x1, y0, z0, color);
+        b.line(x1, y0, z0, x1, y0, z1, color);
+        b.line(x1, y0, z1, x0, y0, z1, color);
+        b.line(x0, y0, z1, x0, y0, z0, color);
+        b.line(x0, y1, z0, x1, y1, z0, color);
+        b.line(x1, y1, z0, x1, y1, z1, color);
+        b.line(x1, y1, z1, x0, y1, z1, color);
+        b.line(x0, y1, z1, x0, y1, z0, color);
+        b.line(x0, y0, z0, x0, y1, z0, color);
+        b.line(x1, y0, z0, x1, y1, z0, color);
+        b.line(x1, y0, z1, x1, y1, z1, color);
+        b.line(x0, y0, z1, x0, y1, z1, color);
+    }
+
     /** Local-space axis-aligned bounds: minX, minY, minZ, maxX, maxY, maxZ. */
     static float[] bounds(StudioPrimitive primitive) {
+        return bounds(primitive, DEFAULT_TEXT);
+    }
+
+    static float[] bounds(StudioPrimitive primitive, String text) {
+        if (primitive == null) return new float[]{-1f, -1f, -1f, 1f, 1f, 1f};
         switch (primitive) {
             case PLANE:
             case CIRCLE:
+            case SURFACE_PLANE:
             case GRID:
                 return new float[]{-1f, 0f, -1f, 1f, 0f, 1f};
             case TORUS: {
                 float outer = 1f + 0.36f;
                 return new float[]{-outer, -0.36f, -outer, outer, 0.36f, outer};
+            }
+            case CAMERA:
+                return new float[]{-0.68f, -0.52f, -1.05f, 0.68f, 0.52f, 0.76f};
+            case TEXT_3D: {
+                int cells = textCells(text);
+                float halfW = Math.max(TEXT_CELL * 1.5f, cells * TEXT_CELL * 0.5f + TEXT_CELL * 0.2f);
+                float halfH = TEXT_CELL * 2.5f + 0.04f;
+                float halfD = TEXT_DEPTH * 0.5f + 0.04f;
+                return new float[]{-halfW, -halfH, -halfD, halfW, halfH, halfD};
             }
             default:
                 return new float[]{-1f, -1f, -1f, 1f, 1f, 1f};
@@ -314,6 +461,367 @@ final class PrimitiveGeometry {
             }
         }
         return b.toArray();
+    }
+
+    // ------------------------------------------------------------ curves, surfaces and text
+
+    private static float[] bezierCurve() {
+        float[][] ctrl = {
+                {-1.25f, -0.28f, 0f}, {-0.45f, 0.72f, 0.45f},
+                {0.45f, -0.42f, -0.45f}, {1.25f, 0.28f, 0f}
+        };
+        int samples = 36;
+        float[][] path = new float[samples][3];
+        for (int i = 0; i < samples; i++) {
+            float t = i / (float) (samples - 1);
+            float u = 1f - t;
+            float b0 = u * u * u, b1 = 3f * u * u * t, b2 = 3f * u * t * t, b3 = t * t * t;
+            for (int k = 0; k < 3; k++) {
+                path[i][k] = b0 * ctrl[0][k] + b1 * ctrl[1][k] + b2 * ctrl[2][k] + b3 * ctrl[3][k];
+            }
+        }
+        return tube(path, 0.075f, 8);
+    }
+
+    private static float[] nurbsCurve() {
+        float[][] ctrl = {
+                {-1.15f, -0.15f, -0.2f}, {-0.72f, 0.45f, 0.35f},
+                {-0.16f, 0.58f, -0.25f}, {0.36f, 0.18f, 0.42f},
+                {0.82f, -0.35f, -0.18f}, {1.2f, -0.05f, 0.15f}
+        };
+        float[][] path = evaluateNurbsCurve(ctrl, 3, 40);
+        return tube(path, 0.065f, 8);
+    }
+
+    private static float[] pathCurve() {
+        float[][] nodes = {
+                {-1.2f, -0.32f, 0.1f}, {-0.55f, 0.38f, 0.38f},
+                {0f, -0.28f, -0.35f}, {0.56f, 0.4f, 0.3f}, {1.2f, -0.18f, -0.12f}
+        };
+        int perSegment = 7;
+        float[][] path = new float[(nodes.length - 1) * perSegment + 1][3];
+        int w = 0;
+        for (int seg = 0; seg < nodes.length - 1; seg++) {
+            for (int i = 0; i < perSegment; i++) {
+                float t = i / (float) perSegment;
+                float u = 1f - t;
+                // Smooth quadratic-like blend across each corner while keeping the path shape.
+                for (int k = 0; k < 3; k++) {
+                    path[w][k] = nodes[seg][k] * u + nodes[seg + 1][k] * t;
+                }
+                w++;
+            }
+        }
+        for (int k = 0; k < 3; k++) path[w][k] = nodes[nodes.length - 1][k];
+        return tube(path, 0.055f, 8);
+    }
+
+    private static float[][] evaluateNurbsCurve(float[][] ctrl, int degree, int samples) {
+        int n = ctrl.length;
+        int p = Math.min(degree, n - 1);
+        float[] knots = clampedKnots(n, p);
+        float[][] out = new float[samples][3];
+        for (int s = 0; s < samples; s++) {
+            float u = samples <= 1 ? 0f : s / (float) (samples - 1);
+            if (s == samples - 1) u = 0.999999f;
+            float[] basis = new float[n];
+            for (int i = 0; i < n; i++) basis[i] = nurbsBasis(i, p, u, knots);
+            float weight = 0f;
+            for (float b : basis) weight += b;
+            if (Math.abs(weight) < 1e-6f) weight = 1f;
+            for (int k = 0; k < 3; k++) {
+                float sum = 0f;
+                for (int i = 0; i < n; i++) sum += ctrl[i][k] * basis[i];
+                out[s][k] = sum / weight;
+            }
+        }
+        return out;
+    }
+
+    private static float[] clampedKnots(int count, int degree) {
+        int m = count + degree;
+        float[] knots = new float[m + 1];
+        int inner = count - degree;
+        for (int i = 0; i <= m; i++) {
+            if (i <= degree) knots[i] = 0f;
+            else if (i >= m - degree) knots[i] = 1f;
+            else knots[i] = (i - degree) / (float) (inner + 1);
+        }
+        return knots;
+    }
+
+    private static float nurbsBasis(int i, int p, float u, float[] knots) {
+        if (p == 0) {
+            if (u >= knots[i] && u < knots[i + 1]) return 1f;
+            if (u >= 1f && knots[i] <= 1f && knots[i + 1] >= 1f) return 1f;
+            return 0f;
+        }
+        float a = 0f, b = 0f;
+        float d1 = knots[i + p] - knots[i];
+        if (d1 > 1e-8f) a = (u - knots[i]) / d1 * nurbsBasis(i, p - 1, u, knots);
+        float d2 = knots[i + p + 1] - knots[i + 1];
+        if (d2 > 1e-8f) b = (knots[i + p + 1] - u) / d2 * nurbsBasis(i + 1, p - 1, u, knots);
+        return a + b;
+    }
+
+    private static float[] tube(float[][] path, float radius, int sides) {
+        if (path == null || path.length < 2 || sides < 3) return new float[0];
+        int count = path.length;
+        float[][][] pos = new float[count][sides][3];
+        float[][][] nrm = new float[count][sides][3];
+        for (int i = 0; i < count; i++) {
+            float[] prev = path[Math.max(0, i - 1)];
+            float[] next = path[Math.min(count - 1, i + 1)];
+            float tx = next[0] - prev[0], ty = next[1] - prev[1], tz = next[2] - prev[2];
+            float[] tangent = Mat4.normalize(new float[]{tx, ty, tz});
+            if (Mat4.dot(tangent, tangent) < 1e-8f) tangent = new float[]{0f, 0f, 1f};
+            float[] ref = Math.abs(tangent[1]) < 0.9f ? new float[]{0f, 1f, 0f} : new float[]{1f, 0f, 0f};
+            float[] right = Mat4.normalize(Mat4.cross(tangent, ref));
+            float[] up = Mat4.normalize(Mat4.cross(right, tangent));
+            for (int j = 0; j < sides; j++) {
+                double a = 2.0 * Math.PI * j / sides;
+                float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
+                float nx = right[0] * ca + up[0] * sa;
+                float ny = right[1] * ca + up[1] * sa;
+                float nz = right[2] * ca + up[2] * sa;
+                nrm[i][j][0] = nx; nrm[i][j][1] = ny; nrm[i][j][2] = nz;
+                pos[i][j][0] = path[i][0] + nx * radius;
+                pos[i][j][1] = path[i][1] + ny * radius;
+                pos[i][j][2] = path[i][2] + nz * radius;
+            }
+        }
+        SolidBuilder b = new SolidBuilder();
+        for (int i = 0; i < count - 1; i++) {
+            for (int j = 0; j < sides; j++) {
+                int k = (j + 1) % sides;
+                float[] p0 = pos[i][j], p1 = pos[i + 1][j], p2 = pos[i + 1][k], p3 = pos[i][k];
+                float[] n0 = nrm[i][j], n1 = nrm[i + 1][j], n2 = nrm[i + 1][k], n3 = nrm[i][k];
+                b.quad(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2],
+                        p2[0], p2[1], p2[2], p3[0], p3[1], p3[2], null,
+                        new float[][]{n0, n1, n2, n3});
+            }
+        }
+        return b.toArray();
+    }
+
+    private static final float[] NURBS_SURFACE_CTRL = buildNurbsSurfaceControls();
+    private static final float[][] NURBS_SURFACE_GRID = evaluateNurbsSurface(20, 20);
+
+    private static float[] buildNurbsSurfaceControls() {
+        int n = 6;
+        float[] out = new float[n * n * 3];
+        int w = 0;
+        for (int i = 0; i < n; i++) {
+            float u = (i - (n - 1) * 0.5f) / ((n - 1) * 0.5f);
+            for (int j = 0; j < n; j++) {
+                float v = (j - (n - 1) * 0.5f) / ((n - 1) * 0.5f);
+                out[w++] = u * 1.25f;
+                out[w++] = 0.28f * (float) Math.sin(u * Math.PI) * (float) Math.cos(v * Math.PI)
+                        + 0.16f * (float) Math.cos(u * 2.2f + v * 1.7f);
+                out[w++] = v * 1.25f;
+            }
+        }
+        return out;
+    }
+
+    private static float[][] evaluateNurbsSurface(int samplesU, int samplesV) {
+        int n = 6, p = 3;
+        float[] knots = clampedKnots(n, p);
+        float[][] out = new float[samplesU * samplesV][3];
+        float[][] weightsU = new float[samplesU][n];
+        float[][] weightsV = new float[samplesV][n];
+        for (int s = 0; s < samplesU; s++) {
+            float u = s == samplesU - 1 ? 0.999999f : s / (float) (samplesU - 1);
+            for (int i = 0; i < n; i++) weightsU[s][i] = nurbsBasis(i, p, u, knots);
+        }
+        for (int s = 0; s < samplesV; s++) {
+            float v = s == samplesV - 1 ? 0.999999f : s / (float) (samplesV - 1);
+            for (int i = 0; i < n; i++) weightsV[s][i] = nurbsBasis(i, p, v, knots);
+        }
+        int w = 0;
+        for (int i = 0; i < samplesU; i++) {
+            for (int j = 0; j < samplesV; j++) {
+                float sumU = 0f, sumV = 0f;
+                for (int k = 0; k < n; k++) { sumU += weightsU[i][k]; sumV += weightsV[j][k]; }
+                if (Math.abs(sumU) < 1e-6f) sumU = 1f;
+                if (Math.abs(sumV) < 1e-6f) sumV = 1f;
+                float x = 0f, y = 0f, z = 0f;
+                for (int a = 0; a < n; a++) {
+                    for (int b = 0; b < n; b++) {
+                        float wgt = weightsU[i][a] * weightsV[j][b];
+                        int o = (a * n + b) * 3;
+                        x += NURBS_SURFACE_CTRL[o] * wgt;
+                        y += NURBS_SURFACE_CTRL[o + 1] * wgt;
+                        z += NURBS_SURFACE_CTRL[o + 2] * wgt;
+                    }
+                }
+                out[w][0] = x / (sumU * sumV);
+                out[w][1] = y / (sumU * sumV);
+                out[w][2] = z / (sumU * sumV);
+                w++;
+            }
+        }
+        return out;
+    }
+
+    private static float[] nurbsSurface() {
+        int nu = 20, nv = 20;
+        SolidBuilder b = new SolidBuilder();
+        float[][][] nrm = new float[nu][nv][3];
+        for (int i = 0; i < nu; i++) {
+            int i0 = Math.max(0, i - 1), i1 = Math.min(nu - 1, i + 1);
+            for (int j = 0; j < nv; j++) {
+                int j0 = Math.max(0, j - 1), j1 = Math.min(nv - 1, j + 1);
+                float[] pu0 = NURBS_SURFACE_GRID[i0 * nv + j];
+                float[] pu1 = NURBS_SURFACE_GRID[i1 * nv + j];
+                float[] pv0 = NURBS_SURFACE_GRID[i * nv + j0];
+                float[] pv1 = NURBS_SURFACE_GRID[i * nv + j1];
+                float[] du = {pu1[0] - pu0[0], pu1[1] - pu0[1], pu1[2] - pu0[2]};
+                float[] dv = {pv1[0] - pv0[0], pv1[1] - pv0[1], pv1[2] - pv0[2]};
+                float[] n = Mat4.normalize(Mat4.cross(dv, du));
+                if (Mat4.dot(n, n) < 1e-8f) n = new float[]{0f, 1f, 0f};
+                nrm[i][j] = n;
+            }
+        }
+        for (int i = 0; i < nu - 1; i++) {
+            for (int j = 0; j < nv - 1; j++) {
+                float[] p0 = NURBS_SURFACE_GRID[i * nv + j];
+                float[] p1 = NURBS_SURFACE_GRID[i * nv + j + 1];
+                float[] p2 = NURBS_SURFACE_GRID[(i + 1) * nv + j + 1];
+                float[] p3 = NURBS_SURFACE_GRID[(i + 1) * nv + j];
+                b.quad(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2],
+                        p2[0], p2[1], p2[2], p3[0], p3[1], p3[2], null,
+                        new float[][]{nrm[i][j], nrm[i][j + 1], nrm[i + 1][j + 1], nrm[i + 1][j]});
+            }
+        }
+        return b.toArray();
+    }
+
+    private static float[] surfacePlane(int segments) {
+        SolidBuilder b = new SolidBuilder();
+        float[] up = {0f, 1f, 0f};
+        for (int i = 0; i < segments; i++) {
+            float x0 = -1f + 2f * i / segments;
+            float x1 = -1f + 2f * (i + 1) / segments;
+            for (int j = 0; j < segments; j++) {
+                float z0 = -1f + 2f * j / segments;
+                float z1 = -1f + 2f * (j + 1) / segments;
+                b.quad(x0, 0f, z0, x0, 0f, z1, x1, 0f, z1, x1, 0f, z0,
+                        up, up, up, up);
+            }
+        }
+        return b.toArray();
+    }
+
+    static int textCells(String text) {
+        String t = normalizeText(text);
+        return Math.max(1, t.length() * 4 - 1);
+    }
+
+    private static String normalizeText(String text) {
+        if (text == null) return DEFAULT_TEXT;
+        String t = text.replace('\n', ' ').replace('\r', ' ').trim();
+        if (t.isEmpty()) t = DEFAULT_TEXT;
+        t = t.toUpperCase(Locale.ROOT);
+        if (t.length() > 32) t = t.substring(0, 32);
+        return t;
+    }
+
+    private static float[] text3d(String text) {
+        String t = normalizeText(text);
+        float u = TEXT_CELL;
+        float totalW = (t.length() * 4 - 1) * u;
+        float z0 = -TEXT_DEPTH * 0.5f, z1 = TEXT_DEPTH * 0.5f;
+        float topY = 2.5f * u;
+        SolidBuilder b = new SolidBuilder();
+        float[] nFront = {0f, 0f, 1f}, nBack = {0f, 0f, -1f};
+        float[] nLeft = {-1f, 0f, 0f}, nRight = {1f, 0f, 0f};
+        float[] nTop = {0f, 1f, 0f}, nBottom = {0f, -1f, 0f};
+        for (int ci = 0; ci < t.length(); ci++) {
+            String[] glyph = glyph(t.charAt(ci));
+            if (glyph == null) continue;
+            for (int row = 0; row < 5; row++) {
+                for (int col = 0; col < 3; col++) {
+                    if (!on(glyph, col, row)) continue;
+                    float x0 = (ci * 4 + col) * u - totalW * 0.5f;
+                    float x1 = x0 + u;
+                    float y1 = topY - row * u;
+                    float y0 = y1 - u;
+                    boolean left = !on(glyph, col - 1, row);
+                    boolean right = !on(glyph, col + 1, row);
+                    boolean up = !on(glyph, col, row - 1);
+                    boolean down = !on(glyph, col, row + 1);
+                    // Front (+Z) and back (-Z) always exist; side faces only at silhouette edges.
+                    b.quad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, nFront, nFront, nFront, nFront);
+                    b.quad(x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0, nBack, nBack, nBack, nBack);
+                    if (right) b.quad(x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1,
+                            nRight, nRight, nRight, nRight);
+                    if (left) b.quad(x0, y0, z1, x0, y1, z1, x0, y1, z0, x0, y0, z0,
+                            nLeft, nLeft, nLeft, nLeft);
+                    if (up) b.quad(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0,
+                            nTop, nTop, nTop, nTop);
+                    if (down) b.quad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1,
+                            nBottom, nBottom, nBottom, nBottom);
+                }
+            }
+        }
+        return b.toArray();
+    }
+
+    private static boolean on(String[] glyph, int col, int row) {
+        if (glyph == null || row < 0 || row >= glyph.length || col < 0 || col >= 3) return false;
+        return glyph[row].charAt(col) == '1';
+    }
+
+    /** Compact 3x5 block font; each glyph is five rows of three bits. */
+    private static String[] glyph(char ch) {
+        switch (ch) {
+            case 'A': return rows("010", "101", "111", "101", "101");
+            case 'B': return rows("110", "101", "110", "101", "110");
+            case 'C': return rows("011", "100", "100", "100", "011");
+            case 'D': return rows("110", "101", "101", "101", "110");
+            case 'E': return rows("111", "100", "110", "100", "111");
+            case 'F': return rows("111", "100", "110", "100", "100");
+            case 'G': return rows("011", "100", "101", "101", "011");
+            case 'H': return rows("101", "101", "111", "101", "101");
+            case 'I': return rows("111", "010", "010", "010", "111");
+            case 'J': return rows("001", "001", "001", "101", "010");
+            case 'K': return rows("101", "101", "110", "101", "101");
+            case 'L': return rows("100", "100", "100", "100", "111");
+            case 'M': return rows("101", "111", "111", "101", "101");
+            case 'N': return rows("101", "111", "111", "111", "101");
+            case 'O': return rows("010", "101", "101", "101", "010");
+            case 'P': return rows("110", "101", "110", "100", "100");
+            case 'Q': return rows("010", "101", "101", "111", "011");
+            case 'R': return rows("110", "101", "110", "101", "101");
+            case 'S': return rows("011", "100", "010", "001", "110");
+            case 'T': return rows("111", "010", "010", "010", "010");
+            case 'U': return rows("101", "101", "101", "101", "010");
+            case 'V': return rows("101", "101", "101", "101", "010");
+            case 'W': return rows("101", "101", "111", "111", "101");
+            case 'X': return rows("101", "101", "010", "101", "101");
+            case 'Y': return rows("101", "101", "010", "010", "010");
+            case 'Z': return rows("111", "001", "010", "100", "111");
+            case '0': return rows("111", "101", "101", "101", "111");
+            case '1': return rows("010", "110", "010", "010", "111");
+            case '2': return rows("110", "001", "010", "100", "111");
+            case '3': return rows("110", "001", "010", "001", "110");
+            case '4': return rows("101", "101", "111", "001", "001");
+            case '5': return rows("111", "100", "110", "001", "110");
+            case '6': return rows("011", "100", "111", "101", "111");
+            case '7': return rows("111", "001", "010", "010", "010");
+            case '8': return rows("111", "101", "111", "101", "111");
+            case '9': return rows("111", "101", "111", "001", "110");
+            case '!': return rows("010", "010", "010", "000", "010");
+            case '-': return rows("000", "000", "111", "000", "000");
+            case '.': return rows("000", "000", "000", "000", "010");
+            case '?': return rows("110", "001", "010", "000", "010");
+            default: return null;
+        }
+    }
+
+    private static String[] rows(String a, String b, String c, String d, String e) {
+        return new String[]{a, b, c, d, e};
     }
 
     // ------------------------------------------------------------ builders

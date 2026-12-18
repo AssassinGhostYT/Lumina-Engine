@@ -194,15 +194,15 @@ final class AddMenuOverlay extends FrameLayout {
         categories.add(mesh);
 
         Category curve = new Category("curve", Tr.t("studio_cat_curve", "Curva"), R.drawable.ic_lumina_edit, 0xFFE0A35A);
-        addSoon(curve, R.drawable.ic_lumina_edit, 0xFFE0A35A, "Bézier", "Bezier", "bezier bezier curve curva");
-        addSoon(curve, R.drawable.ic_lumina_edit, 0xFFE0A35A, "NURBS", "NURBS", "nurbs curve curva");
-        addSoon(curve, R.drawable.ic_lumina_edit, 0xFFE0A35A, "Camino", "Path", "path camino curve curva");
+        addActive(curve, StudioPrimitive.BEZIER, R.drawable.ic_lumina_edit, "Bézier", "Bezier curve");
+        addActive(curve, StudioPrimitive.NURBS_CURVE, R.drawable.ic_lumina_edit, "NURBS", "NURBS curve");
+        addActive(curve, StudioPrimitive.PATH_CURVE, R.drawable.ic_lumina_edit, "Camino", "Path curve");
         categories.add(curve);
 
         Category surface = new Category("surface", Tr.t("studio_cat_surface", "Superficie"), R.drawable.ic_lumina_layers, 0xFF62C4B2);
-        addSoon(surface, R.drawable.ic_lumina_layers, 0xFF62C4B2, "NURBS", "NURBS", "nurbs surface superficie");
-        addSoon(surface, R.drawable.ic_lumina_sphere, 0xFF62C4B2, "Esfera", "Sphere", "sphere esfera surface superficie");
-        addSoon(surface, R.drawable.ic_lumina_square, 0xFF62C4B2, "Plano", "Plane", "plane plano surface superficie");
+        addActive(surface, StudioPrimitive.NURBS_SURFACE, R.drawable.ic_lumina_layers, "NURBS", "NURBS surface");
+        addActive(surface, StudioPrimitive.SURFACE_SPHERE, R.drawable.ic_lumina_sphere, "Esfera", "Surface Sphere");
+        addActive(surface, StudioPrimitive.SURFACE_PLANE, R.drawable.ic_lumina_square, "Plano", "Surface Plane");
         categories.add(surface);
 
         Category metaball = new Category("metaball", Tr.t("studio_cat_metaball", "Metabola"), R.drawable.ic_lumina_sphere, 0xFFB983E6);
@@ -212,7 +212,7 @@ final class AddMenuOverlay extends FrameLayout {
         categories.add(metaball);
 
         Category text = new Category("text", Tr.t("studio_cat_text", "Texto"), R.drawable.ic_lumina_font, 0xFFE0C062);
-        addSoon(text, R.drawable.ic_lumina_font, 0xFFE0C062, "Texto 3D", "3D Text", "3d text texto letra");
+        addActive(text, StudioPrimitive.TEXT_3D, R.drawable.ic_lumina_font, "Texto 3D", "3D Text");
         categories.add(text);
 
         Category volume = new Category("volume", Tr.t("studio_cat_volume", "Volumen"), R.drawable.ic_lumina_blocks, 0xFF7BC4E0);
@@ -236,13 +236,13 @@ final class AddMenuOverlay extends FrameLayout {
         categories.add(lattice);
 
         Category camera = new Category("camera", Tr.t("studio_cat_camera", "Cámara"), R.drawable.ic_lumina_camera, 0xFFB0BEC5);
-        addSoon(camera, R.drawable.ic_lumina_camera, 0xFFB0BEC5, "Cámara", "Camera", "camera camara vista");
+        addActive(camera, StudioPrimitive.CAMERA, R.drawable.ic_lumina_camera, "Cámara", "Camera");
         categories.add(camera);
 
         Category light = new Category("light", Tr.t("studio_cat_light", "Luz"), R.drawable.ic_lumina_light, 0xFFFFD54F);
-        addSoon(light, R.drawable.ic_lumina_light, 0xFFFFD54F, "Luz de punto", "Point Light", "point light luz punto");
-        addSoon(light, R.drawable.ic_lumina_light, 0xFFFFD54F, "Sol", "Sun", "sun sol luz light");
-        addSoon(light, R.drawable.ic_lumina_light, 0xFFFFD54F, "Luz de área", "Area Light", "area light luz area");
+        addActive(light, StudioPrimitive.POINT_LIGHT, R.drawable.ic_lumina_light, "Luz de punto", "Point Light");
+        addActive(light, StudioPrimitive.SUN_LIGHT, R.drawable.ic_lumina_light, "Sol", "Sun Light");
+        addActive(light, StudioPrimitive.AREA_LIGHT, R.drawable.ic_lumina_light, "Luz de área", "Area Light");
         categories.add(light);
     }
 
