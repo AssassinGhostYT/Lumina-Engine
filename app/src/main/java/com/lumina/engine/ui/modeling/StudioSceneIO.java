@@ -23,15 +23,39 @@ import java.util.List;
 final class StudioSceneIO {
     static final String EXTENSION = "lstudio";
     private static final String FORMAT = "lumina-studio-scene";
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
+    private static final float DEFAULT_ANIMATION_DURATION = 5f;
+    private static final int MAX_KEYFRAMES = 500;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    /** A loaded scene file: objects plus scene-level animation settings. */
+    static final class SceneData {
+        final ArrayList<StudioObject> objects;
+        final float duration;
+        final boolean loop;
+
+        SceneData(ArrayList<StudioObject> objects, float duration, boolean loop) {
+            this.objects = objects == null ? new ArrayList<>() : objects;
+            this.duration = clampRange(Float.isFinite(duration) ? duration : DEFAULT_ANIMATION_DURATION, 0.5f, 600f);
+            this.loop = loop;
+        }
+    }
 
     private StudioSceneIO() {}
 
     static void save(File file, List<StudioObject> objects) throws IOException {
+        save(file, objects, DEFAULT_ANIMATION_DURATION, true);
+    }
+
+    static void save(File file, List<StudioObject> objects, float animationDuration, boolean animationLoop)
+            throws IOException {
         JsonObject root = new JsonObject();
         root.addProperty("format", FORMAT);
         root.addProperty("version", VERSION);
+        root.addProperty("animationDuration",
+                clampRange(Float.isFinite(animationDuration) ? animationDuration : DEFAULT_ANIMATION_DURATION,
+                        0.5f, 600f));
+        root.addProperty("animationLoop", animationLoop);
         JsonArray array = new JsonArray();
         if (objects != null) {
             for (StudioObject o : objects) {
@@ -65,6 +89,30 @@ final class StudioSceneIO {
                 if (o.primitive == StudioPrimitive.TEXT_3D || !PrimitiveGeometry.DEFAULT_TEXT.equals(o.text)) {
                     item.addProperty("text", o.text);
                 }
+                if (o.name != null && !o.name.trim().isEmpty()) {
+                    item.addProperty("name", StudioImport.sanitizeName(o.name));
+                }
+                if (!o.visible) item.addProperty("visible", false);
+                if (o.locked) item.addProperty("locked", true);
+                if (!o.keyframes.isEmpty()) {
+                    JsonArray keys = new JsonArray();
+                    for (StudioKeyframe key : o.keyframes) {
+                        if (key == null) continue;
+                        JsonObject k = new JsonObject();
+                        k.addProperty("time", key.time);
+                        k.addProperty("x", key.x);
+                        k.addProperty("y", key.y);
+                        k.addProperty("z", key.z);
+                        k.addProperty("rotX", key.rotX);
+                        k.addProperty("rotY", key.rotY);
+                        k.addProperty("rotZ", key.rotZ);
+                        k.addProperty("sx", key.sx);
+                        k.addProperty("sy", key.sy);
+                        k.addProperty("sz", key.sz);
+                        keys.add(k);
+                    }
+                    if (keys.size() > 0) item.add("keyframes", keys);
+                }
                 if (o.meshEdited && o.mesh != null) {
                     JsonArray vertices = new JsonArray();
                     for (float value : o.mesh.positions) vertices.add(value);
@@ -93,6 +141,10 @@ final class StudioSceneIO {
     }
 
     static ArrayList<StudioObject> load(File file) throws IOException {
+        return loadData(file).objects;
+    }
+
+    static SceneData loadData(File file) throws IOException {
         JsonObject root;
         try (Reader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
             JsonElement parsed = JsonParser.parseReader(reader);
@@ -105,9 +157,20 @@ final class StudioSceneIO {
                 || !FORMAT.equals(root.get("format").getAsString())) {
             throw new IOException("Unsupported scene format");
         }
+        int version = 2;
+        if (root.has("version") && root.get("version").isJsonPrimitive()) {
+            try {
+                version = root.get("version").getAsInt();
+            } catch (RuntimeException e) {
+                throw new IOException("Invalid scene version", e);
+            }
+        }
+        if (version < 2 || version > VERSION) throw new IOException("Unsupported scene version");
         if (!root.has("objects") || !root.get("objects").isJsonArray()) {
             throw new IOException("Missing objects");
         }
+        float duration = clampRange(finite(root, "animationDuration", DEFAULT_ANIMATION_DURATION), 0.5f, 600f);
+        boolean loop = bool(root, "animationLoop", true);
         JsonArray array = root.getAsJsonArray("objects");
         ArrayList<StudioObject> out = new ArrayList<>();
         for (JsonElement element : array) {
@@ -143,6 +206,10 @@ final class StudioSceneIO {
             if (primitive == StudioPrimitive.CAMERA) {
                 o.cameraActive = bool(item, "cameraActive", false);
             }
+            if (item.has("name")) o.name = StudioImport.sanitizeName(string(item, "name", ""));
+            o.visible = bool(item, "visible", true);
+            o.locked = bool(item, "locked", false);
+            readKeyframes(item, o);
 
             float[] vertices = readVertices(item);
             int[][] faces = readFaces(item);
@@ -151,9 +218,39 @@ final class StudioSceneIO {
                 loadedTopology = o.setMeshTopology(vertices, faces, bool(item, "smooth", false));
             }
             if (!loadedTopology && vertices != null) o.setMeshPositions(vertices);
+            if (primitive == StudioPrimitive.IMPORTED) {
+                // Imported meshes always carry explicit topology and cannot be regenerated.
+                if (!loadedTopology || o.mesh == null) continue;
+            }
             out.add(o);
         }
-        return out;
+        return new SceneData(out, duration, loop);
+    }
+
+    private static void readKeyframes(JsonObject item, StudioObject o) {
+        if (!item.has("keyframes") || !item.get("keyframes").isJsonArray()) return;
+        JsonArray keys = item.getAsJsonArray("keyframes");
+        int count = Math.min(keys.size(), MAX_KEYFRAMES);
+        for (int i = 0; i < count; i++) {
+            JsonElement element = keys.get(i);
+            if (element == null || !element.isJsonObject()) continue;
+            JsonObject k = element.getAsJsonObject();
+            if (!k.has("time")) continue;
+            float rawTime = finite(k, "time", -1f);
+            if (rawTime < 0f) continue;
+            float time = StudioKeyframe.clampTime(rawTime);
+            StudioKeyframe key = new StudioKeyframe(time, null);
+            key.x = finite(k, "x", 0f);
+            key.y = finite(k, "y", 0f);
+            key.z = finite(k, "z", 0f);
+            key.rotX = finite(k, "rotX", 0f);
+            key.rotY = finite(k, "rotY", 0f);
+            key.rotZ = finite(k, "rotZ", 0f);
+            key.sx = clampScale(finite(k, "sx", 1f));
+            key.sy = clampScale(finite(k, "sy", 1f));
+            key.sz = clampScale(finite(k, "sz", 1f));
+            o.addKeyframe(key);
+        }
     }
 
     private static boolean isLight(StudioPrimitive primitive) {

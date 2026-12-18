@@ -21,7 +21,8 @@ enum StudioPrimitive {
     POINT_LIGHT("point_light", 3f, 0xFFFFD54F, true, "point light luz punto"),
     SUN_LIGHT("sun_light", 5f, 0xFFFFD54F, true, "sun sol luz light"),
     AREA_LIGHT("area_light", 3.5f, 0xFFFFD54F, true, "area light luz area"),
-    GRID("grid", 0.018f, 0xFF7FB0E6, true, "grid rejilla cuadricula malla");
+    GRID("grid", 0.018f, 0xFF7FB0E6, true, "grid rejilla cuadricula malla"),
+    IMPORTED("imported", 1f, 0xFF8FB8E8, false, "imported obj modelo malla");
 
     final String id;
     final float offsetY;

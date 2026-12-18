@@ -7,6 +7,8 @@ import android.opengl.GLSurfaceView;
 import android.opengl.GLUtils;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -15,6 +17,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -181,9 +184,22 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         final int selectedElement;
         /** Deep copy of the selected object (material/light/text values for the UI), or null. */
         final StudioObject selected;
+        /** History availability and snapping state. */
+        final int undoCount;
+        final int redoCount;
+        final boolean snapping;
+        /** Scene animation state for the timeline UI. */
+        final float animationTime;
+        final float animationDuration;
+        final boolean animationLoop;
+        final boolean playing;
+        final int keyframeCount;
 
         State(int count, int selectedIndex, StudioPrimitive selectedPrimitive,
-              boolean editing, StudioEdit.Element element, int selectedElement, StudioObject selected) {
+              boolean editing, StudioEdit.Element element, int selectedElement, StudioObject selected,
+              int undoCount, int redoCount, boolean snapping,
+              float animationTime, float animationDuration, boolean animationLoop, boolean playing,
+              int keyframeCount) {
             this.count = count;
             this.selectedIndex = selectedIndex;
             this.selectedPrimitive = selectedPrimitive;
@@ -191,6 +207,51 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             this.element = element;
             this.selectedElement = selectedElement;
             this.selected = selected;
+            this.undoCount = undoCount;
+            this.redoCount = redoCount;
+            this.snapping = snapping;
+            this.animationTime = animationTime;
+            this.animationDuration = animationDuration;
+            this.animationLoop = animationLoop;
+            this.playing = playing;
+            this.keyframeCount = keyframeCount;
+        }
+    }
+
+    /** Row data for the outliner dialog. */
+    static final class OutlinerItem {
+        final int index;
+        final String name;
+        final StudioPrimitive primitive;
+        final boolean visible;
+        final boolean locked;
+        final boolean selected;
+        final boolean hasKeyframes;
+
+        OutlinerItem(int index, String name, StudioPrimitive primitive,
+                     boolean visible, boolean locked, boolean selected, boolean hasKeyframes) {
+            this.index = index;
+            this.name = name;
+            this.primitive = primitive;
+            this.visible = visible;
+            this.locked = locked;
+            this.selected = selected;
+            this.hasKeyframes = hasKeyframes;
+        }
+    }
+
+    /** Callback invoked on the GL thread when a turntable PNG sequence finishes. */
+    interface TurntableCallback {
+        void onDone(int frames, File directory, String error);
+    }
+
+    private static final class Snapshot {
+        final ArrayList<StudioObject> objects;
+        final int selectedIndex;
+
+        Snapshot(ArrayList<StudioObject> objects, int selectedIndex) {
+            this.objects = objects;
+            this.selectedIndex = selectedIndex;
         }
     }
 
@@ -262,11 +323,22 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     private int selectedElement = -1;
     private float pointScale = 1f;
     private String projectPath = "";
+    private final ArrayList<Snapshot> undoStack = new ArrayList<>();
+    private final ArrayList<Snapshot> redoStack = new ArrayList<>();
+    private static final int MAX_UNDO = 30;
+    private static final float SNAP_STEP = 0.25f;
+    private boolean snapping = false;
+    private float animationTime = 0f;
+    private float animationDuration = 5f;
+    private boolean animationLoop = true;
+    private boolean playing = false;
+    private boolean capturing = false;
 
     // ------------------------------------------------------------ called from the UI thread via queueEvent
 
     public void addPrimitive(StudioPrimitive primitive) {
-        if (primitive == null) return;
+        if (primitive == null || primitive == StudioPrimitive.IMPORTED) return;
+        pushHistory();
         StudioObject o = null;
         for (int i = 0; i < 1000; i++) {
             StudioObject candidate = createAtSlot(primitive, slotFor(i));
@@ -279,6 +351,17 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         objects.add(o);
         selectedIndex = objects.size() - 1;
         resetEditState();
+    }
+
+    /** Adds a ready-made object (for example an imported OBJ mesh) and selects it. */
+    public State addObject(StudioObject object) {
+        if (object == null || object.primitive == null) return state();
+        if (object.primitive == StudioPrimitive.IMPORTED && object.mesh == null) return state();
+        pushHistory();
+        objects.add(object);
+        selectedIndex = objects.size() - 1;
+        resetEditState();
+        return state();
     }
 
     private static StudioObject createAtSlot(StudioPrimitive primitive, float[] slot) {
@@ -372,7 +455,122 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
                 canEdit,
                 canEdit ? editElement : StudioEdit.Element.VERTEX,
                 canEdit ? selectedElement : -1,
-                snapshot);
+                snapshot,
+                undoStack.size(), redoStack.size(), snapping,
+                animationTime, animationDuration, animationLoop, playing,
+                snapshot == null ? 0 : snapshot.keyframeCount());
+    }
+
+    // ------------------------------------------------------------ history, snapping, outliner
+
+    private ArrayList<StudioObject> copyObjects() {
+        ArrayList<StudioObject> copy = new ArrayList<>(objects.size());
+        for (StudioObject o : objects) copy.add(o.copy());
+        return copy;
+    }
+
+    private void pushHistory() {
+        if (undoStack.size() >= MAX_UNDO) undoStack.remove(0);
+        undoStack.add(new Snapshot(copyObjects(), selectedIndex));
+        redoStack.clear();
+    }
+
+    private void restoreSnapshot(Snapshot snapshot) {
+        objects.clear();
+        objectBuffers.clear();
+        if (snapshot != null && snapshot.objects != null) {
+            for (StudioObject o : snapshot.objects) {
+                if (o != null && o.primitive != null) objects.add(o);
+            }
+        }
+        int index = snapshot == null ? -1 : snapshot.selectedIndex;
+        selectedIndex = (index >= 0 && index < objects.size()) ? index : -1;
+        resetEditState();
+    }
+
+    /** Records one undo step. Called when a drag gesture starts. */
+    public void beginTransform() {
+        if (selectedIndex < 0 || selectedIndex >= objects.size()) return;
+        StudioObject o = objects.get(selectedIndex);
+        if (o.locked || !o.visible) return;
+        if (editing && selectedElement < 0) return;
+        pushHistory();
+    }
+
+    public State undo() {
+        if (undoStack.isEmpty()) return state();
+        redoStack.add(new Snapshot(copyObjects(), selectedIndex));
+        if (redoStack.size() > MAX_UNDO) redoStack.remove(0);
+        Snapshot snapshot = undoStack.remove(undoStack.size() - 1);
+        restoreSnapshot(snapshot);
+        return state();
+    }
+
+    public State redo() {
+        if (redoStack.isEmpty()) return state();
+        undoStack.add(new Snapshot(copyObjects(), selectedIndex));
+        if (undoStack.size() > MAX_UNDO) undoStack.remove(0);
+        Snapshot snapshot = redoStack.remove(redoStack.size() - 1);
+        restoreSnapshot(snapshot);
+        return state();
+    }
+
+    public State setSnapping(boolean enabled) {
+        snapping = enabled;
+        return state();
+    }
+
+    public boolean snapping() {
+        return snapping;
+    }
+
+    public ArrayList<OutlinerItem> outliner() {
+        ArrayList<OutlinerItem> items = new ArrayList<>(objects.size());
+        for (int i = 0; i < objects.size(); i++) {
+            StudioObject o = objects.get(i);
+            items.add(new OutlinerItem(i, o.displayName(o.primitive, i), o.primitive,
+                    o.visible, o.locked, i == selectedIndex, o.hasKeyframes()));
+        }
+        return items;
+    }
+
+    public State selectObject(int index) {
+        if (index < 0 || index >= objects.size()) return state();
+        selectedIndex = index;
+        resetEditState();
+        return state();
+    }
+
+    public State setObjectVisible(int index, boolean visible) {
+        if (index < 0 || index >= objects.size()) return state();
+        StudioObject o = objects.get(index);
+        if (o.visible == visible) return state();
+        pushHistory();
+        o.visible = visible;
+        if (!visible && index == selectedIndex) {
+            selectedIndex = -1;
+            resetEditState();
+        }
+        return state();
+    }
+
+    public State setObjectLocked(int index, boolean locked) {
+        if (index < 0 || index >= objects.size()) return state();
+        StudioObject o = objects.get(index);
+        if (o.locked == locked) return state();
+        pushHistory();
+        o.locked = locked;
+        return state();
+    }
+
+    public State renameObject(int index, String name) {
+        if (index < 0 || index >= objects.size()) return state();
+        StudioObject o = objects.get(index);
+        String clean = StudioImport.sanitizeName(name);
+        if (clean.equals(o.name == null ? "" : o.name)) return state();
+        pushHistory();
+        o.name = clean;
+        return state();
     }
 
     /** Selects the object under a viewport touch, or clears the selection when tapping empty space. */
@@ -382,9 +580,11 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         int best = -1;
         float bestT = Float.MAX_VALUE;
         for (int i = 0; i < objects.size(); i++) {
+            StudioObject candidate = objects.get(i);
+            if (!candidate.visible) continue;
             // The active camera eye sits inside its own gizmo bounds; never let it block picking.
-            if (activeCam != null && objects.get(i) == activeCam) continue;
-            float t = objects.get(i).intersectRay(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5]);
+            if (activeCam != null && candidate == activeCam) continue;
+            float t = candidate.intersectRay(ray[0], ray[1], ray[2], ray[3], ray[4], ray[5]);
             if (t >= 0f && t < bestT) {
                 bestT = t;
                 best = i;
@@ -397,6 +597,9 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     public State deleteSelected() {
         if (selectedIndex >= 0 && selectedIndex < objects.size()) {
+            StudioObject target = objects.get(selectedIndex);
+            if (target.locked) return state();
+            pushHistory();
             StudioObject removed = objects.remove(selectedIndex);
             objectBuffers.remove(removed);
         }
@@ -407,8 +610,12 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     public State duplicateSelected() {
         if (editing || selectedIndex < 0 || selectedIndex >= objects.size()) return state();
-        StudioObject copy = objects.get(selectedIndex).copy();
+        StudioObject source = objects.get(selectedIndex);
+        if (!source.visible) return state();
+        pushHistory();
+        StudioObject copy = source.copy();
         copy.cameraActive = false;
+        copy.locked = false;
         float[] right = camera.right();
         copy.x += right[0] * 0.9f;
         copy.z += right[2] * 0.9f;
@@ -427,14 +634,16 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     public State setSelectedColor(int rgb) {
         StudioObject o = selectedObject();
-        if (o == null) return state();
+        if (o == null || o.locked) return state();
+        pushHistory();
         o.setColorRgb(rgb & 0xFFFFFF);
         return state();
     }
 
     public State setSelectedMaterial(float metallic, float roughness, float emissive, float opacity) {
         StudioObject o = selectedObject();
-        if (o == null) return state();
+        if (o == null || o.locked) return state();
+        pushHistory();
         o.metallic = clamp01(metallic);
         o.roughness = clamp01(roughness);
         o.emissive = clamp01(emissive);
@@ -444,10 +653,11 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     public State setSelectedTexture(String path) {
         StudioObject o = selectedObject();
-        if (o == null) return state();
+        if (o == null || o.locked) return state();
         String clean = path == null ? "" : path.trim().replace('\\', '/');
         if (clean.contains("..")) clean = "";
         if (!clean.isEmpty() && !clean.startsWith("/")) clean = "/" + clean;
+        pushHistory();
         o.texturePath = clean;
         failedTextures.remove(clean);
         return state();
@@ -455,7 +665,8 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     public State resetSelectedMaterial() {
         StudioObject o = selectedObject();
-        if (o == null) return state();
+        if (o == null || o.locked) return state();
+        pushHistory();
         o.setColorRgb(o.primitive.color);
         o.metallic = 0f;
         o.roughness = 0.55f;
@@ -467,7 +678,8 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     public State setSelectedLight(int rgb, float intensity) {
         StudioObject o = selectedObject();
-        if (o == null || !isLight(o.primitive)) return state();
+        if (o == null || o.locked || !isLight(o.primitive)) return state();
+        pushHistory();
         o.setLightColorRgb(rgb & 0xFFFFFF);
         o.lightIntensity = Math.max(0f, Math.min(20f, Float.isFinite(intensity) ? intensity : 1.5f));
         return state();
@@ -475,13 +687,20 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     public State setSelectedCameraActive(boolean active) {
         StudioObject o = selectedObject();
-        if (o == null || o.primitive != StudioPrimitive.CAMERA) return state();
+        if (o == null || o.locked || o.primitive != StudioPrimitive.CAMERA) return state();
         if (active) {
+            boolean changed = !o.cameraActive;
+            for (StudioObject other : objects) {
+                if (other.primitive == StudioPrimitive.CAMERA && other != o && other.cameraActive) changed = true;
+            }
+            if (!changed) return state();
+            pushHistory();
             for (StudioObject other : objects) {
                 if (other.primitive == StudioPrimitive.CAMERA) other.cameraActive = false;
             }
             o.cameraActive = true;
         } else if (o.cameraActive) {
+            pushHistory();
             o.cameraActive = false;
         }
         return state();
@@ -489,10 +708,12 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     public State setSelectedText(String text) {
         StudioObject o = selectedObject();
-        if (o == null || o.primitive != StudioPrimitive.TEXT_3D) return state();
-        String previous = o.text;
-        o.setText(text);
-        if (!o.text.equals(previous)) resetEditState();
+        if (o == null || o.locked || o.primitive != StudioPrimitive.TEXT_3D) return state();
+        String clean = StudioObject.sanitizeText(text);
+        if (clean.equals(o.text)) return state();
+        pushHistory();
+        o.setText(clean);
+        resetEditState();
         return state();
     }
 
@@ -500,16 +721,228 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     public State applyMeshOperation(MeshOperations.Operation operation) {
         if (!editing || operation == null) return state();
         StudioObject o = selectedObject();
-        if (o == null || o.primitive.wire) return state();
+        if (o == null || o.locked || !o.visible || o.primitive.wire) return state();
         EditableMesh mesh = o.mesh != null ? o.mesh : o.ensureMesh();
         if (mesh == null) return state();
         EditableMesh updated = MeshOperations.apply(mesh, editElement, selectedElement, operation);
         if (updated == null) return state();
+        pushHistory();
         o.mesh = updated;
         o.meshEdited = true;
         o.meshTopologyEdited = true;
         selectedElement = -1;
         return state();
+    }
+
+    // ------------------------------------------------------------ destructive modifiers and booleans
+
+    /** Returns the object mesh without lazily materializing it into the object state. */
+    private static EditableMesh editableMeshOf(StudioObject o) {
+        if (o == null || o.primitive == null || o.primitive.wire) return null;
+        if (o.mesh != null) return o.mesh;
+        if (o.primitive == StudioPrimitive.IMPORTED) return null;
+        float[] geo = PrimitiveGeometry.solid(o.primitive, o.text);
+        return EditableMesh.fromSolid(o.primitive, geo, null);
+    }
+
+    private EditableMesh selectedEditableMesh() {
+        StudioObject o = selectedObject();
+        if (o == null || o.locked || !o.visible) return null;
+        return editableMeshOf(o);
+    }
+
+    private State applyModifiedMesh(EditableMesh updated) {
+        if (updated == null) return state();
+        StudioObject o = selectedObject();
+        if (o == null) return state();
+        pushHistory();
+        o.mesh = updated;
+        o.meshEdited = true;
+        o.meshTopologyEdited = true;
+        if (editing) selectedElement = -1;
+        return state();
+    }
+
+    public State mirrorSelected(int axis, boolean merge) {
+        EditableMesh result = MeshModifiers.mirror(selectedEditableMesh(), axis, merge);
+        return applyModifiedMesh(result);
+    }
+
+    public State arraySelected(int count, float dx, float dy, float dz) {
+        EditableMesh result = MeshModifiers.array(selectedEditableMesh(), count, dx, dy, dz);
+        return applyModifiedMesh(result);
+    }
+
+    public State solidifySelected(float thickness) {
+        EditableMesh result = MeshModifiers.solidify(selectedEditableMesh(), thickness);
+        return applyModifiedMesh(result);
+    }
+
+    public State setSelectedSmooth(boolean smooth) {
+        EditableMesh result = MeshModifiers.setSmooth(selectedEditableMesh(), smooth);
+        return applyModifiedMesh(result);
+    }
+
+    /** Combines the selected object (A) with another object (B), replacing A and removing B. */
+    public State applyBoolean(MeshBoolean.Op op, int otherIndex) {
+        if (op == null) return state();
+        StudioObject a = selectedObject();
+        if (a == null || a.locked || !a.visible || a.primitive == null || a.primitive.wire) return state();
+        if (otherIndex < 0 || otherIndex >= objects.size() || otherIndex == selectedIndex) return state();
+        StudioObject b = objects.get(otherIndex);
+        if (b == null || b.locked || !b.visible || b.primitive == null || b.primitive.wire) return state();
+        EditableMesh meshA = editableMeshOf(a);
+        EditableMesh meshB = editableMeshOf(b);
+        if (meshA == null || meshB == null) return state();
+        int countB = meshB.vertexCount();
+        float[] localB = new float[countB * 3];
+        for (int i = 0; i < countB; i++) {
+            int p = i * 3;
+            float[] world = b.localToWorld(meshB.positions[p], meshB.positions[p + 1], meshB.positions[p + 2]);
+            float[] local = a.worldToLocal(world[0], world[1], world[2]);
+            if (!Float.isFinite(local[0]) || !Float.isFinite(local[1]) || !Float.isFinite(local[2])) {
+                return state();
+            }
+            localB[p] = local[0];
+            localB[p + 1] = local[1];
+            localB[p + 2] = local[2];
+        }
+        int[][] facesB = meshB.faces;
+        if (bToADeterminant(a, b) < 0f) facesB = reverseFaces(facesB);
+        EditableMesh transformedB = EditableMesh.fromPolygons(b.primitive, localB, facesB, meshB.smooth);
+        if (transformedB == null) return state();
+        EditableMesh result = MeshBoolean.apply(meshA, transformedB, op);
+        if (result == null) return state();
+        pushHistory();
+        a.mesh = result;
+        a.meshEdited = true;
+        a.meshTopologyEdited = true;
+        StudioObject removed = objects.remove(otherIndex);
+        objectBuffers.remove(removed);
+        if (otherIndex < selectedIndex) selectedIndex--;
+        resetEditState();
+        return state();
+    }
+
+    /** Determinant of the linear map from B local space into A local space. */
+    private static float bToADeterminant(StudioObject a, StudioObject b) {
+        float[] originWorld = b.localToWorld(0f, 0f, 0f);
+        float[] originA = a.worldToLocal(originWorld[0], originWorld[1], originWorld[2]);
+        float[][] e = new float[3][];
+        for (int axis = 0; axis < 3; axis++) {
+            float x = axis == 0 ? 1f : 0f;
+            float y = axis == 1 ? 1f : 0f;
+            float z = axis == 2 ? 1f : 0f;
+            float[] w = b.localToWorld(x, y, z);
+            float[] l = a.worldToLocal(w[0], w[1], w[2]);
+            e[axis] = new float[]{l[0] - originA[0], l[1] - originA[1], l[2] - originA[2]};
+        }
+        return e[0][0] * (e[1][1] * e[2][2] - e[1][2] * e[2][1])
+                - e[1][0] * (e[0][1] * e[2][2] - e[0][2] * e[2][1])
+                + e[2][0] * (e[0][1] * e[1][2] - e[0][2] * e[1][1]);
+    }
+
+    private static int[][] reverseFaces(int[][] faces) {
+        int[][] out = new int[faces.length][];
+        for (int f = 0; f < faces.length; f++) {
+            int[] face = faces[f];
+            if (face == null) continue;
+            int[] reversed = new int[face.length];
+            for (int i = 0; i < face.length; i++) reversed[i] = face[face.length - 1 - i];
+            out[f] = reversed;
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------ animation
+
+    public float animationDuration() {
+        return animationDuration;
+    }
+
+    public boolean animationLoop() {
+        return animationLoop;
+    }
+
+    public State setAnimationDuration(float duration) {
+        if (!Float.isFinite(duration)) return state();
+        animationDuration = Math.max(0.5f, Math.min(600f, duration));
+        if (animationTime > animationDuration) animationTime = animationDuration;
+        return state();
+    }
+
+    public State setAnimationLoop(boolean loop) {
+        animationLoop = loop;
+        return state();
+    }
+
+    private void applyAnimations() {
+        for (StudioObject o : objects) {
+            if (o != null && o.hasKeyframes()) o.applyAnimation(animationTime);
+        }
+    }
+
+    public State setAnimationTime(float time) {
+        animationTime = StudioKeyframe.clampTime(time);
+        if (animationTime > animationDuration) animationTime = animationDuration;
+        applyAnimations();
+        return state();
+    }
+
+    public State setAnimationPlaying(boolean play) {
+        if (play) {
+            if (animationTime >= animationDuration - 1e-4f) animationTime = 0f;
+            playing = true;
+            applyAnimations();
+        } else {
+            playing = false;
+        }
+        return state();
+    }
+
+    /** Advances playback by delta seconds; call from the UI tick loop. */
+    public void advanceAnimation(float deltaSeconds) {
+        if (!playing || !Float.isFinite(deltaSeconds) || deltaSeconds <= 0f) return;
+        animationTime += Math.min(1f, deltaSeconds);
+        if (animationTime >= animationDuration) {
+            if (animationLoop) {
+                animationTime = animationTime % animationDuration;
+            } else {
+                animationTime = animationDuration;
+                playing = false;
+            }
+        }
+        applyAnimations();
+    }
+
+    public State addKeyframe() {
+        StudioObject o = selectedObject();
+        if (o == null || o.locked || !o.visible) return state();
+        pushHistory();
+        o.setKeyframe(animationTime);
+        return state();
+    }
+
+    public State removeKeyframe() {
+        StudioObject o = selectedObject();
+        if (o == null || o.locked || !o.visible) return state();
+        if (!o.hasKeyframeNear(animationTime, 0.15f)) return state();
+        pushHistory();
+        o.removeKeyframeNear(animationTime, 0.15f);
+        return state();
+    }
+
+    public State clearKeyframes() {
+        StudioObject o = selectedObject();
+        if (o == null || o.locked || o.keyframes.isEmpty()) return state();
+        pushHistory();
+        o.clearKeyframes();
+        return state();
+    }
+
+    private static float snapValue(float value) {
+        if (!Float.isFinite(value)) return 0f;
+        return Math.round(value / SNAP_STEP) * SNAP_STEP;
     }
 
     private static boolean isLight(StudioPrimitive primitive) {
@@ -529,7 +962,8 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     public State enterEditMode() {
         if (selectedIndex < 0 || selectedIndex >= objects.size()) return state();
         StudioObject o = objects.get(selectedIndex);
-        if (o.primitive.wire) return state();
+        if (o.primitive.wire || o.locked || !o.visible) return state();
+        if (o.primitive == StudioPrimitive.IMPORTED && o.mesh == null) return state();
         EditableMesh mesh = o.ensureMesh();
         if (mesh == null) return state();
         editing = true;
@@ -557,7 +991,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         if (!editing || selectedIndex < 0 || selectedIndex >= objects.size()) return state();
         StudioObject o = objects.get(selectedIndex);
         EditableMesh mesh = o.mesh;
-        if (mesh == null || o.primitive.wire) {
+        if (mesh == null || o.primitive.wire || o.locked || !o.visible) {
             resetEditState();
             return state();
         }
@@ -591,15 +1025,24 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             return;
         }
         StudioObject o = objects.get(selectedIndex);
+        if (o.locked || !o.visible) return;
         float unitsPerPx = camera.unitsPerPixel(viewportHeight);
         if (unitsPerPx <= 0f) return;
 
         if (mode == StudioTransform.Mode.MOVE) {
             float[] delta = worldMoveDelta(axis, dxPx, dyPx, unitsPerPx);
             if (delta == null) return;
-            o.x += delta[0];
-            o.y += delta[1];
-            o.z += delta[2];
+            float nx = o.x + delta[0];
+            float ny = o.y + delta[1];
+            float nz = o.z + delta[2];
+            if (snapping) {
+                nx = snapValue(nx);
+                ny = snapValue(ny);
+                nz = snapValue(nz);
+            }
+            o.x = nx;
+            o.y = ny;
+            o.z = nz;
         } else if (mode == StudioTransform.Mode.ROTATE) {
             float degPerPx = 0.55f;
             if (axis == StudioTransform.Axis.FREE) {
@@ -630,6 +1073,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
                                            float dxPx, float dyPx, int viewportHeight) {
         if (selectedElement < 0) return;
         StudioObject o = objects.get(selectedIndex);
+        if (o.locked || !o.visible) return;
         EditableMesh mesh = o.mesh;
         if (mesh == null) return;
         int[] indices = selectedVertexIndices(mesh);
@@ -661,6 +1105,11 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
                 world[i * 3] += delta[0];
                 world[i * 3 + 1] += delta[1];
                 world[i * 3 + 2] += delta[2];
+                if (snapping) {
+                    world[i * 3] = snapValue(world[i * 3]);
+                    world[i * 3 + 1] = snapValue(world[i * 3 + 1]);
+                    world[i * 3 + 2] = snapValue(world[i * 3 + 2]);
+                }
             }
         } else if (mode == StudioTransform.Mode.ROTATE) {
             float degPerPx = 0.55f;
@@ -829,8 +1278,23 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             }
         }
         selectedIndex = -1;
+        undoStack.clear();
+        redoStack.clear();
+        animationTime = 0f;
+        playing = false;
         resetEditState();
         camera.reset();
+    }
+
+    /** Replaces the scene contents and scene-level animation settings from a loaded file. */
+    public void loadScene(StudioSceneIO.SceneData data) {
+        loadObjects(data == null ? null : data.objects);
+        if (data != null) {
+            animationDuration = data.duration;
+            animationLoop = data.loop;
+        }
+        animationTime = 0f;
+        playing = false;
     }
 
     /** Deep copies of the current objects, safe to serialize off the GL thread. */
@@ -884,7 +1348,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     private StudioObject activeCameraObject() {
         for (StudioObject o : objects) {
-            if (o != null && o.primitive == StudioPrimitive.CAMERA && o.cameraActive) return o;
+            if (o != null && o.primitive == StudioPrimitive.CAMERA && o.cameraActive && o.visible) return o;
         }
         return null;
     }
@@ -1026,12 +1490,18 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     @Override
     public void onDrawFrame(GL10 gl) {
-        GLES20.glViewport(0, 0, width, height);
+        drawScene(width, height);
+    }
+
+    private void drawScene(int w, int h) {
+        int vw = Math.max(1, w);
+        int vh = Math.max(1, h);
+        GLES20.glViewport(0, 0, vw, vh);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
 
-        float[] viewProjection = viewProjection(width, height);
+        float[] viewProjection = viewProjection(vw, vh);
 
-        if (gridVisible) {
+        if (gridVisible && !capturing) {
             GLES20.glUseProgram(lineProgram);
             drawWireBuffer(floorGridBuffer, lineMvpUniform, viewProjection, 1f);
             drawWireBuffer(axesBuffer, lineMvpUniform, viewProjection, 1f);
@@ -1043,7 +1513,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         GLES20.glUseProgram(solidProgram);
         uploadLighting(camPos);
         for (StudioObject object : objects) {
-            if (object.primitive.wire) continue;
+            if (!object.visible || object.primitive.wire) continue;
             float alpha = clamp01(object.opacity);
             if (alpha < 0.999f) continue;
             drawSolidObject(object, viewProjection);
@@ -1051,7 +1521,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
         GLES20.glUseProgram(lineProgram);
         for (StudioObject object : objects) {
-            if (!object.primitive.wire) continue;
+            if (!object.visible || !object.primitive.wire) continue;
             FloatBuffer buffer = wireBuffers.get(object.primitive);
             if (buffer == null) {
                 buffer = toBuffer(PrimitiveGeometry.wire(object.primitive));
@@ -1063,7 +1533,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
         boolean hasTransparent = false;
         for (StudioObject object : objects) {
-            if (!object.primitive.wire && clamp01(object.opacity) < 0.999f) {
+            if (object.visible && !object.primitive.wire && clamp01(object.opacity) < 0.999f) {
                 hasTransparent = true;
                 break;
             }
@@ -1075,7 +1545,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
             GLES20.glDepthMask(false);
             for (StudioObject object : objects) {
-                if (object.primitive.wire) continue;
+                if (!object.visible || object.primitive.wire) continue;
                 if (clamp01(object.opacity) >= 0.999f) continue;
                 drawSolidObject(object, viewProjection);
             }
@@ -1083,42 +1553,156 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             GLES20.glDisable(GLES20.GL_BLEND);
         }
 
-        if (selectedIndex >= 0 && selectedIndex < objects.size()) {
+        if (!capturing && selectedIndex >= 0 && selectedIndex < objects.size()) {
             StudioObject selected = objects.get(selectedIndex);
-            if (editing && selected.mesh != null && !selected.primitive.wire) {
-                drawEditOverlay(viewProjection, selected, selected.mesh);
-            } else {
-                FloatBuffer box;
-                if (selected.meshEdited && selected.mesh != null) {
-                    ObjectBuffers buffers = buffers(selected);
-                    if (buffers.box == null || buffers.boxRevision != selected.mesh.revision) {
-                        buffers.box = toBuffer(PrimitiveGeometry.selectionBox(selected.mesh.bounds()));
-                        buffers.boxRevision = selected.mesh.revision;
-                    }
-                    box = buffers.box;
-                } else if (selected.primitive == StudioPrimitive.TEXT_3D) {
-                    ObjectBuffers buffers = buffers(selected);
-                    if (buffers.customBox == null || buffers.customBoxRevision != selected.shapeRevision) {
-                        buffers.customBox = toBuffer(PrimitiveGeometry.selectionBox(
-                                PrimitiveGeometry.bounds(selected.primitive, selected.text)));
-                        buffers.customBoxRevision = selected.shapeRevision;
-                    }
-                    box = buffers.customBox;
+            if (selected.visible) {
+                if (editing && selected.mesh != null && !selected.primitive.wire) {
+                    drawEditOverlay(viewProjection, selected, selected.mesh);
                 } else {
-                    box = highlightBuffers.get(selected.primitive);
-                    if (box == null) {
-                        box = toBuffer(PrimitiveGeometry.selectionBox(selected.primitive));
-                        highlightBuffers.put(selected.primitive, box);
+                    FloatBuffer box;
+                    if (selected.meshEdited && selected.mesh != null
+                            && selected.primitive != StudioPrimitive.IMPORTED) {
+                        ObjectBuffers buffers = buffers(selected);
+                        if (buffers.box == null || buffers.boxRevision != selected.mesh.revision) {
+                            buffers.box = toBuffer(PrimitiveGeometry.selectionBox(selected.mesh.bounds()));
+                            buffers.boxRevision = selected.mesh.revision;
+                        }
+                        box = buffers.box;
+                    } else if (selected.primitive == StudioPrimitive.TEXT_3D) {
+                        ObjectBuffers buffers = buffers(selected);
+                        if (buffers.customBox == null || buffers.customBoxRevision != selected.shapeRevision) {
+                            buffers.customBox = toBuffer(PrimitiveGeometry.selectionBox(
+                                    PrimitiveGeometry.bounds(selected.primitive, selected.text)));
+                            buffers.customBoxRevision = selected.shapeRevision;
+                        }
+                        box = buffers.customBox;
+                    } else if (selected.primitive == StudioPrimitive.IMPORTED) {
+                        ObjectBuffers buffers = buffers(selected);
+                        if (buffers.box == null || buffers.boxRevision != selected.mesh.revision) {
+                            buffers.box = toBuffer(PrimitiveGeometry.selectionBox(selected.mesh.bounds()));
+                            buffers.boxRevision = selected.mesh.revision;
+                        }
+                        box = buffers.box;
+                    } else {
+                        box = highlightBuffers.get(selected.primitive);
+                        if (box == null) {
+                            box = toBuffer(PrimitiveGeometry.selectionBox(selected.primitive));
+                            highlightBuffers.put(selected.primitive, box);
+                        }
+                    }
+                    if (box != null) {
+                        float[] mvp = Mat4.multiply(viewProjection, selected.modelMatrix());
+                        GLES20.glUseProgram(lineProgram);
+                        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+                        drawWireBuffer(box, lineMvpUniform, mvp, 2f);
+                        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
                     }
                 }
-                float[] mvp = Mat4.multiply(viewProjection, selected.modelMatrix());
-                GLES20.glUseProgram(lineProgram);
-                GLES20.glDisable(GLES20.GL_DEPTH_TEST);
-                drawWireBuffer(box, lineMvpUniform, mvp, 2f);
-                GLES20.glEnable(GLES20.GL_DEPTH_TEST);
             }
         }
         GLES20.glUseProgram(0);
+    }
+
+    /**
+     * Renders an orbiting PNG sequence into the project's models/renders folder.
+     * Must be called on the GL thread (for example through GLSurfaceView.queueEvent).
+     */
+    public void renderTurntable(int frames, int size, TurntableCallback callback) {
+        if (callback == null) return;
+        if (projectPath == null || projectPath.isEmpty()) {
+            callback.onDone(0, null, "no_project");
+            return;
+        }
+        int count = Math.max(1, Math.min(240, frames));
+        int dim = Math.max(64, Math.min(2048, size));
+        String stamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT)
+                .format(new java.util.Date());
+        File base = new File(new File(projectPath, "models"), "renders");
+        if (!base.exists() && !base.mkdirs()) {
+            callback.onDone(0, null, "io_error");
+            return;
+        }
+        File dir = new File(base, "turntable_" + stamp);
+        int suffix = 1;
+        while (dir.exists()) {
+            dir = new File(base, "turntable_" + stamp + "_" + suffix++);
+        }
+        if (!dir.mkdirs()) {
+            callback.onDone(0, null, "io_error");
+            return;
+        }
+        int[] fbo = new int[1];
+        int[] colorTex = new int[1];
+        int[] depthRbo = new int[1];
+        boolean previousCapture = capturing;
+        float previousYaw = camera.yaw();
+        String error = null;
+        int written = 0;
+        try {
+            GLES20.glGenFramebuffers(1, fbo, 0);
+            GLES20.glGenTextures(1, colorTex, 0);
+            GLES20.glGenRenderbuffers(1, depthRbo, 0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, colorTex[0]);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, dim, dim, 0,
+                    GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+            GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, depthRbo[0]);
+            GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, GLES20.GL_DEPTH_COMPONENT16, dim, dim);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo[0]);
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0,
+                    GLES20.GL_TEXTURE_2D, colorTex[0], 0);
+            GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT,
+                    GLES20.GL_RENDERBUFFER, depthRbo[0]);
+            int status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER);
+            if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                error = "gl_error";
+            } else {
+                capturing = true;
+                ByteBuffer pixels = ByteBuffer.allocateDirect(dim * dim * 4).order(ByteOrder.nativeOrder());
+                int[] argb = new int[dim * dim];
+                for (int frame = 0; frame < count && error == null; frame++) {
+                    float angle = previousYaw + (float) (Math.PI * 2.0 * frame / count);
+                    camera.setYaw(angle);
+                    pixels.clear();
+                    drawScene(dim, dim);
+                    GLES20.glReadPixels(0, 0, dim, dim, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels);
+                    pixels.rewind();
+                    for (int y = 0; y < dim; y++) {
+                        int srcRow = (dim - 1 - y) * dim * 4;
+                        int dstRow = y * dim;
+                        for (int x = 0; x < dim; x++) {
+                            int o = srcRow + x * 4;
+                            int r = pixels.get(o) & 0xFF;
+                            int g = pixels.get(o + 1) & 0xFF;
+                            int b = pixels.get(o + 2) & 0xFF;
+                            argb[dstRow + x] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                        }
+                    }
+                    Bitmap bitmap = Bitmap.createBitmap(argb, dim, dim, Bitmap.Config.ARGB_8888);
+                    File out = new File(dir, String.format(Locale.ROOT, "frame_%03d.png", frame));
+                    try (FileOutputStream fos = new FileOutputStream(out)) {
+                        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)) error = "io_error";
+                    } finally {
+                        bitmap.recycle();
+                    }
+                    if (error == null) written++;
+                }
+            }
+        } catch (Throwable t) {
+            error = "render_error";
+        } finally {
+            capturing = previousCapture;
+            camera.setYaw(previousYaw);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+            GLES20.glViewport(0, 0, width, height);
+            if (fbo[0] != 0) GLES20.glDeleteFramebuffers(1, fbo, 0);
+            if (colorTex[0] != 0) GLES20.glDeleteTextures(1, colorTex, 0);
+            if (depthRbo[0] != 0) GLES20.glDeleteRenderbuffers(1, depthRbo, 0);
+        }
+        callback.onDone(written, dir, error);
     }
 
     private void updateLighting() {
@@ -1127,7 +1711,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         activeLightCount = 0;
         boolean sunSet = false;
         for (StudioObject o : objects) {
-            if (o == null || o.primitive == null) continue;
+            if (o == null || o.primitive == null || !o.visible) continue;
             if (o.primitive == StudioPrimitive.SUN_LIGHT) {
                 if (sunSet) continue;
                 float[] rot = o.rotationMatrix();

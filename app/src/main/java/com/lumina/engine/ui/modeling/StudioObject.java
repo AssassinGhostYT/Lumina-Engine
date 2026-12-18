@@ -1,5 +1,8 @@
 package com.lumina.engine.ui.modeling;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+
 /** One primitive instance in the modeling studio scene. */
 final class StudioObject {
     final StudioPrimitive primitive;
@@ -29,6 +32,13 @@ final class StudioObject {
     boolean meshEdited;
     /** True when topology tools changed the polygon faces and faces must be saved too. */
     boolean meshTopologyEdited;
+    /** Optional user-visible object name shown in the outliner. */
+    String name = "";
+    /** Outliner visibility and lock flags. */
+    boolean visible = true;
+    boolean locked = false;
+    /** Transform keyframes sorted by time (seconds). */
+    final ArrayList<StudioKeyframe> keyframes = new ArrayList<>();
 
     StudioObject(StudioPrimitive primitive, float x, float y, float z) {
         this.primitive = primitive;
@@ -106,6 +116,12 @@ final class StudioObject {
         o.cameraActive = cameraActive;
         o.text = text;
         o.shapeRevision = shapeRevision;
+        o.name = name == null ? "" : name;
+        o.visible = visible;
+        o.locked = locked;
+        for (StudioKeyframe key : keyframes) {
+            if (key != null) o.keyframes.add(key.copy());
+        }
         if (mesh != null) {
             o.mesh = mesh.copy();
             o.mesh.revision = mesh.revision;
@@ -121,6 +137,95 @@ final class StudioObject {
             mesh = EditableMesh.fromSolid(primitive, geo, null);
         }
         return mesh;
+    }
+
+    // ------------------------------------------------------------ animation keyframes
+
+    boolean hasKeyframes() {
+        return !keyframes.isEmpty();
+    }
+
+    int keyframeCount() {
+        return keyframes.size();
+    }
+
+    /** Adds or replaces the keyframe at {@code time} using the current transform. */
+    void setKeyframe(float time) {
+        float t = StudioKeyframe.clampTime(time);
+        StudioKeyframe replacement = new StudioKeyframe(t, this);
+        for (int i = 0; i < keyframes.size(); i++) {
+            StudioKeyframe existing = keyframes.get(i);
+            if (Math.abs(existing.time - t) < 0.001f) {
+                keyframes.set(i, replacement);
+                sortKeyframes();
+                return;
+            }
+        }
+        keyframes.add(replacement);
+        sortKeyframes();
+    }
+
+    /** Adds a validated keyframe loaded from a scene file. */
+    boolean addKeyframe(StudioKeyframe key) {
+        if (key == null || keyframes.size() >= 500) return false;
+        keyframes.add(key);
+        sortKeyframes();
+        return true;
+    }
+
+    /** True when there is a keyframe within {@code tolerance} seconds of {@code time}. */
+    boolean hasKeyframeNear(float time, float tolerance) {
+        return nearestKeyframeIndex(time, tolerance) >= 0;
+    }
+
+    /** Removes the keyframe nearest to {@code time} when it lies within tolerance. */
+    boolean removeKeyframeNear(float time, float tolerance) {
+        int best = nearestKeyframeIndex(time, tolerance);
+        if (best < 0) return false;
+        keyframes.remove(best);
+        return true;
+    }
+
+    private int nearestKeyframeIndex(float time, float tolerance) {
+        if (keyframes.isEmpty()) return -1;
+        float t = StudioKeyframe.clampTime(time);
+        float tol = Math.max(0.0005f, tolerance);
+        int best = -1;
+        float bestDiff = Float.MAX_VALUE;
+        for (int i = 0; i < keyframes.size(); i++) {
+            float diff = Math.abs(keyframes.get(i).time - t);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                best = i;
+            }
+        }
+        return best >= 0 && bestDiff <= tol ? best : -1;
+    }
+
+    void clearKeyframes() {
+        keyframes.clear();
+    }
+
+    float animationDuration() {
+        float max = 0f;
+        for (StudioKeyframe key : keyframes) {
+            if (key != null && key.time > max) max = key.time;
+        }
+        return max;
+    }
+
+    void applyAnimation(float time) {
+        StudioKeyframe.sample(keyframes, time, this);
+    }
+
+    String displayName(StudioPrimitive primitive, int index) {
+        if (name != null && !name.trim().isEmpty()) return name.trim();
+        String fallback = primitive == null ? "?" : primitive.id;
+        return fallback + " " + (index + 1);
+    }
+
+    private void sortKeyframes() {
+        keyframes.sort(Comparator.comparingDouble(k -> k.time));
     }
 
     /** Replaces vertex positions from a saved scene, rejecting malformed data. */

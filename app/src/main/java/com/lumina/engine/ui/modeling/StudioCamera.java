@@ -92,6 +92,18 @@ final class StudioCamera {
         return distance;
     }
 
+    float yaw() {
+        return yaw;
+    }
+
+    void setYaw(float value) {
+        if (Float.isFinite(value)) yaw = value;
+    }
+
+    float pitch() {
+        return pitch;
+    }
+
     /** Camera right vector in world space. */
     float[] right() {
         float sy = (float) Math.sin(yaw), cy = (float) Math.cos(yaw);
