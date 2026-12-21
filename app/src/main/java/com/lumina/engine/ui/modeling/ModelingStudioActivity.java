@@ -56,6 +56,8 @@ public class ModelingStudioActivity extends AppCompatActivity {
     private FrameLayout root;
     private TextView sceneSubtitle;
     private TextView gestureHint;
+    private TextView viewLabel;
+    private ImageView viewButton;
     private LinearLayout gridButton;
     private LinearLayout transformBar;
     private LinearLayout editBar;
@@ -109,6 +111,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
     private boolean animationLoop = true;
     private int keyframeCount;
     private int selectedIndex = -1;
+    private int viewMode = StudioRenderer.VIEW_PERSPECTIVE;
     private boolean suppressTimeline;
 
     public static void open(Activity from) {
@@ -136,6 +139,12 @@ public class ModelingStudioActivity extends AppCompatActivity {
         renderer = new StudioRenderer();
         renderer.setPointScale(getResources().getDisplayMetrics().density);
         renderer.setProjectPath(projectPath);
+        renderer.setRenderErrorListener(detail -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            String base = Tr.t("studio_render_error", "No se pudo dibujar la vista 3D");
+            toast(detail == null || detail.isEmpty() ? base : base + ": " + detail);
+        }));
+        renderer.ensureStartupScene();
 
         root = new FrameLayout(this);
         root.setBackgroundColor(GL_BACKGROUND);
@@ -156,6 +165,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
         Ui.insets(this, GL_BACKGROUND);
         refreshSceneLabels();
         updateTimelineUi();
+        applyState(renderer.state());
     }
 
     @Override
@@ -265,6 +275,23 @@ public class ModelingStudioActivity extends AppCompatActivity {
             if (!isFinishing() && !isDestroyed()) hideGestureHint();
         }, 12000);
 
+        // Current camera view chip (left of the orientation gizmo).
+        viewLabel = Ui.text(this, viewModeLabel(StudioRenderer.VIEW_PERSPECTIVE), 11f, Ui.TEXT_2);
+        viewLabel.setSingleLine(true);
+        viewLabel.setGravity(Gravity.CENTER);
+        viewLabel.setBackground(Ui.rounded(0xCC1B1E23, Ui.dp(this, 12), Ui.BORDER, 1));
+        viewLabel.setPadding(Ui.dp(this, 10), Ui.dp(this, 5), Ui.dp(this, 10), Ui.dp(this, 5));
+        viewLabel.setClickable(true);
+        viewLabel.setContentDescription(Tr.t("studio_view_menu", "Vista de cámara"));
+        viewLabel.setOnClickListener(v -> openViewDialog());
+        FrameLayout.LayoutParams viewLabelLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        float density = getResources().getDisplayMetrics().density;
+        viewLabelLp.topMargin = Math.round(96f * density);
+        viewLabelLp.rightMargin = Math.round((12f + 58f + 8f) * density);
+        root.addView(viewLabel, viewLabelLp);
+
         // Bottom toolbar: view controls.
         LinearLayout toolbar = Ui.row(this);
         toolbar.setBackground(Ui.rounded(0xF224272C, Ui.dp(this, 16), Ui.BORDER, 1));
@@ -272,8 +299,17 @@ public class ModelingStudioActivity extends AppCompatActivity {
         toolbar.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4));
         toolbar.setClickable(true);
 
+        viewButton = Ui.iconButton(this, R.drawable.ic_lumina_view3d,
+                Tr.t("studio_view_menu", "Vista de cámara"), v -> openViewDialog());
+        viewButton.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36)));
+        int viewPad = Ui.dp(this, 8);
+        viewButton.setPadding(viewPad, viewPad, viewPad, viewPad);
+        toolbar.addView(viewButton);
         LinearLayout reset = toolButton(R.drawable.ic_lumina_fit, Tr.t("studio_reset_view", "Centrar vista"), false,
-                v -> queueGl(renderer::resetView));
+                v -> queueStateAction(() -> {
+                    renderer.resetView();
+                    return renderer.state();
+                }, null));
         toolbar.addView(reset);
         gridButton = toolButton(R.drawable.ic_lumina_grid, Tr.t("studio_grid", "Rejilla"), true, null);
         gridButton.setOnClickListener(v -> toggleGrid());
@@ -610,6 +646,8 @@ public class ModelingStudioActivity extends AppCompatActivity {
         animationLoop = state.animationLoop;
         animationPlaying = state.playing;
         keyframeCount = state.keyframeCount;
+        viewMode = state.viewMode;
+        updateViewLabel();
         if (undoButton != null) {
             undoButton.setAlpha(state.undoCount > 0 ? 1f : 0.35f);
             undoButton.setEnabled(state.undoCount > 0);
@@ -645,6 +683,57 @@ public class ModelingStudioActivity extends AppCompatActivity {
         gestureHint.animate().alpha(0f).setDuration(300).withEndAction(() -> {
             if (gestureHint != null) gestureHint.setVisibility(View.GONE);
         }).start();
+    }
+
+    private static String viewModeLabel(int mode) {
+        switch (mode) {
+            case StudioRenderer.VIEW_FRONT:
+                return Tr.t("studio_view_front", "Frente");
+            case StudioRenderer.VIEW_BACK:
+                return Tr.t("studio_view_back", "Atrás");
+            case StudioRenderer.VIEW_RIGHT:
+                return Tr.t("studio_view_right", "Derecha");
+            case StudioRenderer.VIEW_LEFT:
+                return Tr.t("studio_view_left", "Izquierda");
+            case StudioRenderer.VIEW_TOP:
+                return Tr.t("studio_view_top", "Superior");
+            case StudioRenderer.VIEW_BOTTOM:
+                return Tr.t("studio_view_bottom", "Inferior");
+            case StudioRenderer.VIEW_CUSTOM:
+                return Tr.t("studio_view_free", "Libre");
+            default:
+                return Tr.t("studio_view_perspective", "Perspectiva");
+        }
+    }
+
+    private void updateViewLabel() {
+        String label = viewModeLabel(viewMode);
+        if (viewLabel != null) viewLabel.setText(label);
+        if (viewButton != null) {
+            viewButton.setContentDescription(Tr.t("studio_view_menu", "Vista de cámara") + ": " + label);
+        }
+    }
+
+    private void openViewDialog() {
+        final int[] modes = {
+                StudioRenderer.VIEW_PERSPECTIVE,
+                StudioRenderer.VIEW_FRONT,
+                StudioRenderer.VIEW_BACK,
+                StudioRenderer.VIEW_RIGHT,
+                StudioRenderer.VIEW_LEFT,
+                StudioRenderer.VIEW_TOP,
+                StudioRenderer.VIEW_BOTTOM
+        };
+        final String[] labels = new String[modes.length];
+        for (int i = 0; i < modes.length; i++) labels[i] = viewModeLabel(modes[i]);
+        Dialogs.choose(this, Tr.t("studio_view_title", "Vista de cámara"), labels, index -> {
+            if (index < 0 || index >= modes.length) return;
+            final int mode = modes[index];
+            queueStateAction(() -> {
+                renderer.setViewMode(mode);
+                return renderer.state();
+            }, null);
+        });
     }
 
     private void toast(String message) {
@@ -897,6 +986,7 @@ public class ModelingStudioActivity extends AppCompatActivity {
             public void onAdd(StudioPrimitive primitive, String title) {
                 queueStateAction(() -> {
                     renderer.addPrimitive(primitive);
+                    renderer.focusSelected();
                     return renderer.state();
                 }, null);
                 hideGestureHint();
@@ -1483,19 +1573,45 @@ public class ModelingStudioActivity extends AppCompatActivity {
                     new Thread(() -> {
                         try {
                             final StudioObject imported = StudioImport.importObj(file);
+                            normalizeImported(imported);
+                            // Build normals and the interleaved solid buffer off the GL thread.
+                            if (imported != null && imported.mesh != null) imported.mesh.solidGeometry();
                             runOnUiThread(() -> {
                                 if (isFinishing() || isDestroyed()) return;
-                                queueStateAction(() -> renderer.addObject(imported),
-                                        Tr.t("studio_imported", "Modelo OBJ importado"));
+                                queueStateAction(() -> {
+                                    StudioRenderer.State state = renderer.addObject(imported);
+                                    renderer.focusSelected();
+                                    return renderer.state();
+                                }, Tr.t("studio_imported", "Modelo OBJ importado"));
                             });
-                        } catch (Throwable ignored) {
+                        } catch (Throwable error) {
+                            final String detail = error.getMessage();
                             runOnUiThread(() -> {
                                 if (isFinishing() || isDestroyed()) return;
-                                toast(Tr.t("studio_import_error", "No se pudo importar el OBJ"));
+                                String base = Tr.t("studio_import_error", "No se pudo importar el OBJ");
+                                toast(detail == null || detail.isEmpty() ? base : base + ": " + detail);
                             });
                         }
                     }, "studio-obj-import").start();
                 });
+    }
+
+    /** Centres and scales an imported mesh to a friendly studio size (2 units, resting on the floor). */
+    private static void normalizeImported(StudioObject object) {
+        if (object == null || object.mesh == null) return;
+        float[] b = object.mesh.bounds();
+        float width = b[3] - b[0];
+        float height = b[4] - b[1];
+        float depth = b[5] - b[2];
+        float max = Math.max(width, Math.max(height, depth));
+        if (!Float.isFinite(max) || max <= 1e-6f) return;
+        float scale = 2f / max;
+        object.sx = scale;
+        object.sy = scale;
+        object.sz = scale;
+        object.x = -((b[0] + b[3]) * 0.5f) * scale;
+        object.y = -b[1] * scale;
+        object.z = -((b[2] + b[5]) * 0.5f) * scale;
     }
 
     private void promptExport() {
@@ -1898,14 +2014,30 @@ public class ModelingStudioActivity extends AppCompatActivity {
                 touchMoved = false;
                 transformHistoryRecorded = false;
                 if (tap) {
-                    if (editing) pickElementAt(downX, downY);
-                    else pickAt(downX, downY);
+                    if (hitsOrientationGizmo(downX, downY)) {
+                        openViewDialog();
+                    } else if (editing) {
+                        pickElementAt(downX, downY);
+                    } else {
+                        pickAt(downX, downY);
+                    }
                 }
                 return true;
 
             default:
                 return true;
         }
+    }
+
+    private boolean hitsOrientationGizmo(float x, float y) {
+        if (glView == null) return false;
+        int w = Math.max(1, glView.getWidth());
+        int h = Math.max(1, glView.getHeight());
+        float density = getResources().getDisplayMetrics().density;
+        int[] rect = StudioRenderer.orientationGizmoScreenRect(w, h, density);
+        float slop = Ui.dp(this, 10);
+        return x >= rect[0] - slop && x <= rect[2] + slop
+                && y >= rect[1] - slop && y <= rect[3] + slop;
     }
 
     private static float pointerSpan(MotionEvent e) {

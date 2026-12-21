@@ -981,12 +981,18 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             setBarSelected(mode2DBtn, twoD);
             setBarSelected(mode25DBtn, twoFive);
             setBarSelected(mode3DBtn, threeD);
-            mode25DBtn.setAlpha(is3d ? 1f : 0.4f);
-            mode3DBtn.setAlpha(is3d ? 1f : 0.4f);
+            // 2.5D / 3D stay tappable in 2D scenes: the editor offers to convert or create a 3D scene.
+            mode25DBtn.setAlpha(1f);
+            mode3DBtn.setAlpha(1f);
         });
     }
 
     private void setEditorLayer(boolean twoD) {
+        applyEditorLayer(twoD, true);
+    }
+
+    private void applyEditorLayer(boolean twoD, boolean allowOffer) {
+        if (!Bridge.ready()) return;
         Bridge.query(() -> {
             LibgdxEditor e = Bridge.editor();
             if (e == null) return null;
@@ -999,7 +1005,11 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             return 1;
         }, result -> {
             if (result == null) return;
-            if (result == 0) Ui.toast(activity, Tr.t("ui_scene_2d_only", "Esta escena es 2D"));
+            if (result == 0) {
+                if (allowOffer) offer3DConversion(activity, () -> applyEditorLayer(twoD, false));
+                else Ui.toast(activity, Tr.t("ui_scene_2d_only", "Esta escena es 2D"));
+                return;
+            }
             refreshModeButtons();
             refresh3DButtons();
         });
@@ -1007,9 +1017,16 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
 
     /** 2.5D = straight-on orthographic 3D view; 3D = perspective 3D world. */
     private void setEditorView(int view) {
+        applyEditorView(view, true);
+    }
+
+    private void applyEditorView(int view, boolean allowOffer) {
+        if (!Bridge.ready()) return;
         Bridge.query(() -> {
             LibgdxEditor e = Bridge.editor();
-            if (e == null || e.get3D() == null) return 0;
+            if (e == null) return null;
+            if (!e.is3DScene() && !e.is25DScene()) return 2;
+            if (e.get3D() == null) return 0;
             com.lumina.engine.editor.three.Editor3D v = e.get3D();
             v.setEdit2D(false);
             if (view == 25) {
@@ -1021,12 +1038,128 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
             }
             return 1;
         }, ok -> {
-            if (ok == null || ok == 0) {
-                Ui.toast(activity, Tr.t("ui_scene_2d_only", "Esta escena es 2D"));
+            if (ok == null) return;
+            if (ok == 2) {
+                if (allowOffer) offer3DConversion(activity, () -> applyEditorView(view, false));
+                else Ui.toast(activity, Tr.t("ui_scene_2d_only", "Esta escena es 2D"));
+                return;
+            }
+            if (ok == 0) {
+                Ui.toast(activity, Tr.t("ui_scene_3d_unavailable", "No se pudo abrir la vista 3D"));
                 return;
             }
             refreshModeButtons();
             refresh3DButtons();
+        });
+    }
+
+    /**
+     * Runs {@code onReady} immediately in a 3D / 2.5D scene. In a 2D scene it offers to convert the
+     * current scene (keeping its 2D elements as a layer) or to create a new 3D scene instead.
+     */
+    public void offer3DForModel(Context c, Runnable onReady) {
+        if (!Bridge.ready()) {
+            Ui.toast(c, Tr.t("ui_editor_not_ready", "The editor is not ready yet"));
+            return;
+        }
+        Bridge.query(() -> {
+            LibgdxEditor e = Bridge.editor();
+            return e != null && (e.is3DScene() || e.is25DScene());
+        }, ok -> {
+            if (ok) {
+                if (onReady != null) onReady.run();
+            } else {
+                offer3DConversion(c, onReady);
+            }
+        });
+    }
+
+    /** Dialog offered when a 3D-only action is requested in a 2D scene. */
+    public void offer3DConversion(Context c, Runnable onConverted) {
+        final Context ctx = c == null ? activity : c;
+        if (activity == null || activity.isFinishing()) return;
+        new AlertDialog.Builder(ctx)
+                .setTitle(Tr.t("ui_convert_to_3d_title", "Convertir a 3D"))
+                .setMessage(Tr.t("ui_convert_to_3d_message",
+                        "Esta escena es 2D. Puedes convertirla a 3D (los elementos 2D se conservan en una capa) o crear una escena 3D nueva."))
+                .setPositiveButton(Tr.t("ui_convert_to_3d_confirm", "Convertir a 3D"),
+                        (d, w) -> convertCurrentSceneTo3D(ctx, onConverted))
+                .setNeutralButton(Tr.t("ui_new_3d_scene", "Nueva escena 3D"),
+                        (d, w) -> newSceneOfType("3D"))
+                .setNegativeButton(Tr.t("cancel", "Cancelar"), null)
+                .show();
+    }
+
+    /** Turns the current 2D scene into a 3D scene and seeds a starter ground/player/camera if needed. */
+    public void convertCurrentSceneTo3D(Context c, Runnable onConverted) {
+        final Context ctx = c == null ? activity : c;
+        if (!Bridge.ready()) {
+            Ui.toast(ctx, Tr.t("ui_editor_not_ready", "The editor is not ready yet"));
+            return;
+        }
+        showBusy(Tr.t("ui_converting_to_3d", "Convirtiendo la escena a 3D…"));
+        Bridge.query(() -> {
+            LibgdxEditor ed = Bridge.editor();
+            if (ed == null) return "El editor no está listo";
+            com.lumina.engine.Helpers.PropertySet<String, Object> cfg = ed.getConfig();
+            if (cfg == null) return Tr.t("ui_convert_to_3d_failed", "No se pudo convertir la escena a 3D");
+            Scene3DSettings.defaults(cfg, "3D");
+            ed.saveConfig();
+            ed.updateConfig();
+            if (!ed.is3DScene() || ed.get3D() == null)
+                return Tr.t("ui_convert_to_3d_failed", "No se pudo convertir la escena a 3D");
+            boolean has3D = false;
+            for (com.badlogic.gdx.scenes.scene2d.Actor a : ed.getActors()) {
+                if (a instanceof com.lumina.engine.editor.items.Editor3DItem) {
+                    has3D = true;
+                    break;
+                }
+            }
+            if (!has3D) {
+                ControlLayer controls = Bridge.controls();
+                if (controls != null) {
+                    controls.actionAdd3D("OBJ3D", "PLANE");
+                    controls.actionAdd3D("OBJ3D", "CAPSULE");
+                    controls.actionAdd3D("CAMERA3D", null);
+                }
+            }
+            ed.selectActor(null);
+            try {
+                ed.getSaveState();
+                ed.getProject().save(ed);
+            } catch (Throwable ignored) {
+            }
+            return "";
+        }, err -> {
+            hideBusy();
+            if (err != null && !err.isEmpty()) {
+                Ui.toast(ctx, err);
+                return;
+            }
+            refreshModeButtons();
+            refresh3DButtons();
+            Ui.toast(ctx, Tr.t("ui_convert_to_3d_done", "Escena convertida a 3D"));
+            if (onConverted != null) onConverted.run();
+        });
+    }
+
+    /** Busy strip shared with model import / scene conversion. */
+    public void showBusy(String message) {
+        Ui.ui(() -> {
+            if (loadingBox == null) return;
+            loadingBar.setProgress(0);
+            loadingText.setText(message == null || message.isEmpty()
+                    ? Tr.t("ui_loading_scene", "Cargando escena…") : message);
+            loadingBox.setVisibility(VISIBLE);
+            loadingBox.bringToFront();
+        });
+    }
+
+    public void hideBusy() {
+        Ui.ui(() -> {
+            if (loadingBox == null) return;
+            loadingBox.setVisibility(GONE);
+            loadingText.setText(Tr.t("ui_loading_scene", "Cargando escena…"));
         });
     }
 

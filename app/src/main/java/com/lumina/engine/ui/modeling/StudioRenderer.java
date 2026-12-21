@@ -174,6 +174,15 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     private static final int EDIT_ACCENT = 0xFF57A0FF;
     private static final int CAGE_COLOR = 0xFF7F95AD;
 
+    public static final int VIEW_PERSPECTIVE = 0;
+    public static final int VIEW_FRONT = 1;
+    public static final int VIEW_BACK = 2;
+    public static final int VIEW_RIGHT = 3;
+    public static final int VIEW_LEFT = 4;
+    public static final int VIEW_TOP = 5;
+    public static final int VIEW_BOTTOM = 6;
+    public static final int VIEW_CUSTOM = -1;
+
     /** Snapshot of the scene selection and mesh edit state, handed back to the UI thread. */
     static final class State {
         final int count;
@@ -194,12 +203,14 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         final boolean animationLoop;
         final boolean playing;
         final int keyframeCount;
+        /** Current preset view direction, or -1 after free orbiting. */
+        final int viewMode;
 
         State(int count, int selectedIndex, StudioPrimitive selectedPrimitive,
               boolean editing, StudioEdit.Element element, int selectedElement, StudioObject selected,
               int undoCount, int redoCount, boolean snapping,
               float animationTime, float animationDuration, boolean animationLoop, boolean playing,
-              int keyframeCount) {
+              int keyframeCount, int viewMode) {
             this.count = count;
             this.selectedIndex = selectedIndex;
             this.selectedPrimitive = selectedPrimitive;
@@ -215,6 +226,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
             this.animationLoop = animationLoop;
             this.playing = playing;
             this.keyframeCount = keyframeCount;
+            this.viewMode = viewMode;
         }
     }
 
@@ -333,6 +345,11 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
     private boolean animationLoop = true;
     private boolean playing = false;
     private boolean capturing = false;
+    private boolean glReady = false;
+    private String lastRenderError = "";
+    private int viewMode = VIEW_PERSPECTIVE;
+    private FloatBuffer orientationGizmoBuffer;
+    private java.util.function.Consumer<String> renderErrorListener;
 
     // ------------------------------------------------------------ called from the UI thread via queueEvent
 
@@ -406,12 +423,104 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         cameraObject.rotZ = 0f;
     }
 
+    /** Adds the default starter cube; only the studio activity calls this (host renderers start empty). */
+    public void ensureStartupScene() {
+        if (!objects.isEmpty()) return;
+        addPrimitive(StudioPrimitive.CUBE);
+        undoStack.clear();
+        redoStack.clear();
+    }
+
+    /** Centres the orbit camera on the selected object (or the origin when nothing is selected). */
+    public void focusSelected() {
+        StudioObject o = selectedObject();
+        if (o == null) {
+            camera.focus(0f, 0.8f, 0f, 2.4f);
+            return;
+        }
+        float[] b = objectBounds(o);
+        float cx = (b[0] + b[3]) * 0.5f;
+        float cy = (b[1] + b[4]) * 0.5f;
+        float cz = (b[2] + b[5]) * 0.5f;
+        float[] center = o.localToWorld(cx, cy, cz);
+        float lx = (b[3] - b[0]) * Math.abs(o.sx);
+        float ly = (b[4] - b[1]) * Math.abs(o.sy);
+        float lz = (b[5] - b[2]) * Math.abs(o.sz);
+        float radius = (float) Math.sqrt(lx * lx + ly * ly + lz * lz) * 0.5f;
+        if (!Float.isFinite(radius) || radius < 0.05f) radius = 0.5f;
+        camera.focus(center[0], center[1], center[2], radius);
+    }
+
+    private static float[] objectBounds(StudioObject o) {
+        if (o == null || o.primitive == null) return new float[]{-1f, -1f, -1f, 1f, 1f, 1f};
+        if (o.primitive == StudioPrimitive.IMPORTED) {
+            return o.mesh != null ? o.mesh.bounds() : new float[]{-1f, -1f, -1f, 1f, 1f, 1f};
+        }
+        if (o.meshEdited && o.mesh != null) return o.mesh.bounds();
+        return PrimitiveGeometry.bounds(o.primitive, o.text);
+    }
+
+    public int viewMode() {
+        return viewMode;
+    }
+
+    /** Snaps the orbit camera to a named view (front, back, right, left, top, bottom or perspective). */
+    public void setViewMode(int mode) {
+        switch (mode) {
+            case VIEW_FRONT:
+                viewMode = VIEW_FRONT;
+                camera.snapView(0f, 0f);
+                break;
+            case VIEW_BACK:
+                viewMode = VIEW_BACK;
+                camera.snapView((float) Math.PI, 0f);
+                break;
+            case VIEW_RIGHT:
+                viewMode = VIEW_RIGHT;
+                camera.snapView((float) (Math.PI * 0.5), 0f);
+                break;
+            case VIEW_LEFT:
+                viewMode = VIEW_LEFT;
+                camera.snapView((float) (-Math.PI * 0.5), 0f);
+                break;
+            case VIEW_TOP:
+                viewMode = VIEW_TOP;
+                camera.snapView(0f, 1.47f);
+                break;
+            case VIEW_BOTTOM:
+                viewMode = VIEW_BOTTOM;
+                camera.snapView(0f, -1.47f);
+                break;
+            default:
+                viewMode = VIEW_PERSPECTIVE;
+                camera.snapView(0.62f, 0.44f);
+                break;
+        }
+    }
+
     public void resetView() {
         camera.reset();
+        viewMode = VIEW_PERSPECTIVE;
     }
 
     public void orbit(float dxPx, float dyPx) {
         camera.orbit(dxPx, dyPx);
+        viewMode = VIEW_CUSTOM;
+    }
+
+    /** Installs a callback (invoked on the GL thread) when a frame cannot be rendered. */
+    public void setRenderErrorListener(java.util.function.Consumer<String> listener) {
+        renderErrorListener = listener;
+    }
+
+    /** Screen rectangle {left, top, right, bottom} (top-origin pixels) of the GL orientation gizmo. */
+    public static int[] orientationGizmoScreenRect(int w, int h, float density) {
+        float d = Math.max(1f, density);
+        int size = Math.max(24, Math.round(58f * d));
+        int margin = Math.max(4, Math.round(12f * d));
+        int top = Math.min(Math.max(margin, Math.round(Math.max(96f * d, 70f * d + 26f * d))), Math.max(margin, h - size - margin));
+        int left = Math.max(margin, w - size - margin);
+        return new int[]{left, top, left + size, top + size};
     }
 
     public void pan(float dxPx, float dyPx, int viewportHeight) {
@@ -458,7 +567,7 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
                 snapshot,
                 undoStack.size(), redoStack.size(), snapping,
                 animationTime, animationDuration, animationLoop, playing,
-                snapshot == null ? 0 : snapshot.keyframeCount());
+                snapshot == null ? 0 : snapshot.keyframeCount(), viewMode);
     }
 
     // ------------------------------------------------------------ history, snapping, outliner
@@ -1436,12 +1545,14 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     @Override
     public void onSurfaceCreated(GL10 gl, EGLConfig config) {
-        GLES20.glClearColor(0.078f, 0.09f, 0.105f, 1f);
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
-        GLES20.glDepthFunc(GLES20.GL_LEQUAL);
-        GLES20.glDisable(GLES20.GL_CULL_FACE);
+        glReady = false;
+        try {
+            GLES20.glClearColor(0.078f, 0.09f, 0.105f, 1f);
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+            GLES20.glDepthFunc(GLES20.GL_LEQUAL);
+            GLES20.glDisable(GLES20.GL_CULL_FACE);
 
-        solidProgram = buildProgram(SOLID_VS, SOLID_FS);
+            solidProgram = buildProgram(SOLID_VS, SOLID_FS);
         solidMvpUniform = GLES20.glGetUniformLocation(solidProgram, "uMvp");
         solidModelUniform = GLES20.glGetUniformLocation(solidProgram, "uModel");
         solidNormalUniform = GLES20.glGetUniformLocation(solidProgram, "uNormalMat");
@@ -1486,9 +1597,20 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
         wireBuffers.clear();
         highlightBuffers.clear();
         objectBuffers.clear();
-        floorGridBuffer = toBuffer(PrimitiveGeometry.floorGrid());
-        axesBuffer = toBuffer(PrimitiveGeometry.axes());
-        updateLighting();
+            floorGridBuffer = toBuffer(PrimitiveGeometry.floorGrid());
+            axesBuffer = toBuffer(PrimitiveGeometry.axes());
+            updateLighting();
+            glReady = true;
+            lastRenderError = "";
+        } catch (Throwable t) {
+            glReady = false;
+            reportRenderError(t);
+            try {
+                GLES20.glClearColor(0.078f, 0.09f, 0.105f, 1f);
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     @Override
@@ -1500,7 +1622,42 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
 
     @Override
     public void onDrawFrame(GL10 gl) {
-        drawScene(width, height);
+        if (!glReady) {
+            try {
+                GLES20.glClearColor(0.078f, 0.09f, 0.105f, 1f);
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
+        try {
+            drawScene(width, height);
+            lastRenderError = "";
+        } catch (Throwable t) {
+            reportRenderError(t);
+            try {
+                GLES20.glUseProgram(0);
+                GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+                GLES20.glDisable(GLES20.GL_BLEND);
+                GLES20.glClearColor(0.078f, 0.09f, 0.105f, 1f);
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private void reportRenderError(Throwable t) {
+        String detail = t == null ? "render error"
+                : (t.getClass().getSimpleName() + (t.getMessage() == null ? "" : ": " + t.getMessage()));
+        if (detail.equals(lastRenderError)) return;
+        lastRenderError = detail;
+        java.util.function.Consumer<String> listener = renderErrorListener;
+        if (listener != null) {
+            try {
+                listener.accept(detail);
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private void drawScene(int w, int h) {
@@ -1610,7 +1767,54 @@ public final class StudioRenderer implements GLSurfaceView.Renderer {
                 }
             }
         }
+        if (!capturing) drawOrientationGizmo(vw, vh);
         GLES20.glUseProgram(0);
+    }
+
+    /** Small coloured XYZ axis widget in the corner, clickable from the studio activity. */
+    private void drawOrientationGizmo(int vw, int vh) {
+        if (lineProgram == 0) return;
+        float density = pointScale > 0f ? pointScale : 1f;
+        int[] rect = orientationGizmoScreenRect(vw, vh, density);
+        float size = Math.max(1f, rect[2] - rect[0]);
+        float cx = ((rect[0] + rect[2]) * 0.5f / vw) * 2f - 1f;
+        float cy = 1f - ((rect[1] + rect[3]) * 0.5f / vh) * 2f;
+        float halfX = size / vw;
+        float halfY = size / vh;
+        float[][] basis = viewBasis();
+        float[] right = basis[2], up = basis[3];
+        float[][] axes = {{1f, 0f, 0f}, {0f, 1f, 0f}, {0f, 0f, 1f}};
+        int[] posColors = {0xFFF26A6A, 0xFF73E598, 0xFF6FAEFF};
+        int[] negColors = {0xFF7A3434, 0xFF356E48, 0xFF345580};
+        float[] data = new float[72];
+        int p = 0;
+        float len = 0.78f;
+        for (int a = 0; a < 3; a++) {
+            float dx = axes[a][0] * right[0] + axes[a][1] * right[1] + axes[a][2] * right[2];
+            float dy = axes[a][0] * up[0] + axes[a][1] * up[1] + axes[a][2] * up[2];
+            p = putGizmoLine(data, p, cx, cy, cx + dx * halfX * len, cy + dy * halfY * len, posColors[a]);
+            p = putGizmoLine(data, p, cx, cy, cx - dx * halfX * len, cy - dy * halfY * len, negColors[a]);
+        }
+        if (orientationGizmoBuffer == null || orientationGizmoBuffer.capacity() < data.length) {
+            orientationGizmoBuffer = ByteBuffer.allocateDirect(data.length * 4)
+                    .order(ByteOrder.nativeOrder()).asFloatBuffer();
+        }
+        orientationGizmoBuffer.clear();
+        orientationGizmoBuffer.put(data);
+        orientationGizmoBuffer.position(0);
+        GLES20.glUseProgram(lineProgram);
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        drawWireBuffer(orientationGizmoBuffer, lineMvpUniform, Mat4.identity(), 2f);
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+    }
+
+    private static int putGizmoLine(float[] data, int offset, float x1, float y1, float x2, float y2, int rgb) {
+        float r = ((rgb >> 16) & 0xFF) / 255f;
+        float g = ((rgb >> 8) & 0xFF) / 255f;
+        float b = (rgb & 0xFF) / 255f;
+        float[] values = {x1, y1, 0f, r, g, b, x2, y2, 0f, r, g, b};
+        System.arraycopy(values, 0, data, offset, values.length);
+        return offset + values.length;
     }
 
     /**

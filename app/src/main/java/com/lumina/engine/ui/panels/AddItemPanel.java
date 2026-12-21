@@ -289,13 +289,17 @@ public class AddItemPanel implements PanelHost.Panel {
                     String firstLoadError = "";
                     for (String m : ready.values()) {
                         // load each imported model once; actionAdd3D reuses this cache entry
-                        com.lumina.engine.runtime.d3.Assets3D.reload(m);
+                        com.lumina.engine.runtime.d3.Assets3D.refreshIfChanged(m);
                         if (com.lumina.engine.runtime.d3.Assets3D.model(m) == null) {
                             if (firstLoadError.isEmpty()) firstLoadError = com.lumina.engine.runtime.d3.Assets3D.error(m);
                             continue;
                         }
                         Bridge.controls().actionAdd3D("OBJ3D", "MODEL", m);
                         added++;
+                    }
+                    if (added > 0) {
+                        com.lumina.engine.editor.LibgdxEditor addedEditor = Bridge.editor();
+                        if (addedEditor != null && addedEditor.get3D() != null) addedEditor.get3D().focusSelected();
                     }
                     final int count = added;
                     final String loadError = firstLoadError;

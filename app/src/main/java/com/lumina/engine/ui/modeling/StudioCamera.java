@@ -98,6 +98,27 @@ final class StudioCamera {
 
     void setYaw(float value) {
         if (Float.isFinite(value)) yaw = value;
+        updateEye();
+    }
+
+    /** Snaps to a fixed view direction (radians). Pitch is kept just short of the poles. */
+    void snapView(float yawValue, float pitchValue) {
+        if (!Float.isFinite(yawValue) || !Float.isFinite(pitchValue)) return;
+        yaw = yawValue;
+        pitch = Math.max(-1.47f, Math.min(1.47f, pitchValue));
+        updateEye();
+    }
+
+    /** Frames a point with the given world-space radius. */
+    void focus(float tx, float ty, float tz, float radius) {
+        if (!Float.isFinite(tx) || !Float.isFinite(ty) || !Float.isFinite(tz)) return;
+        targetX = tx;
+        targetY = ty;
+        targetZ = tz;
+        if (Float.isFinite(radius) && radius > 0f) {
+            distance = Math.max(2.2f, Math.min(MAX_DISTANCE, radius * 2.8f));
+        }
+        updateEye();
     }
 
     float pitch() {

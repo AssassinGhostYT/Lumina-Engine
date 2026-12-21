@@ -704,8 +704,8 @@ public class Editor3D {
 		Gdx.gl.glDepthMask(false);
 		shapes.begin(ShapeRenderer.ShapeType.Line);
 		for (int i = -n; i <= n; i++) {
-			float a = i % 5 == 0 ? 0.35f : 0.16f;
-			shapes.setColor(0.7f, 0.72f, 0.78f, a);
+			float a = i % 5 == 0 ? 0.5f : 0.24f;
+			shapes.setColor(0.82f, 0.85f, 0.92f, a);
 			shapes.line(cx + i * step, 0, cz - n * step, cx + i * step, 0, cz + n * step);
 			shapes.line(cx - n * step, 0, cz + i * step, cx + n * step, 0, cz + i * step);
 		}

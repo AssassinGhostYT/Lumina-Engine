@@ -887,14 +887,14 @@ public class ControlLayer extends Table {
 			ps.put("y",String.valueOf(y));
 			if(!"CAMERA3D".equals(kind)) ps.put("z",String.valueOf(com.badlogic.gdx.math.MathUtils.round(p.z*100)/100f));
 			item.update();
-			// A raw model can be authored in cm / mm and arrive hundreds of meters wide: fit it to a usable size once
-			// (proportionally) instead of dropping an enormous object in the scene.
+			// A raw model can be authored in cm / mm and arrive hundreds of meters wide (or in different units and
+			// be a few centimetres): fit it proportionally to a usable size once when it is added to the scene.
 			if(model != null && "MODEL".equals(preset) && item.obj != null){
 				com.badlogic.gdx.math.collision.BoundingBox bb = item.obj.localBounds();
 				com.badlogic.gdx.math.Vector3 dims = bb.getDimensions(new com.badlogic.gdx.math.Vector3());
 				float max = Math.max(dims.x, Math.max(dims.y, dims.z));
-				if(max > 20f){
-					float k = 4f / max;
+				if(Float.isFinite(max) && max > 0f && (max > 20f || max < 0.05f)){
+					float k = (max > 20f ? 4f : 2f) / max;
 					ps.put("Scale X", String.valueOf(roundScale(ps.getFloat("Scale X") * k)));
 					ps.put("Scale Y", String.valueOf(roundScale(ps.getFloat("Scale Y") * k)));
 					ps.put("Scale Z", String.valueOf(roundScale(ps.getFloat("Scale Z") * k)));

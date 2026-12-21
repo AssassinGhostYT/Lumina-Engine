@@ -236,8 +236,8 @@ final class PrimitiveGeometry {
     /** Floor grid lines on the XZ plane (center lines are skipped: the axes cover them). */
     static float[] floorGrid() {
         WireBuilder b = new WireBuilder();
-        int minor = 0xFF272D35;
-        int major = 0xFF363E49;
+        int minor = 0xFF3A4552;
+        int major = 0xFF5C6E84;
         for (int i = -GRID_HALF; i <= GRID_HALF; i++) {
             if (i == 0) continue;
             int color = (i % 5 == 0) ? major : minor;
@@ -252,13 +252,20 @@ final class PrimitiveGeometry {
         WireBuilder b = new WireBuilder();
         float g = GRID_HALF;
         // X axis: dim toward the back, bright toward the front.
-        b.line(-g, 0f, 0f, 0f, 0f, 0f, 0xFF6E3030);
-        b.line(0f, 0f, 0f, g, 0f, 0f, 0xFFE05A5A);
+        b.line(-g, 0f, 0f, 0f, 0f, 0f, 0xFF8A4040);
+        b.line(0f, 0f, 0f, g, 0f, 0f, 0xFFF26A6A);
         // Z axis.
-        b.line(0f, 0f, -g, 0f, 0f, 0f, 0xFF2B4670);
-        b.line(0f, 0f, 0f, 0f, 0f, g, 0xFF4F8FE0);
+        b.line(0f, 0f, -g, 0f, 0f, 0f, 0xFF3B5E96);
+        b.line(0f, 0f, 0f, 0f, 0f, g, 0xFF6FAEFF);
         // Y axis goes up from the floor.
-        b.line(0f, 0f, 0f, 0f, 6f, 0f, 0xFF5FC97E);
+        b.line(0f, 0f, 0f, 0f, 6f, 0f, 0xFF73E598);
+        // Small cross ticks at the positive axis ends so the directions read at a glance.
+        b.line(g - 0.45f, 0f, 0f, g, 0.45f, 0f, 0xFFF26A6A);
+        b.line(g - 0.45f, 0f, 0f, g, -0.45f, 0f, 0xFFF26A6A);
+        b.line(0f, 0f, g - 0.45f, 0f, 0.45f, g, 0xFF6FAEFF);
+        b.line(0f, 0f, g - 0.45f, 0f, -0.45f, g, 0xFF6FAEFF);
+        b.line(-0.45f, 5.55f, 0f, 0f, 6f, 0f, 0xFF73E598);
+        b.line(0.45f, 5.55f, 0f, 0f, 6f, 0f, 0xFF73E598);
         return b.toArray();
     }
 

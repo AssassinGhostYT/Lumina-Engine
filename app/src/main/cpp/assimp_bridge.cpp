@@ -41,13 +41,15 @@ Java_com_lumina_engine_runtime_d3_ModelImporter_nativeConvert(JNIEnv *env, jclas
         importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
         importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_READ_ALL_GEOMETRY_LAYERS, true);
 
+        // aiProcess_CalcTangentSpace is omitted on purpose: gdx-gltf derives tangents for normal-mapped
+        // materials at load time, and generating them here doubles the per-vertex native storage.
+        // aiProcess_JoinIdenticalVertices and aiProcess_ImproveCacheLocality are omitted as well: their
+        // extra vertex/index copies raise the native peak memory on large imports without being needed
+        // for the exported GLB (indices are already triangulated).
         const unsigned int flags =
                 aiProcess_Triangulate |
                 aiProcess_GenSmoothNormals |
-                aiProcess_CalcTangentSpace |
-                aiProcess_JoinIdenticalVertices |
                 aiProcess_LimitBoneWeights |
-                aiProcess_ImproveCacheLocality |
                 aiProcess_RemoveRedundantMaterials |
                 aiProcess_FindInvalidData |
                 aiProcess_ValidateDataStructure |

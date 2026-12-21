@@ -10,8 +10,6 @@ import com.badlogic.gdx.utils.ObjectMap;
 
 import java.io.File;
 
-import net.mgsx.gltf.loaders.glb.GLBLoader;
-import net.mgsx.gltf.loaders.gltf.GLTFLoader;
 import net.mgsx.gltf.scene3d.scene.SceneAsset;
 
 /**
@@ -27,6 +25,10 @@ public final class Assets3D {
 	private static final ObjectMap<String, SceneAsset> MODELS = new ObjectMap<String, SceneAsset>();
 	private static final ObjectMap<String, Texture> TEXTURES = new ObjectMap<String, Texture>();
 	private static final ObjectMap<String, String> ERRORS = new ObjectMap<String, String>();
+	/** Last observed source stamp per cache key, used to reload only when the file really changed. */
+	private static final ObjectMap<String, String> STAMPS = new ObjectMap<String, String>();
+	/** Assets replaced by a newer file version: kept alive for instances that still reference them. */
+	private static final Array<SceneAsset> RETIRED = new Array<SceneAsset>();
 	/** Folder of the project (set by the scene / the editor). */
 	public static String projectPath = "";
 
@@ -57,6 +59,7 @@ public final class Assets3D {
 		if (path == null || path.length() == 0) return null;
 		// cached per project: two projects (or an example and a game) may have different files with the same name
 		final String k = cacheKey(path);
+		STAMPS.put(k, fileStamp(path));
 		SceneAsset a = MODELS.get(k);
 		if (a != null) return a;
 		if (ERRORS.containsKey(k)) return null;
@@ -122,15 +125,31 @@ public final class Assets3D {
 					String conversion = ModelImporter.lastError();
 					if (conversion != null && conversion.length() > 0) error += "; Assimp fallback: " + conversion;
 				}
+				if (error.contains("texCoord") || error.contains("normal map")) {
+					error += " (el mapa de normales usa coordenadas UV no validas)";
+				}
 			}
 			ERRORS.put(k, modelError(path, f, error));
 			return null;
 		}
 	}
 
+	/**
+	 * Loads a GLB / GLTF with {@link GltfCompactLoader}: textures are decoded one at a time (no retained pixmaps)
+	 * and the GLB BIN chunk is mapped instead of copied, keeping heavy models inside the mobile memory budget.
+	 */
 	private static SceneAsset loadGltf(FileHandle file) {
-		if ("glb".equalsIgnoreCase(file.extension())) return new GLBLoader().load(file, true);
-		return new GLTFLoader().load(file, true);
+		SceneAsset asset = new GltfCompactLoader().load(file);
+		if (asset != null && asset.pixmaps != null) {
+			for (Pixmap pixmap : asset.pixmaps) {
+				try {
+					if (pixmap != null) pixmap.dispose();
+				} catch (Throwable ignored) {
+				}
+			}
+			asset.pixmaps.clear();
+		}
+		return asset;
 	}
 
 	private static String modelError(String path, FileHandle file, String error) {
@@ -156,6 +175,76 @@ public final class Assets3D {
 
 	private static String cacheKey(String path) {
 		return (projectPath == null ? "" : projectPath) + "|" + path;
+	}
+
+	/** Lightweight source stamp (size + modification time) of the model and its converted siblings. */
+	private static String fileStamp(String path) {
+		if (path == null || path.length() == 0) return "missing";
+		FileHandle f = file(path, "models");
+		File source = f == null ? null : f.file();
+		if (source == null || !source.isFile()) {
+			File absolute = new File(path);
+			if (absolute.isFile()) source = absolute;
+		}
+		if (source == null || !source.isFile()) return "missing";
+		StringBuilder stamp = new StringBuilder();
+		appendStamp(stamp, source);
+		File parent = source.getParentFile();
+		String name = source.getName();
+		int dot = name.lastIndexOf('.');
+		String base = dot > 0 ? name.substring(0, dot) : name;
+		if (parent != null) {
+			appendStamp(stamp, new File(parent, base + ".glb"));
+			appendStamp(stamp, new File(parent, base + ".assimp.glb"));
+		}
+		return stamp.toString();
+	}
+
+	private static void appendStamp(StringBuilder out, File file) {
+		if (file == null || !file.isFile()) return;
+		out.append(file.getName()).append(':').append(file.length()).append(':')
+				.append(file.lastModified()).append('|');
+	}
+
+	/**
+	 * Prepares a model for adding to a scene without touching healthy cached assets. If the file is unchanged
+	 * the cached asset is reused; if it changed (or failed before and was replaced) the cache entry is refreshed
+	 * so the next {@link #model} call loads the new version. Old assets stay alive while existing scene
+	 * instances still use them.
+	 */
+	public static void refreshIfChanged(String path) {
+		if (path == null || path.length() == 0) return;
+		final String k = cacheKey(path);
+		final String stamp = fileStamp(path);
+		String previous = STAMPS.get(k);
+		STAMPS.put(k, stamp);
+		if (previous == null) {
+			// First observation: keep any asset already cached by a preview, but allow a retry after errors.
+			if (ERRORS.containsKey(k)) ERRORS.remove(k);
+			return;
+		}
+		if (previous.equals(stamp)) return;
+		SceneAsset old = MODELS.remove(k);
+		ERRORS.remove(k);
+		if (old != null) RETIRED.add(old);
+	}
+
+	public static void refreshIfChanged(File file) {
+		if (file != null) refreshIfChanged(file.getAbsolutePath());
+	}
+
+	private static void retire(SceneAsset asset) {
+		if (asset != null) RETIRED.add(asset);
+	}
+
+	private static void disposeRetired() {
+		for (SceneAsset a : RETIRED) {
+			try {
+				a.dispose();
+			} catch (Throwable ignored) {
+			}
+		}
+		RETIRED.clear();
 	}
 
 	/**
@@ -324,6 +413,8 @@ public final class Assets3D {
 		MODELS.clear();
 		TEXTURES.clear();
 		ERRORS.clear();
+		STAMPS.clear();
+		RETIRED.clear();
 		Shapes3D.forgetGL();
 		Water3D.forgetGL();
 		Outline3D.OutlineShader.program = null;
@@ -347,17 +438,17 @@ public final class Assets3D {
 		MODELS.clear();
 		TEXTURES.clear();
 		ERRORS.clear();
+		STAMPS.clear();
+		disposeRetired();
 	}
 
-	/** Forgets one model (the file changed). */
+	/** Forgets one model so the next access loads the current file (live instances stay valid). */
 	public static void reload(String path) {
-		SceneAsset a = MODELS.remove(cacheKey(path));
-		ERRORS.remove(cacheKey(path));
-		if (a != null) {
-			try {
-				a.dispose();
-			} catch (Throwable ignored) {
-			}
-		}
+		if (path == null) return;
+		String k = cacheKey(path);
+		SceneAsset a = MODELS.remove(k);
+		ERRORS.remove(k);
+		STAMPS.remove(k);
+		retire(a);
 	}
 }

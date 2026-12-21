@@ -39,6 +39,14 @@ public final class ModelImporter {
     private static final long HEAVY_GLTF_TRIANGLES = 150000L;
     private static final long HEAVY_IMAGE_BYTES = 2L * 1024L * 1024L;
     private static final long HEAVY_IMAGE_TOTAL_BYTES = 4L * 1024L * 1024L;
+    /**
+     * Native Assimp pre-optimization keeps the whole scene in native memory before writing a GLB. Moderately
+     * large models (for example ~400k triangles with ~20 MB of textures) load directly through the streaming
+     * gdx-gltf loader with far less peak memory than the native pass, so only very dense meshes take the native
+     * route.
+     */
+    private static final long NATIVE_OPT_TRIANGLES = 700000L;
+    private static final long NATIVE_OPT_VERTICES = 1500000L;
     private static boolean loaded;
     private static boolean loadTried;
     private static String loadError = "";
@@ -253,6 +261,7 @@ public final class ModelImporter {
     public static File optimizedGltf(File source) {
         if (source == null || !source.isFile() || !ModelFormats.isGltf(source.getName())) return source;
         if (!isHeavyGltf(source)) return source;
+        if (!needsNativeOptimization(source)) return source;
         LAST_ERROR.set("");
         try {
             File out = new File(parent(source), baseName(source.getName()) + ".assimp.glb");
@@ -262,6 +271,69 @@ public final class ModelImporter {
             LAST_ERROR.set(String.valueOf(t));
             return source;
         }
+    }
+
+    /**
+     * True only when a model is dense enough that the native Assimp pre-pass (which holds the full scene in
+     * native memory) is still worth its peak cost. Moderate models (up to 700k triangles / 1.5M vertices) load
+     * directly with the streaming gdx-gltf loader instead. Unreadable headers return false so the normal
+     * loader reports the real error.
+     */
+    static boolean needsNativeOptimization(File source) {
+        if (source == null || !source.isFile() || !ModelFormats.isGltf(source.getName())) return false;
+        if (source.getName().toLowerCase(Locale.ROOT).endsWith(".assimp.glb")) return false;
+        String json = ModelFormats.readJson(new FileHandle(source));
+        if (json == null || json.isEmpty()) return false;
+        try {
+            JsonElement parsed = JsonParser.parseString(json);
+            if (parsed == null || !parsed.isJsonObject()) return false;
+            JsonObject root = parsed.getAsJsonObject();
+            JsonArray accessors = array(root, "accessors");
+            JsonArray meshes = array(root, "meshes");
+            long triangles = 0;
+            long vertices = 0;
+            if (meshes != null) {
+                for (JsonElement meshEl : meshes) {
+                    if (meshEl == null || !meshEl.isJsonObject()) continue;
+                    JsonArray prims = array(meshEl.getAsJsonObject(), "primitives");
+                    if (prims == null) continue;
+                    for (JsonElement primEl : prims) {
+                        if (primEl == null || !primEl.isJsonObject()) continue;
+                        JsonObject prim = primEl.getAsJsonObject();
+                        int mode = 4;
+                        if (prim.has("mode") && prim.get("mode").isJsonPrimitive()) {
+                            try { mode = prim.get("mode").getAsInt(); } catch (Throwable ignored) { }
+                        }
+                        long vertexCount = -1;
+                        if (prim.has("attributes") && prim.get("attributes").isJsonObject()) {
+                            JsonObject attrs = prim.getAsJsonObject("attributes");
+                            if (attrs.has("POSITION") && attrs.get("POSITION").isJsonPrimitive()) {
+                                try { vertexCount = accessorCount(accessors, attrs.get("POSITION").getAsInt()); }
+                                catch (Throwable ignored) { vertexCount = -1; }
+                            }
+                        }
+                        if (vertexCount > 0) {
+                            vertices += vertexCount;
+                            if (vertices > NATIVE_OPT_VERTICES) return true;
+                        }
+                        long count = -1;
+                        if (prim.has("indices") && prim.get("indices").isJsonPrimitive()) {
+                            try { count = accessorCount(accessors, prim.get("indices").getAsInt()); }
+                            catch (Throwable ignored) { count = -1; }
+                        } else if (vertexCount > 0) {
+                            count = vertexCount;
+                        }
+                        if (count <= 0) continue;
+                        if (mode == 4) triangles += count / 3;
+                        else if (mode == 5 || mode == 6) triangles += Math.max(0, count - 2);
+                        if (triangles > NATIVE_OPT_TRIANGLES) return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+        return false;
     }
 
     /**

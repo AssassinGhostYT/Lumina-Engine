@@ -6,20 +6,28 @@ import com.badlogic.gdx.utils.JsonReader;
 import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.JsonWriter;
 
+import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.net.URLDecoder;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 /**
- * Repairs GLB files that gdx-gltf rejects, without touching the original file:
+ * Repairs GLB files that gdx-gltf / Assimp reject, without touching the original file:
  *
  * <ul>
+ *   <li>Materials whose texture info uses an invalid {@code texCoord} (exporters write {@code -1}, a string or
+ *       an out-of-range index). Assimp refuses the JSON with "texCoord was not of type uint" and gdx-gltf looks
+ *       for UV set -1. The value is normalized to the default UV set 0; transforms stored inside
+ *       {@code KHR_texture_transform} are included.</li>
+ *   <li>Normal maps attached to materials whose primitives do not carry the requested UV set. gdx-gltf throws
+ *       "UVs not found for normal map" at load time, so the unusable normal map is removed from that material
+ *       (base color and other maps stay untouched).</li>
  *   <li>Images stored with a {@code uri} (an external PNG/JPG next to the GLB or a data: URI) instead of a
  *       {@code bufferView}. gdx-gltf's GLB loader throws "GLB image should have bufferView" for them, while the
  *       glTF spec only allows that in a .gltf package. The image bytes are packed into the BIN chunk.</li>
@@ -27,13 +35,19 @@ import java.util.Locale;
  *       files with "inverseBindMatrices[4] fourth row must be [0, 0, 0, 1]"; the row is normalized.</li>
  * </ul>
  *
- * The repaired copy is cached under the app files ("cache/gltf"), so the models folder stays clean and
- * the original file is never modified. Returns null when the file needs no fix.
+ * <p>JSON-only repairs stream the original BIN chunk straight to the cached copy, so even a 100 MB model is
+ * never copied twice in memory. The repaired copy is cached under the app files ("cache/gltf"), so the models
+ * folder stays clean. Returns null when the file needs no fix.</p>
  */
 final class GlbFixer {
     private static final int MAGIC = 0x46546C67; // "glTF"
     private static final int CHUNK_JSON = 0x4E4F534A;
     private static final int CHUNK_BIN = 0x004E4942;
+    private static final long MAX_JSON_BYTES = 64L * 1024 * 1024;
+    private static final long MAX_BIN_BYTES = 256L * 1024 * 1024;
+    /** Bump when repair semantics change so previously cached copies are rebuilt. */
+    private static final String CACHE_VERSION = "v3";
+    private static final byte[] EMPTY = new byte[0];
 
     private GlbFixer() {
     }
@@ -41,16 +55,26 @@ final class GlbFixer {
     /** A cached repaired GLB, or null when the file is already fine / cannot be repaired. */
     static FileHandle repair(FileHandle glb) {
         if (glb == null || !glb.exists() || !"glb".equalsIgnoreCase(glb.extension())) return null;
+        RandomAccessFile raf = null;
         try {
-            byte[] data = glb.readBytes();
-            if (data.length < 20 || leInt(data, 0) != MAGIC || leInt(data, 4) != 2) return null;
-            int length = Math.min(leInt(data, 8), data.length);
-            int jsonOff = -1, jsonLen = 0, binOff = -1, binLen = 0;
-            for (int pos = 12; pos + 8 <= length; ) {
-                int chunkLen = leInt(data, pos);
-                int chunkType = leInt(data, pos + 4);
+            File source = glb.file().getAbsoluteFile();
+            long fileLength = source.length();
+            if (fileLength < 20) return null;
+            raf = new RandomAccessFile(source, "r");
+            byte[] headerBytes = new byte[12];
+            raf.readFully(headerBytes);
+            if (leInt(headerBytes, 0) != MAGIC || leInt(headerBytes, 4) != 2) return null;
+            long declared = leInt(headerBytes, 8) & 0xFFFFFFFFL;
+            long length = Math.min(declared, fileLength);
+            long jsonOff = -1, jsonLen = 0, binOff = -1, binLen = 0;
+            byte[] chunkHeaderBytes = new byte[8];
+            for (long pos = 12; pos + 8 <= length; ) {
+                raf.seek(pos);
+                raf.readFully(chunkHeaderBytes);
+                long chunkLen = leInt(chunkHeaderBytes, 0) & 0xFFFFFFFFL;
+                int chunkType = leInt(chunkHeaderBytes, 4);
                 pos += 8;
-                if (chunkLen < 0 || pos + chunkLen > data.length) break;
+                if (pos + chunkLen > length || pos + chunkLen > fileLength) break;
                 if (chunkType == CHUNK_JSON) {
                     jsonOff = pos;
                     jsonLen = chunkLen;
@@ -60,154 +84,369 @@ final class GlbFixer {
                 }
                 pos += chunkLen;
             }
-            if (jsonOff < 0) return null;
+            if (jsonOff < 0 || jsonLen <= 0 || jsonLen > MAX_JSON_BYTES) return null;
 
-            JsonValue root = new JsonReader().parse(new String(data, jsonOff, jsonLen, StandardCharsets.UTF_8).trim());
-            JsonValue images = root.get("images");
-            JsonValue bufferViews = root.get("bufferViews");
-            if (bufferViews == null || !bufferViews.isArray()) {
-                bufferViews = new JsonValue(JsonValue.ValueType.array);
-                root.addChild("bufferViews", bufferViews);
-            }
-            JsonValue buffers = root.get("buffers");
-            if (buffers == null || !buffers.isArray() || buffers.size == 0) {
-                buffers = new JsonValue(JsonValue.ValueType.array);
-                root.addChild("buffers", buffers);
-                buffers.addChild(new JsonValue(JsonValue.ValueType.object));
-            }
-
-            ByteArrayOutputStream bin = new ByteArrayOutputStream();
-            if (binOff >= 0) bin.write(data, binOff, binLen);
-            File base = glb.file().getAbsoluteFile().getParentFile();
+            byte[] jsonBytes = new byte[(int) jsonLen];
+            raf.seek(jsonOff);
+            raf.readFully(jsonBytes);
+            JsonValue root = new JsonReader().parse(new String(jsonBytes, StandardCharsets.UTF_8).trim());
+            jsonBytes = null;
+            if (root == null || !root.isObject()) return null;
 
             boolean changed = false;
-            // Some "GLB" exporters keep buffer 0 as an external .bin: embed it so the repaired copy is self-contained.
-            if (binOff < 0 && buffers.size > 0) {
+            if (normalizeTexCoords(root)) changed = true;
+
+            JsonValue images = root.get("images");
+            JsonValue bufferViews = root.get("bufferViews");
+            JsonValue buffers = root.get("buffers");
+            boolean hasBuffers = buffers != null && buffers.isArray() && buffers.size > 0;
+
+            boolean needBin = false;
+            boolean externalBuffer = false;
+            if (hasBuffers) {
                 JsonValue buffer0 = buffers.get(0);
                 String buri = buffer0 == null ? null : buffer0.getString("uri", null);
-                byte[] ext = null;
-                if (buri != null && buri.startsWith("data:")) {
-                    int comma = buri.indexOf(',');
-                    if (comma > 5) {
-                        try {
-                            ext = android.util.Base64.decode(buri.substring(comma + 1), android.util.Base64.DEFAULT);
-                        } catch (Throwable ignored) {
-                            ext = null;
-                        }
-                    }
-                } else if (buri != null && buri.length() > 0) {
-                    File target = resolve(base, buri);
-                    if (target != null && target.isFile()) ext = readAll(target);
-                }
-                if (ext != null && ext.length > 0) {
-                    bin.write(ext, 0, ext.length);
-                    changed = true;
-                } else if (buri != null && buri.length() > 0) {
-                    // The geometry buffer is external and was not imported: a GLB needs it in the BIN chunk,
-                    // so there is nothing valid to repair here. Let the original error surface.
-                    return null;
+                if (binOff < 0 && buri != null && buri.length() > 0) {
+                    needBin = true;
+                    externalBuffer = true;
                 }
             }
-
+            boolean imagesNeedEmbed = false;
             if (images != null && images.isArray()) {
                 for (int i = 0; i < images.size; i++) {
                     JsonValue img = images.get(i);
-                    if (img == null || img.get("bufferView") != null) continue;
-                    String uri = img.getString("uri", null);
-                    byte[] bytes = null;
-                    String mime = null;
-                    if (uri != null && uri.startsWith("data:")) {
-                        int comma = uri.indexOf(',');
-                        if (comma > 5) {
-                            String meta = uri.substring(5, comma);
-                            int semi = meta.indexOf(';');
-                            mime = semi >= 0 ? meta.substring(0, semi) : meta;
-                            try {
-                                bytes = android.util.Base64.decode(uri.substring(comma + 1), android.util.Base64.DEFAULT);
-                            } catch (Throwable ignored) {
-                                bytes = null;
+                    if (img != null && img.get("bufferView") == null) {
+                        needBin = true;
+                        imagesNeedEmbed = true;
+                    }
+                }
+            }
+            JsonValue skins = root.get("skins");
+            boolean hasSkins = skins != null && skins.isArray() && skins.size > 0;
+            if (hasSkins) needBin = true;
+
+            // Normal maps are checked after texCoord normalization; primitives without the needed UV set drop them.
+            if (stripUnsupportedNormalMaps(root)) changed = true;
+
+            byte[] bin = null;
+            if (needBin && binOff >= 0 && binLen > 0) {
+                if (binLen > MAX_BIN_BYTES) return null;
+                bin = new byte[(int) binLen];
+                raf.seek(binOff);
+                raf.readFully(bin);
+            }
+
+            boolean binChanged = false;
+            ByteArrayOutputStream binOut = null;
+            File base = source.getParentFile();
+
+            if (needBin) {
+                if (hasSkins && fixInverseBindMatrices(root, bufferViews, bin == null ? EMPTY : bin)) {
+                    binChanged = true;
+                    changed = true;
+                }
+                if (externalBuffer && hasBuffers) {
+                    JsonValue buffer0 = buffers.get(0);
+                    String buri = buffer0 == null ? null : buffer0.getString("uri", null);
+                    byte[] ext = readUriBytes(buri, base);
+                    // The geometry buffer is external and was not imported: a GLB needs it in the BIN chunk,
+                    // so there is nothing valid to repair here. Let the original error surface.
+                    if (ext == null || ext.length == 0) return null;
+                    binOut = newBinOut(bin);
+                    binOut.write(ext, 0, ext.length);
+                    binChanged = true;
+                    changed = true;
+                }
+                if (imagesNeedEmbed && images != null && images.isArray()) {
+                    if (bufferViews == null || !bufferViews.isArray()) {
+                        bufferViews = new JsonValue(JsonValue.ValueType.array);
+                        root.addChild("bufferViews", bufferViews);
+                    }
+                    if (buffers == null || !buffers.isArray() || buffers.size == 0) {
+                        buffers = new JsonValue(JsonValue.ValueType.array);
+                        root.addChild("buffers", buffers);
+                        buffers.addChild(new JsonValue(JsonValue.ValueType.object));
+                        hasBuffers = true;
+                    }
+                    for (int i = 0; i < images.size; i++) {
+                        JsonValue img = images.get(i);
+                        if (img == null || img.get("bufferView") != null) continue;
+                        String uri = img.getString("uri", null);
+                        byte[] bytes = null;
+                        String mime = null;
+                        if (uri != null && uri.startsWith("data:")) {
+                            int comma = uri.indexOf(',');
+                            if (comma > 5) {
+                                String meta = uri.substring(5, comma);
+                                int semi = meta.indexOf(';');
+                                mime = semi >= 0 ? meta.substring(0, semi) : meta;
+                                try {
+                                    bytes = android.util.Base64.decode(uri.substring(comma + 1),
+                                            android.util.Base64.DEFAULT);
+                                } catch (Throwable ignored) {
+                                    bytes = null;
+                                }
+                            }
+                        } else if (uri != null && uri.length() > 0) {
+                            File target = resolve(base, uri);
+                            if (target != null && target.isFile()) {
+                                bytes = readAll(target);
+                                if (bytes != null) mime = mimeOf(target.getName());
                             }
                         }
-                    } else if (uri != null && uri.length() > 0) {
-                        File target = resolve(base, uri);
-                        if (target != null && target.isFile()) {
-                            bytes = readAll(target);
-                            if (bytes != null) mime = mimeOf(target.getName());
+                        if (bytes == null || bytes.length == 0) {
+                            // The texture is not next to the GLB (the user imported only the model): a GLB needs
+                            // every image in the BIN chunk. Embed a 1x1 placeholder so geometry and skin still load.
+                            bytes = placeholderPng();
+                            mime = "image/png";
                         }
+                        if (binOut == null) binOut = newBinOut(bin);
+                        while ((binOut.size() & 3) != 0) binOut.write(0);
+                        int offset = binOut.size();
+                        binOut.write(bytes, 0, bytes.length);
+                        JsonValue bv = new JsonValue(JsonValue.ValueType.object);
+                        bv.addChild("buffer", new JsonValue(0));
+                        bv.addChild("byteOffset", new JsonValue((long) offset));
+                        bv.addChild("byteLength", new JsonValue((long) bytes.length));
+                        bufferViews.addChild(bv);
+                        img.remove("uri");
+                        if (mime != null) {
+                            JsonValue oldMime = img.get("mimeType");
+                            if (oldMime != null) oldMime.set(mime);
+                            else img.addChild("mimeType", new JsonValue(mime));
+                        }
+                        img.addChild("bufferView", new JsonValue((long) (bufferViews.size - 1)));
+                        binChanged = true;
+                        changed = true;
                     }
-                    if (bytes == null || bytes.length == 0) {
-                        // The texture is not next to the GLB (the user imported only the model): a GLB needs every
-                        // image in the BIN chunk. Embed a 1x1 placeholder so the geometry and the skin still load.
-                        bytes = placeholderPng();
-                        mime = "image/png";
-                    }
-                    while ((bin.size() & 3) != 0) bin.write(0);
-                    int offset = bin.size();
-                    bin.write(bytes, 0, bytes.length);
-                    JsonValue bv = new JsonValue(JsonValue.ValueType.object);
-                    bv.addChild("buffer", new JsonValue(0));
-                    bv.addChild("byteOffset", new JsonValue(offset));
-                    bv.addChild("byteLength", new JsonValue(bytes.length));
-                    bufferViews.addChild(bv);
-                    img.remove("uri");
-                    if (mime != null) {
-                        JsonValue oldMime = img.get("mimeType");
-                        if (oldMime != null) oldMime.set(mime);
-                        else img.addChild("mimeType", new JsonValue(mime));
-                    }
-                    img.addChild("bufferView", new JsonValue(bufferViews.size - 1));
-                    changed = true;
                 }
             }
 
-            byte[] binBytes = bin.toByteArray();
-            if (fixInverseBindMatrices(root, bufferViews, binBytes)) changed = true;
             if (!changed) return null;
 
-            
-            JsonValue buffer0 = buffers.get(0);
-            buffer0.remove("uri");
-            JsonValue byteLength = buffer0.get("byteLength");
-            if (byteLength != null) byteLength.set((long) binBytes.length, null);
-            else buffer0.addChild("byteLength", new JsonValue((long) binBytes.length));
-
-            byte[] json = root.toJson(JsonWriter.OutputType.json).getBytes(StandardCharsets.UTF_8);
-            int jsonPad = (json.length + 3) & ~3;
-            int binPad = (binBytes.length + 3) & ~3;
-            boolean hasBin = binBytes.length > 0;
-            int total = 12 + 8 + jsonPad + (hasBin ? 8 + binPad : 0);
-            ByteBuffer out = ByteBuffer.allocate(total).order(ByteOrder.LITTLE_ENDIAN);
-            out.putInt(MAGIC).putInt(2).putInt(total);
-            out.putInt(jsonPad).putInt(CHUNK_JSON).put(json);
-            for (int i = json.length; i < jsonPad; i++) out.put((byte) 0x20);
-            if (hasBin) {
-                out.putInt(binPad).putInt(CHUNK_BIN).put(binBytes);
-                for (int i = binBytes.length; i < binPad; i++) out.put((byte) 0);
+            byte[] binBytes = null;
+            long outputBinLen = 0;
+            if (binChanged) {
+                binBytes = binOut != null ? binOut.toByteArray() : bin;
+                outputBinLen = binBytes == null ? 0 : binBytes.length;
+                if (hasBuffers) {
+                    JsonValue buffer0 = buffers.get(0);
+                    if (buffer0 != null) {
+                        buffer0.remove("uri");
+                        JsonValue byteLength = buffer0.get("byteLength");
+                        if (byteLength != null) byteLength.set(outputBinLen, null);
+                        else buffer0.addChild("byteLength", new JsonValue(outputBinLen));
+                    }
+                }
+            } else if (binOff >= 0 && binLen > 0) {
+                outputBinLen = binLen;
             }
 
-            String hash = Integer.toHexString((glb.file().getAbsolutePath() + "|" + glb.length() + "|" + glb.lastModified()).hashCode());
+            byte[] json = root.toJson(JsonWriter.OutputType.json).getBytes(StandardCharsets.UTF_8);
+            long jsonPad = (json.length + 3L) & ~3L;
+            long binPad = (outputBinLen + 3L) & ~3L;
+            boolean hasBin = outputBinLen > 0;
+            long total = 12 + 8 + jsonPad + (hasBin ? 8 + binPad : 0);
+            if (total > 0x7FFFFFFFL) return null;
+
+            String hash = Integer.toHexString((source.getAbsolutePath() + "|" + glb.length() + "|"
+                    + glb.lastModified() + "|" + CACHE_VERSION).hashCode());
             String name = baseName(glb.name()) + "-" + hash + ".glb";
             File cacheDir = new File(Gdx.files.local("cache").file(), "gltf");
             if (!cacheDir.isDirectory() && !cacheDir.mkdirs()) return null;
             File cache = new File(cacheDir, name);
             cache.delete();
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(cache);
-            try {
-                fos.write(out.array(), 0, total);
-            } finally {
-                fos.close();
+            try (BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(cache), 64 * 1024)) {
+                out.write(intBytes(MAGIC));
+                out.write(intBytes(2));
+                out.write(intBytes((int) total));
+                out.write(intBytes((int) jsonPad));
+                out.write(intBytes(CHUNK_JSON));
+                out.write(json);
+                for (long i = json.length; i < jsonPad; i++) out.write(0x20);
+                if (hasBin) {
+                    out.write(intBytes((int) binPad));
+                    out.write(intBytes(CHUNK_BIN));
+                    if (binChanged) {
+                        out.write(binBytes, 0, binBytes.length);
+                        for (long i = binBytes.length; i < binPad; i++) out.write(0);
+                    } else {
+                        raf.seek(binOff);
+                        long remaining = binLen;
+                        byte[] buffer = new byte[64 * 1024];
+                        while (remaining > 0) {
+                            int read = raf.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                            if (read < 0) throw new java.io.IOException("unexpected end of GLB");
+                            out.write(buffer, 0, read);
+                            remaining -= read;
+                        }
+                        for (long i = binLen; i < binPad; i++) out.write(0);
+                    }
+                }
+            } catch (Throwable t) {
+                cache.delete();
+                throw t;
             }
             return Gdx.files.absolute(cache.getAbsolutePath());
         } catch (Throwable t) {
             return null;
+        } finally {
+            if (raf != null) {
+                try {
+                    raf.close();
+                } catch (Throwable ignored) {
+                }
+            }
         }
+    }
+
+    private static ByteArrayOutputStream newBinOut(byte[] bin) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream((bin == null ? 0 : bin.length) + 64 * 1024);
+        if (bin != null && bin.length > 0) out.write(bin, 0, bin.length);
+        return out;
+    }
+
+    /** Reads a data: URI or a file relative to the GLB. Returns null when it cannot be read. */
+    private static byte[] readUriBytes(String uri, File base) {
+        if (uri == null || uri.length() == 0) return null;
+        if (uri.startsWith("data:")) {
+            int comma = uri.indexOf(',');
+            if (comma > 5) {
+                try {
+                    return android.util.Base64.decode(uri.substring(comma + 1), android.util.Base64.DEFAULT);
+                } catch (Throwable ignored) {
+                    return null;
+                }
+            }
+            return null;
+        }
+        File target = resolve(base, uri);
+        return target != null && target.isFile() ? readAll(target) : null;
+    }
+
+    /** Normalizes invalid {@code texCoord} values (negative, non-integer, string, out of range) to UV set 0. */
+    private static boolean normalizeTexCoords(JsonValue node) {
+        if (node == null) return false;
+        boolean changed = false;
+        if (node.isObject()) {
+            JsonValue texCoord = node.get("texCoord");
+            if (texCoord != null && !isValidTexCoord(texCoord)) {
+                texCoord.set(0L, null);
+                changed = true;
+            }
+        }
+        if (node.isObject() || node.isArray()) {
+            for (JsonValue child = node.child; child != null; child = child.next) {
+                if (normalizeTexCoords(child)) changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static boolean isValidTexCoord(JsonValue value) {
+        double d;
+        try {
+            if (value.isLong()) d = value.asLong();
+            else if (value.isDouble()) d = value.asDouble();
+            else if (value.isString()) d = Double.parseDouble(value.asString().trim());
+            else return false;
+        } catch (Throwable t) {
+            return false;
+        }
+        int i = (int) d;
+        return i == d && i >= 0 && i <= 7;
+    }
+
+    /**
+     * Removes normal maps from materials whose primitives lack the UV set the normal map samples. gdx-gltf throws
+     * "UVs not found for normal map" instead of rendering such a mesh, which made defective assets unloadable.
+     */
+    private static boolean stripUnsupportedNormalMaps(JsonValue root) {
+        JsonValue materials = root.get("materials");
+        JsonValue meshes = root.get("meshes");
+        if (materials == null || !materials.isArray() || meshes == null || !meshes.isArray()) return false;
+        int count = materials.size;
+        long[] uvMasks = new long[count];
+        boolean[] used = new boolean[count];
+        for (JsonValue mesh = meshes.child; mesh != null; mesh = mesh.next) {
+            if (mesh == null || !mesh.isObject()) continue;
+            JsonValue primitives = mesh.get("primitives");
+            if (primitives == null || !primitives.isArray()) continue;
+            for (JsonValue prim = primitives.child; prim != null; prim = prim.next) {
+                if (prim == null || !prim.isObject()) continue;
+                JsonValue matEl = prim.get("material");
+                if (matEl == null || !matEl.isNumber()) continue;
+                int mat = matEl.asInt();
+                if (mat < 0 || mat >= count) continue;
+                long mask = 0L;
+                JsonValue attrs = prim.get("attributes");
+                if (attrs != null && attrs.isObject()) {
+                    for (JsonValue attr = attrs.child; attr != null; attr = attr.next) {
+                        String name = attr.name;
+                        if (name == null || !name.startsWith("TEXCOORD_")) continue;
+                        try {
+                            int set = Integer.parseInt(name.substring(9));
+                            if (set >= 0 && set < 64) mask |= 1L << set;
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+                if (!used[mat]) {
+                    used[mat] = true;
+                    uvMasks[mat] = mask;
+                } else {
+                    uvMasks[mat] &= mask;
+                }
+            }
+        }
+        boolean changed = false;
+        for (int i = 0; i < count; i++) {
+            JsonValue material = materials.get(i);
+            if (material == null || !material.isObject()) continue;
+            JsonValue normal = material.get("normalTexture");
+            if (normal == null || !normal.isObject()) continue;
+            int uv = effectiveTexCoord(normal);
+            if (uv < 0 || (used[i] && (uv >= 64 || (uvMasks[i] & (1L << uv)) == 0L))) {
+                material.remove("normalTexture");
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static int effectiveTexCoord(JsonValue texInfo) {
+        int tc = texCoordOrInvalid(texInfo.get("texCoord"), 0);
+        JsonValue extensions = texInfo.get("extensions");
+        if (extensions != null && extensions.isObject()) {
+            JsonValue transform = extensions.get("KHR_texture_transform");
+            if (transform != null && transform.isObject()) {
+                JsonValue override = transform.get("texCoord");
+                if (override != null) tc = texCoordOrInvalid(override, -1);
+            }
+        }
+        return tc;
+    }
+
+    private static int texCoordOrInvalid(JsonValue value, int missing) {
+        if (value == null) return missing;
+        try {
+            if (value.isNumber()) {
+                double d = value.asDouble();
+                int i = (int) d;
+                return i == d ? i : -1;
+            }
+            if (value.isString()) return Integer.parseInt(value.asString().trim());
+        } catch (Throwable ignored) {
+        }
+        return -1;
     }
 
     /** Normalizes the fourth row of every inverseBindMatrices 4x4 (some exporters write a transposed matrix). */
     private static boolean fixInverseBindMatrices(JsonValue root, JsonValue bufferViews, byte[] bin) {
         JsonValue skins = root.get("skins");
         JsonValue accessors = root.get("accessors");
-        if (skins == null || !skins.isArray() || accessors == null || !accessors.isArray()) return false;
+        if (skins == null || !skins.isArray() || accessors == null || !accessors.isArray()
+                || bufferViews == null || !bufferViews.isArray() || bin == null) return false;
         boolean fixed = false;
         try {
             for (int s = 0; s < skins.size; s++) {
@@ -322,6 +561,10 @@ final class GlbFixer {
                     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC",
                     android.util.Base64.DEFAULT);
         return PLACEHOLDER;
+    }
+
+    private static byte[] intBytes(int value) {
+        return new byte[]{(byte) value, (byte) (value >>> 8), (byte) (value >>> 16), (byte) (value >>> 24)};
     }
 
     private static int leInt(byte[] b, int i) {

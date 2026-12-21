@@ -952,9 +952,8 @@ public class FilesPanel implements PanelHost.Panel {
         TextView info = Ui.text(c, Tr.t("s3_model", "3D model") + " · " + size(f.length()) + "\n" + relative(f), 12.5f, Ui.TEXT_2);
         info.setPadding(0, Ui.dp(c, 8), 0, 0);
         col.addView(info);
-        TextView status = Ui.text(c, "", 12f, 0xFFFF6B6B);
+        TextView status = Ui.text(c, Tr.t("s3_model_preparing", "Preparando vista previa..."), 12f, Ui.TEXT_3);
         status.setPadding(0, Ui.dp(c, 8), 0, 0);
-        status.setVisibility(View.GONE);
         col.addView(status);
         AlertDialog d = new AlertDialog.Builder(c)
                 .setTitle(f.getName())
@@ -964,48 +963,96 @@ public class FilesPanel implements PanelHost.Panel {
                 .setNegativeButton(Tr.t("close", "Close"), null)
                 .create();
         d.show();
-        modelThumb(iv, f, Math.max(Ui.dp(c, 128), px), true, error -> {
-            status.setVisibility(View.VISIBLE);
-            status.setText(Tr.t("s3_model_error", "The model could not be loaded") + ": " + error);
-            iv.setImageTintList(ColorStateList.valueOf(0xFFFF6B6B));
-            iv.setImageResource(R.drawable.ic_lumina_cube);
-        });
+        renderModelPreview(iv, status, c, f, Math.max(Ui.dp(c, 128), px), d);
     }
 
-    private void modelThumb(ImageView iv, File f, int px) {
-        modelThumb(iv, f, px, false, null);
-    }
-
-    private void modelThumb(ImageView iv, File f, int px, boolean retry, java.util.function.Consumer<String> onError) {
-        String key = f.getAbsolutePath() + "@" + f.lastModified() + ":" + px;
+    /** Explicit preview render: pre-convert / optimize on a worker, then render once on the GL thread. */
+    private void renderModelPreview(ImageView iv, TextView status, Context c, File f, int px, AlertDialog dialog) {
+        final String key = thumbKey(f, px);
         iv.setTag(key);
-        Bitmap b = MODEL_THUMBS.get(key);
-        if (b != null) {
+        Bitmap cached = MODEL_THUMBS.get(key);
+        if (cached != null) {
             iv.setImageTintList(null);
-            iv.setImageBitmap(b);
+            iv.setImageBitmap(cached);
+            status.setVisibility(View.GONE);
             return;
         }
-        if (!Bridge.ready()) return;
-        if (!MODEL_LOADING.add(key)) return;
+        if (!Bridge.ready()) {
+            showPreviewError(iv, status, Tr.t("ui_editor_not_ready", "The editor is not ready yet"), dialog);
+            return;
+        }
         final String project = projectPath;
         final String path = modelPath(f);
-        Bridge.query(() -> ModelPreviewGl.renderResult(project, path, px, 0xFF101214, retry), result -> {
-            MODEL_LOADING.remove(key);
-            if (result == null || result.pixels == null) {
-                if (onError != null) onError.accept(result == null ? "unknown error" : result.error);
-                return;
-            }
+        new Thread(() -> {
+            String prepError = null;
             try {
-                Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
-                bm.setPixels(result.pixels, 0, px, 0, 0, px, px);
-                MODEL_THUMBS.put(key, bm);
-                if (key.equals(iv.getTag())) {
-                    iv.setImageTintList(null);
-                    iv.setImageBitmap(bm);
+                File source = f;
+                if (com.lumina.engine.runtime.d3.ModelImporter.isRaw(source)) {
+                    File glb = com.lumina.engine.runtime.d3.ModelImporter.convert(source);
+                    if (glb == null) prepError = com.lumina.engine.runtime.d3.ModelImporter.lastError();
+                } else if (com.lumina.engine.runtime.d3.ModelFormats.isGltf(source.getName())) {
+                    com.lumina.engine.runtime.d3.ModelImporter.optimizedGltf(source);
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                prepError = String.valueOf(t);
             }
-        });
+            final String err = prepError;
+            Ui.ui(() -> {
+                if (dialog != null && !dialog.isShowing()) return;
+                if (err != null && !err.isEmpty()) {
+                    showPreviewError(iv, status, err, dialog);
+                    return;
+                }
+                if (!MODEL_LOADING.add(key)) return;
+                Bridge.query(() -> ModelPreviewGl.renderResult(project, path, px, 0xFF101214, true), result -> {
+                    MODEL_LOADING.remove(key);
+                    if (dialog != null && !dialog.isShowing()) return;
+                    if (result == null || result.pixels == null) {
+                        showPreviewError(iv, status, result == null ? "unknown error" : result.error, dialog);
+                        return;
+                    }
+                    try {
+                        Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+                        bm.setPixels(result.pixels, 0, px, 0, 0, px, px);
+                        MODEL_THUMBS.put(key, bm);
+                        iv.setImageTintList(null);
+                        iv.setImageBitmap(bm);
+                        status.setVisibility(View.GONE);
+                    } catch (Throwable ignored) {
+                        showPreviewError(iv, status, result.error, dialog);
+                    }
+                });
+            });
+        }, "lumina-model-preview").start();
+    }
+
+    private void showPreviewError(ImageView iv, TextView status, String detail, AlertDialog dialog) {
+        if (dialog != null && !dialog.isShowing()) return;
+        if (status != null) {
+            status.setVisibility(View.VISIBLE);
+            status.setTextColor(0xFFFF6B6B);
+            String base = Tr.t("s3_model_error", "The model could not be loaded");
+            status.setText(base + (detail == null || detail.isEmpty() ? "" : ": " + detail));
+        }
+        if (iv != null) {
+            iv.setImageTintList(ColorStateList.valueOf(0xFFFF6B6B));
+            iv.setImageResource(R.drawable.ic_lumina_cube);
+        }
+    }
+
+    private static String thumbKey(File f, int px) {
+        return f.getAbsolutePath() + "@" + f.lastModified() + ":" + f.length() + ":" + px;
+    }
+
+    /** List/grid cells only show cached thumbnails; rendering is reserved for the explicit preview dialog. */
+    private boolean modelThumbCached(ImageView iv, File f, int px) {
+        String key = thumbKey(f, px);
+        Bitmap b = MODEL_THUMBS.get(key);
+        if (b == null) return false;
+        iv.setTag(key);
+        iv.setImageTintList(null);
+        iv.setImageBitmap(b);
+        return true;
     }
 
     private String modelPath(File f) {
@@ -1028,46 +1075,82 @@ public class FilesPanel implements PanelHost.Panel {
             Ui.toast(c, Tr.t("ui_editor_not_ready", "The editor is not ready yet"));
             return;
         }
-        Bridge.query(() -> {
-            com.lumina.engine.editor.LibgdxEditor ed = Bridge.editor();
-            return ed != null && (ed.is3DScene() || ed.is25DScene());
-        }, ok -> {
-            if (!ok) {
-                Ui.toast(c, Tr.t("s3_need_3d", "Open a 3D or 2.5D scene first"));
-                return;
-            }
+        if (shell == null) {
+            addModelToSceneNow(c, f);
+            return;
+        }
+        // In a 2D scene this offers to convert it to 3D (or create a new 3D scene) and retries after conversion.
+        shell.offer3DForModel(c, () -> addModelToSceneNow(c, f));
+    }
+
+    private void addModelToSceneNow(final Context c, final File f) {
+        if (!Bridge.ready()) {
+            Ui.toast(c, Tr.t("ui_editor_not_ready", "The editor is not ready yet"));
+            return;
+        }
+        if (shell != null) {
             shell.panels.hide();
-            Ui.toast(c, Tr.t("importing", "Importing") + ": " + f.getName());
-            new Thread(() -> {
-                File source = f;
+            shell.showBusy(Tr.t("importing", "Importing") + ": " + f.getName());
+        }
+        Ui.toast(c, Tr.t("importing", "Importing") + ": " + f.getName());
+        new Thread(() -> {
+            File source = f;
+            String prepError = null;
+            try {
                 if (com.lumina.engine.runtime.d3.ModelImporter.isRaw(source)) {
                     File glb = com.lumina.engine.runtime.d3.ModelImporter.convert(source);
                     if (glb == null) {
-                        String err = com.lumina.engine.runtime.d3.ModelImporter.lastError();
-                        Ui.ui(() -> Ui.toast(c, Tr.t("s3_import_none", "The model could not be imported") + (err.isEmpty() ? "" : ": " + err)));
-                        return;
+                        prepError = com.lumina.engine.runtime.d3.ModelImporter.lastError();
+                    } else {
+                        source = glb;
                     }
-                    source = glb;
                 } else if (com.lumina.engine.runtime.d3.ModelFormats.isGltf(source.getName())) {
                     // Heavy GLB / GLTF: optimize before the GL thread decodes it (Assets3D reuses the cached copy).
                     com.lumina.engine.runtime.d3.ModelImporter.optimizedGltf(source);
                 }
-                final String path = modelPath(source);
-                Ui.ui(() -> Bridge.gl(() -> {
-                    // Reload once on the GL thread (the import may have replaced an existing file); the add itself
-                    // does not reload again, so a heavy model is decoded only a single time.
-                    com.lumina.engine.runtime.d3.Assets3D.reload(path);
+            } catch (Throwable t) {
+                prepError = String.valueOf(t);
+            }
+            if (prepError != null) {
+                final String err = prepError;
+                Ui.ui(() -> {
+                    if (shell != null) shell.hideBusy();
+                    Ui.toast(c, Tr.t("s3_import_none", "The model could not be imported") + (err.isEmpty() ? "" : ": " + err));
+                });
+                return;
+            }
+            final String path = modelPath(source);
+            Ui.ui(() -> Bridge.gl(() -> {
+                try {
+                    // Only refresh when the file really changed: unchanged models reuse their cached asset
+                    // and keep working even if previous instances are already in the scene.
+                    com.lumina.engine.runtime.d3.Assets3D.refreshIfChanged(path);
                     if (com.lumina.engine.runtime.d3.Assets3D.model(path) == null) {
-                        String err = com.lumina.engine.runtime.d3.Assets3D.error(path);
-                        Ui.ui(() -> Ui.toast(c, Tr.t("s3_model_error", "The model could not be loaded")
-                                + (err == null || err.isEmpty() ? "" : ": " + err)));
+                        final String err = com.lumina.engine.runtime.d3.Assets3D.error(path);
+                        Ui.ui(() -> {
+                            if (shell != null) shell.hideBusy();
+                            Ui.toast(c, Tr.t("s3_model_error", "The model could not be loaded")
+                                    + (err == null || err.isEmpty() ? "" : ": " + err));
+                        });
                         return;
                     }
                     Bridge.controls().actionAdd3D("OBJ3D", "MODEL", path);
-                    Ui.ui(() -> Ui.toast(c, Tr.t("ui_added", "Added") + ": " + f.getName()));
-                }));
-            }, "lumina-model-add").start();
-        });
+                    com.lumina.engine.editor.LibgdxEditor ed = Bridge.editor();
+                    if (ed != null && ed.get3D() != null) ed.get3D().focusSelected();
+                    Ui.ui(() -> {
+                        if (shell != null) shell.hideBusy();
+                        Ui.toast(c, Tr.t("ui_added", "Added") + ": " + f.getName());
+                    });
+                } catch (Throwable t) {
+                    final String err = t.getMessage();
+                    Ui.ui(() -> {
+                        if (shell != null) shell.hideBusy();
+                        String base = Tr.t("s3_model_error", "The model could not be loaded");
+                        Ui.toast(c, base + (err == null || err.isEmpty() ? "" : ": " + err));
+                    });
+                }
+            }));
+        }, "lumina-model-add").start();
     }
 
     /** Path as used by setImage / properties ("/x.png" relative to images). */
@@ -1411,7 +1494,7 @@ public class FilesPanel implements PanelHost.Panel {
             iv.setImageResource(fileIcon(f));
             iv.setImageTintList(ColorStateList.valueOf(fileColor(f)));
             if (!f.isDirectory() && FilePickerDialog.isImage(f.getName())) FilePickerDialog.thumb(iv, f, Ui.dp(c, 64));
-            else if (!f.isDirectory() && FilePickerDialog.isModel(f.getName())) modelThumb(iv, f, Ui.dp(c, 64));
+            else if (!f.isDirectory() && FilePickerDialog.isModel(f.getName())) modelThumbCached(iv, f, Ui.dp(c, 64));
             ImageView grip = (ImageView) cell.getChildAt(2);
             boolean canDrag = !f.isDirectory() && (FilePickerDialog.isModel(f.getName()) || FilePickerDialog.isImage(f.getName()) || prefabRel(f) != null);
             grip.setVisibility(canDrag ? View.VISIBLE : View.GONE);
