@@ -115,9 +115,8 @@ public class ExportThread extends Thread {
 					source = copy;
 				}
 			}
-			// Raw models (FBX / OBJ / BLEND / DAE / 3DS / ...) are converted to a sibling GLB before packing,
-			// and heavy GLB / GLTF files are pre-optimized, so the exported game can load them through the
-			// generated files without Assimp or full-size mobile decoding.
+			// Raw models (FBX / OBJ / BLEND / DAE / 3DS / ...) are converted to a sibling GLB before packing;
+			// GLB / GLTF files are kept untouched at any weight and load directly through the compact loader.
 			try {
 				int prepared = com.lumina.engine.runtime.d3.ModelImporter.prepareAll(new java.io.File(source, "models"));
 				if (prepared > 0) onProgress(com.lumina.engine.ui.Tr.t("export_p_models", "Converting 3D models...") + " (" + prepared + ")");

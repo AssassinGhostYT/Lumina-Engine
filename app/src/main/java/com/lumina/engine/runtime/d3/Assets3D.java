@@ -81,13 +81,13 @@ public final class Assets3D {
 			}
 			original = f.file();
 			if (ModelFormats.isGltf(f)) {
-				// Heavy GLB / GLTF (dense Meshy-style meshes or 4K textures) is simplified/resized through
-				// Assimp first so gdx-gltf does not have to decode it at full size on the mobile device.
-				File optimized = ModelImporter.optimizedGltf(original);
-				if (optimized != null && optimized.isFile()) f = Gdx.files.absolute(optimized.getAbsolutePath());
+				// Every GLB / GLTF loads directly through the compact layer-by-layer loader, regardless of weight
+				// (the BIN chunk is mapped and textures are decoded one at a time; no size-based pre-optimization).
 				try {
 					a = loadGltf(f);
 				} catch (Throwable first) {
+					// Never retry through heavy copies when the heap was the problem.
+					if (isMemoryError(first)) throw first;
 					// Some exporters write a GLB whose images use "uri" instead of a bufferView, and/or skins whose
 					// inverseBindMatrices 4th row is not (0,0,0,1). Repair a cached copy and retry before Assimp.
 					repaired = GlbFixer.repair(f);
@@ -95,6 +95,7 @@ public final class Assets3D {
 					try {
 						a = loadGltf(repaired);
 					} catch (Throwable second) {
+						if (isMemoryError(second)) throw second;
 						throw new RuntimeException(String.valueOf(first.getMessage()) + " (repaired: " + second.getMessage() + ")", second);
 					}
 				}
@@ -106,27 +107,32 @@ public final class Assets3D {
 			return null;
 		} catch (Throwable t) {
 			String error = String.valueOf(t);
+			boolean memory = isMemoryError(t);
 			if (ModelFormats.isGltf(f)) {
-				// Draco / meshopt / a required extension gdx-gltf does not implement: let Assimp decode it and
-				// write a plain GLB that gdx-gltf can read. Prefer the repaired copy (images in the BIN chunk and
-				// the inverseBindMatrices already normalized), otherwise Assimp would reject the original again.
-				File fallback = ModelImporter.convertFallback(repaired != null ? repaired.file()
-						: original != null ? original : f.file());
-				if (fallback != null) {
-					try {
-						a = loadGltf(Gdx.files.absolute(fallback.getAbsolutePath()));
-						Materials3D.fixImported(a.scene.model);
-						MODELS.put(k, a);
-						return a;
-					} catch (Throwable t2) {
-						error += "; Assimp fallback: " + t2;
-					}
+				if (memory) {
+					error += " (memoria insuficiente)";
 				} else {
-					String conversion = ModelImporter.lastError();
-					if (conversion != null && conversion.length() > 0) error += "; Assimp fallback: " + conversion;
-				}
-				if (error.contains("texCoord") || error.contains("normal map")) {
-					error += " (el mapa de normales usa coordenadas UV no validas)";
+					// Draco / meshopt / a required extension gdx-gltf does not implement: let Assimp decode it and
+					// write a plain GLB that gdx-gltf can read. Prefer the repaired copy (images in the BIN chunk and
+					// the inverseBindMatrices already normalized), otherwise Assimp would reject the original again.
+					File fallback = ModelImporter.convertFallback(repaired != null ? repaired.file()
+							: original != null ? original : f.file());
+					if (fallback != null) {
+						try {
+							a = loadGltf(Gdx.files.absolute(fallback.getAbsolutePath()));
+							Materials3D.fixImported(a.scene.model);
+							MODELS.put(k, a);
+							return a;
+						} catch (Throwable t2) {
+							error += "; Assimp fallback: " + t2;
+						}
+					} else {
+						String conversion = ModelImporter.lastError();
+						if (conversion != null && conversion.length() > 0) error += "; Assimp fallback: " + conversion;
+					}
+					if (error.contains("texCoord") || error.contains("normal map")) {
+						error += " (el mapa de normales usa coordenadas UV no validas)";
+					}
 				}
 			}
 			ERRORS.put(k, modelError(path, f, error));
@@ -134,9 +140,19 @@ public final class Assets3D {
 		}
 	}
 
+	/** True when the throwable (or one of its causes) is an {@link OutOfMemoryError}. */
+	private static boolean isMemoryError(Throwable t) {
+		for (Throwable c = t; c != null; c = c.getCause()) {
+			if (c instanceof OutOfMemoryError) return true;
+			if (c.getCause() == c) break;
+		}
+		return false;
+	}
+
 	/**
-	 * Loads a GLB / GLTF with {@link GltfCompactLoader}: textures are decoded one at a time (no retained pixmaps)
-	 * and the GLB BIN chunk is mapped instead of copied, keeping heavy models inside the mobile memory budget.
+	 * Loads any GLB / GLTF, regardless of weight, with {@link GltfCompactLoader}: chunks are mapped, geometry is
+	 * built layer by layer and textures are decoded one at a time (no retained pixmaps). If the heap runs out the
+	 * loader retries with a 64px texture budget and placeholders for unreadable images.
 	 */
 	private static SceneAsset loadGltf(FileHandle file) {
 		SceneAsset asset = new GltfCompactLoader().load(file);

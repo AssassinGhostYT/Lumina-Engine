@@ -990,8 +990,6 @@ public class FilesPanel implements PanelHost.Panel {
                 if (com.lumina.engine.runtime.d3.ModelImporter.isRaw(source)) {
                     File glb = com.lumina.engine.runtime.d3.ModelImporter.convert(source);
                     if (glb == null) prepError = com.lumina.engine.runtime.d3.ModelImporter.lastError();
-                } else if (com.lumina.engine.runtime.d3.ModelFormats.isGltf(source.getName())) {
-                    com.lumina.engine.runtime.d3.ModelImporter.optimizedGltf(source);
                 }
             } catch (Throwable t) {
                 prepError = String.valueOf(t);
@@ -1104,9 +1102,6 @@ public class FilesPanel implements PanelHost.Panel {
                     } else {
                         source = glb;
                     }
-                } else if (com.lumina.engine.runtime.d3.ModelFormats.isGltf(source.getName())) {
-                    // Heavy GLB / GLTF: optimize before the GL thread decodes it (Assets3D reuses the cached copy).
-                    com.lumina.engine.runtime.d3.ModelImporter.optimizedGltf(source);
                 }
             } catch (Throwable t) {
                 prepError = String.valueOf(t);
