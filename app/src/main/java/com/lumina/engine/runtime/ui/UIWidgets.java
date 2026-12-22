@@ -1,6 +1,7 @@
 package com.lumina.engine.runtime.ui;
 
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.g2d.Batch;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.Group;
@@ -684,12 +685,56 @@ final class UIWidgets {
         }
     }
 
+    /** TextField draws its BitmapFont with the data's current scale; keep the shared default font scale set only for this field. */
+    static class ScaledTextField extends TextField {
+        private BitmapFont scaledFont;
+        private float scaledDataScale;
+
+        ScaledTextField(String text, TextField.TextFieldStyle style, BitmapFont font, float dataScale) {
+            super("", style);
+            scaledFont = font;
+            scaledDataScale = dataScale;
+            setText(text == null ? "" : text);
+        }
+
+        @Override
+        protected void updateDisplayText() {
+            if (scaledFont == null || scaledDataScale <= 0f) {
+                super.updateDisplayText();
+                return;
+            }
+            BitmapFont.BitmapFontData d = scaledFont.getData();
+            float ox = d.scaleX, oy = d.scaleY;
+            d.setScale(scaledDataScale);
+            try {
+                super.updateDisplayText();
+            } finally {
+                d.setScale(ox, oy);
+            }
+        }
+
+        @Override
+        public void draw(Batch batch, float parentAlpha) {
+            if (scaledFont == null || scaledDataScale <= 0f) {
+                super.draw(batch, parentAlpha);
+                return;
+            }
+            BitmapFont.BitmapFontData d = scaledFont.getData();
+            float ox = d.scaleX, oy = d.scaleY;
+            d.setScale(scaledDataScale);
+            try {
+                super.draw(batch, parentAlpha);
+            } finally {
+                d.setScale(ox, oy);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ TextField
 
     static class FieldW extends UIActor {
         UIParts.Pic bg;
         TextField field;
-        BitmapFont ownFont;
         boolean focused;
 
         FieldW(UIView v, UINode n) {
@@ -707,11 +752,8 @@ final class UIWidgets {
             float fs = sizeOf(view, node);
             BitmapFont f;
             if (node.has("font") || th.font != null && !th.font.isEmpty()) f = fontOf(view, node);
-            else {
-                if (ownFont == null) ownFont = new BitmapFont(com.badlogic.gdx.Gdx.files.internal("files/default.fnt"));
-                f = ownFont;
-                ownFont.getData().setScale(UIAssets.fontScale(ownFont, fs));
-            }
+            else f = UIAssets.defaultFont();
+            float fontDataScale = f != null && com.lumina.engine.runtime.Utils.Utils.isDefaultFont(f) ? UIAssets.fontScale(f, fs) : 0f;
             TextField.TextFieldStyle st = new TextField.TextFieldStyle();
             st.font = f;
             st.fontColor = UIParts.color(textColor(view, node));
@@ -724,7 +766,7 @@ final class UIWidgets {
             pad.setLeftWidth(16);
             pad.setRightWidth(16);
             st.background = pad;
-            field = new TextField(keep, st);
+            field = fontDataScale > 0f ? new ScaledTextField(keep, st, f, fontDataScale) : new TextField(keep, st);
             field.setMessageText(node.str("hint", ""));
             field.setBounds(0, 0, node.rw, node.rh);
             field.setAlignment(Align.left);
@@ -767,10 +809,6 @@ final class UIWidgets {
         }
 
         void dispose() {
-            if (ownFont != null) {
-                try { ownFont.dispose(); } catch (Throwable ignored) {}
-                ownFont = null;
-            }
         }
     }
 

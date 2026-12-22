@@ -34,7 +34,6 @@ public final class UIAssets {
     private static final HashMap<String, Texture> IMAGES = new HashMap<>();
     private static final HashMap<String, BitmapFont> FONTS = new HashMap<>();
     private static final HashMap<String, Sound> SOUNDS = new HashMap<>();
-    private static BitmapFont defaultFont;
 
     private static final class ArtEntry {
         Texture texture;
@@ -46,12 +45,13 @@ public final class UIAssets {
     private static void check() {
         Object g = Gdx.graphics;
         if (owner != g) {
+            for (BitmapFont f : FONTS.values()) if (f != null && !com.lumina.engine.runtime.Utils.Utils.isDefaultFont(f)) try { f.dispose(); } catch (Throwable ignored) {}
+            com.lumina.engine.runtime.Utils.Utils.disposeDefaultFontIfStale();
             ART.clear();
             IMAGES.clear();
             FONTS.clear();
             SOUNDS.clear();
             SOLID.clear();
-            defaultFont = null;
             owner = g;
         }
     }
@@ -175,8 +175,7 @@ public final class UIAssets {
     /** The engine default font (shared: never dispose, never change its scale). */
     public static synchronized BitmapFont defaultFont() {
         check();
-        if (defaultFont == null) defaultFont = new BitmapFont(Gdx.files.internal("files/default.fnt"));
-        return defaultFont;
+        return com.lumina.engine.runtime.Utils.Utils.defaultFont();
     }
 
     /** A project font (json made by the font creator, path relative to the project folder) or the default font. */
@@ -192,9 +191,9 @@ public final class UIAssets {
             } catch (Throwable t) {
                 f = defaultFont();
             }
-            FONTS.put(path, f);
+            if (f != null && !com.lumina.engine.runtime.Utils.Utils.isDefaultFont(f)) FONTS.put(path, f);
         }
-        return f;
+        return f != null ? f : defaultFont();
     }
 
     private static final GlyphLayout LAYOUT = new GlyphLayout();
@@ -248,14 +247,13 @@ public final class UIAssets {
             try { e.pixmap.dispose(); } catch (Throwable ignored) {}
         }
         for (Texture t : IMAGES.values()) try { t.dispose(); } catch (Throwable ignored) {}
-        for (BitmapFont f : FONTS.values()) if (f != defaultFont) try { f.dispose(); } catch (Throwable ignored) {}
+        for (BitmapFont f : FONTS.values()) if (f != null && !com.lumina.engine.runtime.Utils.Utils.isDefaultFont(f)) try { f.dispose(); } catch (Throwable ignored) {}
         for (Sound s : SOUNDS.values()) if (s != null) try { s.dispose(); } catch (Throwable ignored) {}
-        if (defaultFont != null) try { defaultFont.dispose(); } catch (Throwable ignored) {}
+        com.lumina.engine.runtime.Utils.Utils.disposeDefaultFont();
         ART.clear();
         IMAGES.clear();
         FONTS.clear();
         SOUNDS.clear();
-        defaultFont = null;
     }
 
     /** UILayout measurer backed by real fonts and images. */

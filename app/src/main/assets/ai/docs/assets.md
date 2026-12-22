@@ -66,7 +66,7 @@ Write it with the `files` tool: `{"ops":[{"op":"write","path":"anims/walk","cont
 
 - PARTICLE element: `file` is a libGDX `.p` effect under `files/`; leave it empty for the default smoke. Effects must be imported (`import_asset` to `files/`).
 - MAP element: a Tiled `.tmx` and its tileset image under `images/`, set as `Map` (`/level.tmx`). Visual only; add STATIC boxes for collisions.
-- Fonts: an `.lmf` font file (the app's font editor wraps a TTF); set it as a TEXT's `font` (project-relative path). The default font is ASCII only.
+- Fonts: an `.lmf` font file (the app's font editor wraps a TTF); set it as a TEXT's `font` (project-relative path) for other alphabets, outlines, shadows or a pixel look. The default font is smooth and covers ASCII plus Latin-1 accents (Spanish/Western European letters).
 
 ## Size and performance
 

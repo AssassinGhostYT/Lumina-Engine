@@ -97,6 +97,7 @@ public class FontMakerForm extends Table {
                 f.def = dv == null ? null : (f.kind.equals("color") ? ((Color) dv).toString().toUpperCase() : dv.toString());
                 if (f.def == null) continue;
                 f.spec = FontPresets.spec(f.key);
+                if (f.spec != null && "enum".equals(f.spec.kind) && f.spec.def != null) f.def = f.spec.def;
                 out.add(f);
             } catch (Throwable t) {
                 // an unknown field type is simply not editable

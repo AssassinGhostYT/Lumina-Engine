@@ -101,6 +101,8 @@ public class ThemeLoader {
     RtlFreeTypeFontGenerator.FreeTypeFontParameter parameter =
         new RtlFreeTypeFontGenerator.FreeTypeFontParameter();
     parameter.size = 30; // visui => small : 24, default : 30
+    parameter.minFilter = Texture.TextureFilter.Linear;
+    parameter.magFilter = Texture.TextureFilter.Linear;
     parameter.characters += RtlController.getInstance().getAllRtlChars();
     BitmapFont font = generator.generateRtlFont(parameter);
     parameter.size = 24;
@@ -133,6 +135,8 @@ public class ThemeLoader {
   private static void loadNoRtlFont(){
 	  FreeTypeFontGenerator.FreeTypeFontParameter parameter = new FreeTypeFontGenerator.FreeTypeFontParameter();
 	  parameter.size = 30;
+	  parameter.minFilter = Texture.TextureFilter.Linear;
+	  parameter.magFilter = Texture.TextureFilter.Linear;
 	  FreeTypeFontGenerator generator = new FreeTypeFontGenerator(Gdx.files.internal("files/ApercuArabicPro-Regular.otf"));
 	  noRtlFont = generator.generateFont(parameter);
   }

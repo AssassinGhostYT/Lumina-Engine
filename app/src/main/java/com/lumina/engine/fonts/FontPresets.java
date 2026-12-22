@@ -94,8 +94,8 @@ public final class FontPresets {
         spec("padLeft", "int", "0", 0, 30, null, "atlas padding around glyphs, px");
         spec("padBottom", "int", "0", 0, 30, null, "atlas padding around glyphs, px");
         spec("padRight", "int", "0", 0, 30, null, "atlas padding around glyphs, px");
-        spec("minFilter", "enum", "Nearest", 0, 0, FILTER, "texture filter when shrinking (Nearest = hard pixels, Linear = smooth)");
-        spec("magFilter", "enum", "Nearest", 0, 0, FILTER, "texture filter when enlarging");
+        spec("minFilter", "enum", "Linear", 0, 0, FILTER, "texture filter when shrinking (Linear = smooth default with mipmaps, Nearest = hard pixels)");
+        spec("magFilter", "enum", "Linear", 0, 0, FILTER, "texture filter when enlarging (Linear = smooth default, Nearest = hard pixels)");
     }
 
     public static Collection<Spec> specs() {
@@ -273,6 +273,8 @@ public final class FontPresets {
     /** FreeType parameter from stored strings. {@code scale} shrinks size/outline/shadow/spacing together (thumbnails, previews). */
     public static FreeTypeFontGenerator.FreeTypeFontParameter parameter(Map<String, String> p, float scale) {
         FreeTypeFontGenerator.FreeTypeFontParameter r = new FreeTypeFontGenerator.FreeTypeFontParameter();
+        r.minFilter = Texture.TextureFilter.Linear;
+        r.magFilter = Texture.TextureFilter.Linear;
         if (p.containsKey("size")) r.size = Math.max(4, Math.round(i(p.get("size")) * scale));
         if (p.containsKey("mono")) r.mono = Boolean.parseBoolean(p.get("mono"));
         if (p.containsKey("hinting")) r.hinting = FreeTypeFontGenerator.Hinting.valueOf(p.get("hinting"));

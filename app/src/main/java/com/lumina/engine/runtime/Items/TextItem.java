@@ -56,7 +56,7 @@ public class TextItem extends Label implements PlayerItem {
 	}
 	
 	public static TextItem create(StageImp stageImp,TextDef textDef,ElementEvent elementEvent){
-		BitmapFont font = new BitmapFont(Gdx.files.internal("files/default.fnt"));
+		BitmapFont font = com.lumina.engine.runtime.Utils.Utils.defaultFont();
 		LabelStyle labelStyle = new LabelStyle(font, Color.GOLD);
 		TextItem item = (TextItem) new TextItem(textDef.Text,labelStyle,stageImp).setElementEvent(elementEvent).setDef(textDef);
 		if(textDef.Text!=null && textDef.Text.startsWith("@")) item.setItemText(textDef.Text);
@@ -98,7 +98,7 @@ public class TextItem extends Label implements PlayerItem {
 	private void fitText(){
 		if(textDef==null || !textDef.Auto_Size) return;
 		boolean UI = textDef.type.equals("UI");
-		float base = (UI ? 1 : StageImp.WORLD_SCALE) * textDef.Font_Scale;
+		float base = com.lumina.engine.runtime.Utils.Utils.legacyFontScale(getStyle().font, (UI ? 1 : StageImp.WORLD_SCALE) * textDef.Font_Scale);
 		String t = getText().toString();
 		String key = t + "|" + getWidth() + "|" + getHeight() + "|" + base + "|" + System.identityHashCode(getStyle().font);
 		if(key.equals(fitKey)) return;
@@ -220,7 +220,7 @@ public class TextItem extends Label implements PlayerItem {
 		}
 		getStyle().fontColor = textDef.getColor(textDef.Text_Color);
 		setStyle(getStyle());
-		setFontScale((UI ? 1 : StageImp.WORLD_SCALE) * textDef.Font_Scale);
+		setFontScale(com.lumina.engine.runtime.Utils.Utils.legacyFontScale(getStyle().font, (UI ? 1 : StageImp.WORLD_SCALE) * textDef.Font_Scale));
 		if(getStage()==null)
 		    stage.addActor(this);
 		if(stage!=null && stage.onCreateCalled){

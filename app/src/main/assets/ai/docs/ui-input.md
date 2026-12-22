@@ -10,12 +10,12 @@ UI elements (`type: "UI"`) are placed in logic pixels, origin bottom-left, and n
 {"op":"add","type":"TEXT","name":"scoreText","props":{"x":30,"y":640,"width":400,"height":60,"Text":"Score: 0","Font Scale":4,"Text Color":"#FFFFFF","z":100}}
 ```
 
-- The default font is small and ASCII only: `Font Scale` 3 to 5 for HUD text on a 1280 x 720 screen, 8+ for titles. A different alphabet needs a `.lmf` font file in `font` (made with the app's font editor; skip it if possible).
+- The default font is smooth and covers ASCII plus Latin-1 accents (á é í ó ú ü ñ ¿ ¡): `Font Scale` 3 to 5 for HUD text on a 1280 x 720 screen, 8+ for titles. A different alphabet (Arabic, Cyrillic, etc.) needs a `.lmf` font file in `font` (made with the app's font editor; skip it if possible).
 - The text is left-aligned and vertically centered in its box and wraps at the box width. To center it, use a block: `{"block":"codeLine","fields":{"code":"((com.badlogic.gdx.scenes.scene2d.ui.Label)scoreText.getActor()).setAlignment(com.badlogic.gdx.utils.Align.center);"}}` in `OnCreate`.
 
 ### Text size: how wide and how tall a TEXT must be
 
-The text is drawn with the default font at `Font Scale`. One line is about `Font Scale x (sum of the letter advances)` px wide and `20 x Font Scale` px high. Advances of the default font: capital letters about 10 px (W 17, I 5), small letters about 8, digits 9, space 5, `^` 9. Examples at `Font Scale` 1: `UP` 20, `JUMP` 38, `PLAY` 35, `Score: 0` 56, `Game Over` 83. At Font Scale 4 `UP` needs 80 px.
+The text is drawn with the default font at `Font Scale`. One line is about `Font Scale x (sum of the letter advances)` px wide and `20 x Font Scale` px high. Advances of the default font are close to the old bitmap metrics: capitals about 10-11 px (W 15, I 5), small letters about 8, digits 9, space 4-5. Examples at `Font Scale` 1: `UP` 20, `JUMP` 38, `PLAY` 35, `Score: 0` 56, `Game Over` 83. At Font Scale 4 `UP` needs 80 px.
 - If the text is wider than `width` it WRAPS onto a second line (a two-letter label can break between its letters). Fix it with `set`: raise `width` (and `height`), or lower `Font Scale`. The `elements` tool measures every TEXT you add or change and returns a warning with the width it needs; do not ignore it.
 - For a label on a button: make the TEXT exactly as big as the button and keep `Font Scale` so that `needed width <= button width - 10`. The label is click-through (no events on it), the BOX below gets the tap.
 - A single symbol (`^`, `<`, `>`, `v`, `+`) never wraps; handy for arrow buttons.

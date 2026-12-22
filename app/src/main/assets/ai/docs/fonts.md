@@ -1,6 +1,6 @@
 # Fonts: the `fonts` tool (.lmf)
 
-A TEXT element normally uses the small built-in font (ASCII only). A **.lmf** file is a Nebulon Engine font: a tiny JSON that points at a TTF/OTF and says how to draw it. The game builds the bitmap font with FreeType when the TEXT loads it, so there are no generated glyph files. You make one with the `fonts` tool, then give the TEXT element `font: "/fonts/<name>.lmf"`.
+A TEXT element normally uses the built-in smooth font (DroidSans rendered at high resolution with smooth filters; ASCII 32..126 plus Latin-1 accents such as á é í ó ú ü ñ ¿ ¡). A **.lmf** file is a Nebulon Engine font: a tiny JSON that points at a TTF/OTF and says how to draw it. The game builds the bitmap font with FreeType when the TEXT loads it, so there are no generated glyph files. You make one with the `fonts` tool, then give the TEXT element `font: "/fonts/<name>.lmf"` (needed for Arabic, other alphabets, outlines, shadows or a pixel look).
 
 ## Quick start
 
@@ -30,7 +30,7 @@ The fill is multiplied by the TEXT's `Text Color` (default white), so a white-fi
 | `spaceX`, `spaceY` | extra letter / line spacing px |
 | `mono` | true = no anti-aliasing (pixel look; also set `hinting:"None"`, `minFilter/magFilter:"Nearest"`) |
 | `hinting` | `None`/`Slight` smoother large text, `Full`/`Auto*` crisper small text |
-| `kerning`, `gamma`, `borderGamma`, `renderCount`, `pad*`, `minFilter`, `magFilter` | fine tuning, rarely needed |
+| `kerning`, `gamma`, `borderGamma`, `renderCount`, `pad*`, `minFilter`, `magFilter` | fine tuning, rarely needed; texture filters default to `Linear` (smooth), `pixel_retro` and `terminal_green` explicitly use `Nearest` |
 
 ## Presets (ids)
 

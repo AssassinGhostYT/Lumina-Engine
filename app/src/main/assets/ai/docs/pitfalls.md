@@ -41,7 +41,7 @@ Read once before the first build. Each item says what happens and what to do.
 26. **Property spelling is exact**: `Fixed Rotation`, `Gravity Scale`, `isSensor`, `Collider Width`, `Text Color`, `Font Scale`. Body type `KINAMATIC` is spelled that way.
 27. **Names**: letters/digits/`_`, not starting with a digit; no Java keywords; do not reuse an element name as a variable name; avoid `world`, `steps`, `playing`, `project`, `finished`.
 28. **Portrait**: `logicWidth` is the LONG side (see `scenes`). Verify with a screenshot.
-29. **Text**: default font is small and ASCII only (`Font Scale` 3 to 6 on 1280 wide); text is left-aligned in its box; HUD text needs a high `z`.
+29. **Text**: default font is smooth and covers ASCII plus Latin-1 accents (á é ñ ¿ ¡); `Font Scale` 3 to 6 on 1280 wide; other alphabets need a `.lmf` font; text is left-aligned in its box; HUD text needs a high `z`.
 30. **Joystick** default size is 50: set 300. Do not use `angle (deg) ___` (inverted). `CAMERA` element does nothing: use camera blocks (`cameraFollow` sets once: call it every frame in `OnStep`, or `cameraFollowX/Y(player)` once in Java).
 31. **Animations**: `setAnimation` restarts at frame 0 on every call (call it only on state change); frame names have no leading slash.
 32. **Joints**: `RopeJoint`, `MouseJoint`, `GearJoint` fail to compile. Distance joint `length` is computed from the anchors.

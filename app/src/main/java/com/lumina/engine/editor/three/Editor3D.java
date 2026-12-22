@@ -616,22 +616,33 @@ public class Editor3D {
 		if (axisBatch == null) {
 			try {
 				axisBatch = new SpriteBatch();
-				axisFont = new BitmapFont(Gdx.files.internal("files/default.fnt"));
-				axisFont.getData().setScale(Math.max(0.7f, Math.min(1.3f, r / 30f)));
+				axisFont = com.lumina.engine.runtime.Utils.Utils.defaultFont();
 			} catch (Throwable ignored) {
 			}
 		}
 		if (axisBatch != null && axisFont != null) {
-			axisBatch.setProjectionMatrix(screen.getProjectionMatrix());
-			axisBatch.begin();
-			axisFont.setColor(0.07f, 0.08f, 0.10f, 0.92f);
-			for (int i = 0; i < 3; i++) {
-				float lx = cx + world[i].dot(right) * len;
-				float ly = cy + world[i].dot(up) * len;
-				axisLayout.setText(axisFont, names[i]);
-				axisFont.draw(axisBatch, names[i], lx - axisLayout.width * 0.5f, ly + axisLayout.height * 0.5f);
+			BitmapFont.BitmapFontData fd = axisFont.getData();
+			float oldScaleX = fd.scaleX, oldScaleY = fd.scaleY;
+			Color oldColor = new Color(axisFont.getColor());
+			try {
+				fd.setScale(com.lumina.engine.runtime.Utils.Utils.legacyFontScale(axisFont, Math.max(0.7f, Math.min(1.3f, r / 30f))));
+				axisFont.setColor(0.07f, 0.08f, 0.10f, 0.92f);
+				axisBatch.setProjectionMatrix(screen.getProjectionMatrix());
+				axisBatch.begin();
+				try {
+					for (int i = 0; i < 3; i++) {
+						float lx = cx + world[i].dot(right) * len;
+						float ly = cy + world[i].dot(up) * len;
+						axisLayout.setText(axisFont, names[i]);
+						axisFont.draw(axisBatch, names[i], lx - axisLayout.width * 0.5f, ly + axisLayout.height * 0.5f);
+					}
+				} finally {
+					axisBatch.end();
+				}
+			} finally {
+				fd.setScale(oldScaleX, oldScaleY);
+				axisFont.setColor(oldColor);
 			}
-			axisBatch.end();
 		}
 	}
 
@@ -1334,7 +1345,8 @@ public class Editor3D {
 		shapes.dispose();
 		screen.dispose();
 		if (axisBatch != null) axisBatch.dispose();
-		if (axisFont != null) axisFont.dispose();
+		if (axisFont != null && !com.lumina.engine.runtime.Utils.Utils.isDefaultFont(axisFont)) axisFont.dispose();
+		axisFont = null;
 	}
 
 	/** Editor element of a 3D element by name (blocks / lists). */

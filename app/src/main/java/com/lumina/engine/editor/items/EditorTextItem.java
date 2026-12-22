@@ -29,7 +29,7 @@ public class EditorTextItem extends Label implements EditorItem {
 	}
 	
 	public static LabelStyle createDefaultStyle(){
-		BitmapFont font = new BitmapFont(Gdx.files.internal("files/default.fnt"));
+		BitmapFont font = com.lumina.engine.runtime.Utils.Utils.defaultFont();
 		LabelStyle labelStyle = new LabelStyle(font, Color.WHITE);
 		return labelStyle;
 	}
@@ -76,7 +76,8 @@ public class EditorTextItem extends Label implements EditorItem {
 		float base = propertySet.containsKey("Font Scale") ? propertySet.getFloat("Font Scale") : 1f;
 		// Auto Size (on by default): the letters shrink until the text fits the box
 		boolean auto = !"false".equals(String.valueOf(propertySet.get("Auto Size")));
-		setFontScale(auto ? com.lumina.engine.runtime.Utils.TextFit.scale(getStyle().font, shownText, width, height, base) : base);
+		float legacyBase = com.lumina.engine.runtime.Utils.Utils.legacyFontScale(getStyle().font, base);
+		setFontScale(auto ? com.lumina.engine.runtime.Utils.TextFit.scale(getStyle().font, shownText, width, height, legacyBase) : legacyBase);
 	}
 
 	@Override
