@@ -90,7 +90,11 @@ public class EditorAction {
 				break;
 				case ITEM_DELETED:
 					Actor actor1 = getActor();
-						if(actor1 == null) actor1 = (Actor)createBody(PropertySet.getFrom(get("item")));
+					if(actor1 == null) actor1 = editor.findActor(get("name"));
+					PropertySet<String,Object> item1 = actor1 == null ? getItem("item") : null;
+					if(actor1 == null && item1 != null) actor1 = (Actor)createBody(item1);
+					if(actor1 == null){ editor.toast("Item to restore not found\nname : "+get("name")); return this; }
+					values.put("actor", actor1);
 					editor.addActor(actor1);
 					com.lumina.engine.editor.Hierarchy.relink(editor);
 					editor.toast("Item Added : "+actor1.getName());
@@ -114,6 +118,7 @@ public class EditorAction {
 				editor.updateProperties();
 			if(get("updateItem").equals("true") && editor.findActor(get("name")) instanceof EditorItem)
 				((EditorItem)editor.findActor(get("name"))).update();
+			try { com.lumina.engine.editor.items.Editor3DItem.relinkAll3D(editor); } catch(Throwable ignored){}
 		} catch(Exception exception){
 			exception.printStackTrace();
 			Gdx.files.external("logs/app_logs.txt").writeString("undo error : action :\n"+toString()+"\n"+Utils.getStackTraceString(exception)+"\n"+"__".repeat(5)+"\n",true);
@@ -182,7 +187,11 @@ public class EditorAction {
 				break;
 				case ITEM_ADD:
 					Actor actor = getActor();
-						if(actor==null) actor = (Actor)(createBody(PropertySet.getFrom(get("item"))));
+					if(actor == null) actor = editor.findActor(get("name"));
+					PropertySet<String,Object> item = actor == null ? getItem("item") : null;
+					if(actor == null && item != null) actor = (Actor)createBody(item);
+					if(actor == null){ editor.toast("Item to restore not found\nname : "+get("name")); return this; }
+					values.put("actor", actor);
 					editor.addActor(actor);
 					com.lumina.engine.editor.Hierarchy.relink(editor);
 					editor.toast("Item Added : "+actor.getName());
@@ -193,7 +202,8 @@ public class EditorAction {
 					editor.toast("Scene Config Changed...");
 				break;
 				case ITEM_DELETED:
-					Actor actor1 = (values.containsKey("actor") && values.get("actor") instanceof Actor) ?((Actor)values.get("actor")) : editor.findActor(get("name"));
+					Actor actor1 = getActor();
+					if(actor1 == null) actor1 = editor.findActor(get("name"));
 					if(actor1 == null){ editor.toast("Item not found, step skipped : "+get("name")); return this; }
 					actor1.remove();
 					if(editor.getSelectedActor()!=null && editor.getSelectedActor().getName().equals(actor1.getName()))
@@ -217,6 +227,7 @@ public class EditorAction {
 				editor.updateProperties();
 			if(get("updateItem").equals("true") && editor.findActor(get("name")) instanceof EditorItem)
 				((EditorItem)editor.findActor(get("name"))).update();
+			try { com.lumina.engine.editor.items.Editor3DItem.relinkAll3D(editor); } catch(Throwable ignored){}
 		} catch(Exception exception){
 			exception.printStackTrace();
 			Gdx.files.external("logs/app_logs.txt").writeString("redo err : action : \n"+toString()+"\n"+Utils.getStackTraceString(exception)+"\n"+"__".repeat(5)+"\n",true);
@@ -240,6 +251,22 @@ public class EditorAction {
 		return subs;
 	}
 	
+	/** "item" of a persisted undo action: a JSON string, or a Map / PropertySet converted back to JSON. */
+	@SuppressWarnings("unchecked")
+	private PropertySet<String,Object> getItem(String key){
+		Object v = values.get(key);
+		if(v == null) return null;
+		try {
+			if(v instanceof PropertySet) return (PropertySet<String,Object>)v;
+			String json = v instanceof String ? (String)v : new com.google.gson.Gson().toJson(v);
+			if(json == null || json.trim().isEmpty()) return null;
+			return PropertySet.getFrom(json);
+		} catch(Exception ex){
+			try { Gdx.files.external("logs/app_logs.txt").writeString("action item parse error : "+ex+"\n",true); } catch(Exception ignored){}
+			return null;
+		}
+	}
+
 	private Actor getActor(){
 		try {
 			Actor actor = (values.containsKey("actor") && values.get("actor") instanceof Actor)?(Actor)values.get("actor"):null;
@@ -288,6 +315,9 @@ public class EditorAction {
 			case "UIHOLDER":
 			item = new EditorUIHolderItem(editor);
 			break;
+			case "OBJ3D": case "LIGHT3D": case "CAMERA3D":
+			item = new Editor3DItem(editor, propertySet.getString("TYPE"));
+			break;
 		}
 		
 		if (item == null){
@@ -319,7 +349,7 @@ public class EditorAction {
 		EditorAction action = new EditorAction(editor,ACTION.ITEM_ADD);
 		action.put("name",actor.getName());
 		action.put("actor",actor);
-		action.put("item",PropertySet.getPropertySet(actor));
+		action.put("item",PropertySet.getPropertySet(actor).toString());
 		editor.pushUndoEvent(action);
 		return action;
 	}
@@ -409,7 +439,7 @@ public class EditorAction {
 		EditorAction action = new EditorAction(editor,ACTION.ITEM_ADD);
 		action.put("name",actor.getName());
 		action.put("actor",actor);
-		action.put("item",PropertySet.getPropertySet(actor));
+		action.put("item",PropertySet.getPropertySet(actor).toString());
 		return action;
 	}
 	

@@ -539,6 +539,16 @@ final class EditTools {
                     all.remove("Light Type"); // chosen at creation
                     List<String> problems = applyProps(app, actor, all);
                     String zNote = ZPolicy.applyOnAdd(app, ed, actor, props);
+                    // A multi-part 3D model is split into editable parts automatically (also when props set the model)
+                    if (actor instanceof com.lumina.engine.editor.items.Editor3DItem) {
+                        com.lumina.engine.editor.items.Editor3DItem item3d = (com.lumina.engine.editor.items.Editor3DItem) actor;
+                        PropertySet<String, Object> now = item3d.getPropertySet();
+                        if (now != null && "OBJ3D".equals(item3d.kind) && ed.is3DScene()
+                                && "MODEL".equalsIgnoreCase(now.getString("Mesh"))
+                                && !now.getString("Model").trim().isEmpty() && now.getString("Model Node").trim().isEmpty()) {
+                            try { app.getControlLayer().actionSplitModel(item3d); } catch (Throwable ignored) {}
+                        }
+                    }
                     String made = "created" + note3D + (zNote.isEmpty() ? "" : " (" + zNote + ")");
                     return problems.isEmpty() ? res(op, created, true, made) : res(op, created, true, made + ", but: " + String.join("; ", problems));
                 }

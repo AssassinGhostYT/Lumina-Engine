@@ -8,6 +8,7 @@ import com.badlogic.gdx.graphics.g3d.ModelInstance;
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute;
 import com.badlogic.gdx.graphics.g3d.model.Animation;
 import com.badlogic.gdx.graphics.g3d.model.Node;
+import com.badlogic.gdx.graphics.g3d.model.NodePart;
 import com.badlogic.gdx.graphics.g3d.utils.AnimationController;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Matrix4;
@@ -155,9 +156,10 @@ public class Object3D extends Actor implements PlayerItem {
 			SceneAsset a = Assets3D.model(def.Model);
 			if (a != null) {
 				Model m = a.scene.model;
-				if (def.Model_Node != null && def.Model_Node.length() > 0 && m.getNode(def.Model_Node, true) != null)
+				if (def.Model_Node != null && def.Model_Node.length() > 0 && m.getNode(def.Model_Node, true) != null) {
 					instance = new ModelInstance(m, def.Model_Node, true, true, true);
-				else instance = new ModelInstance(m);
+					if (def.Model_Node_Only) stripInstanceToRoot(instance);
+				} else instance = new ModelInstance(m);
 				if (m.animations.size > 0) {
 					anim = new AnimationController(instance);
 					anim.allowSameAnimation = true;
@@ -217,6 +219,37 @@ public class Object3D extends Actor implements PlayerItem {
 		if (anim != null && def.Animation != null && def.Animation.length() > 0)
 			playAnimation(def.Animation, def.Animation_Loop, def.Animation_Speed);
 		transformDirty = true;
+	}
+
+	/**
+	 * Keeps only the copied root node of a ModelInstance built for one node (Model_Node_Only): removes its child
+	 * copies and rebuilds the material list from the remaining node parts, so this element draws / recolors only its
+	 * own node. The copied root already carries the node world transform baked into instance.transform by gdx.
+	 */
+	private static void stripInstanceToRoot(ModelInstance inst) {
+		if (inst == null) return;
+		for (int i = 0; i < inst.nodes.size; i++) {
+			Node n = inst.nodes.get(i);
+			if (n == null) continue;
+			while (n.getChildCount() > 0) n.removeChild(n.getChild(0));
+		}
+		inst.materials.clear();
+		for (int i = 0; i < inst.nodes.size; i++) {
+			Node n = inst.nodes.get(i);
+			if (n == null || n.parts == null) continue;
+			for (int p = 0; p < n.parts.size; p++) {
+				NodePart part = n.parts.get(p);
+				if (part == null || part.material == null) continue;
+				boolean seen = false;
+				for (int k = 0; k < inst.materials.size; k++) {
+					if (inst.materials.get(k) == part.material) {
+						seen = true;
+						break;
+					}
+				}
+				if (!seen) inst.materials.add(part.material);
+			}
+		}
 	}
 
 	private static int quarterTurns(float degrees) {
@@ -390,6 +423,7 @@ public class Object3D extends Actor implements PlayerItem {
 			transform.set(parent3d.transform).mul(offsetFromParent);
 			transform.getTranslation(position);
 			transform.getRotation(rotation, true);
+			syncEulerFromRotation();
 			transform.getScale(scale);
 			if (rigid != null && isStaticBody()) {
 				rigid.setWorldTransform(tmpM.set(position, rotation));
@@ -407,6 +441,11 @@ public class Object3D extends Actor implements PlayerItem {
 		radius = 0.5f * b.getDimensions(tmp).scl(sx, sy, sz).len() + 0.01f;
 		transformDirty = false;
 		syncVersion++;
+	}
+
+	/** Recomputes the world matrix right now (the editor needs it before drawing, e.g. parent / child links). */
+	public void syncNow() {
+		sync();
 	}
 
 	/** Grows each time the matrices were recomputed; children of a static group compare it to skip their own work. */

@@ -104,6 +104,8 @@ Only in a scene made with `scenes create {type:'3D'}` (adding one to a 2D scene 
 ```
 The type may be a shape name (CUBE, SPHERE, CYLINDER, CAPSULE, CONE, PLANE, TORUS, RAMP, STAIRS, PYRAMID, HEMISPHERE, TUBE, WEDGE, QUAD, DISC, EMPTY, MODEL, TERRAIN, WATER) = OBJ3D with that `Mesh`; `LIGHT`/`SPOT`/`SUN` and `CAMERA` in a 3D scene = LIGHT3D / CAMERA3D. CAMERAVIEW is a 2D element (px, both scene kinds). Meaning of every 3D property, scene settings, physics, models, terrain, water, shaders: read_docs `scenes`, section `3D scenes`.
 
+Multi-part MODEL elements are split automatically: an `{"op":"add","type":"MODEL","name":"house","props":{"Model":"/house.glb"}}` becomes an `EMPTY` parent `house` plus one editable `MODEL` child per mesh node (each with `Model Node` and `Model Node Only:true`); after the op, `elem`/`scene_dump` lists the parts, so edit a part (collision, color, texture, script...) by its own name. Models with animations or skins/bones are not split.
+
 ## All properties, defaults and allowed values (generated from the app)
 
 Kinds: `float` number, `boolean` true/false, `string` text, `color` hex, `image` path under images/, `File` path, `spinner` fixed choices, `body` element name(s), `script` script name, `static`/`points` read-only.

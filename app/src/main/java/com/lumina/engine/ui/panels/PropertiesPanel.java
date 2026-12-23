@@ -435,6 +435,37 @@ public class PropertiesPanel implements PanelHost.Panel {
             sec.rows.add(b);
             sec.texts.add((Tr.t("uniform_scale", "Uniform scale") + " " + Tr.t("ui_tool_scale", "resize")).toLowerCase());
         }
+        if ("Shape 3D".equals(title) && "OBJ3D".equals(values.get("TYPE"))
+                && "MODEL".equalsIgnoreCase(String.valueOf(values.get("Mesh")))
+                && values.get("Model") != null && !String.valueOf(values.get("Model")).trim().isEmpty()
+                && (values.get("Model Node") == null || String.valueOf(values.get("Model Node")).trim().isEmpty())) {
+            LinearLayout b = Ui.button(c, R.drawable.ic_lumina_nodes, Tr.t("split_model", "Split into parts"), true, null);
+            b.setOnClickListener(x -> Bridge.query(() -> {
+                com.lumina.engine.editor.TestApp a = Bridge.app();
+                if (a == null || a.getControlLayer() == null) return "split_model_fail";
+                return a.getControlLayer().actionSplitModel();
+            }, err -> {
+                if (err == null) {
+                    Ui.toast(c, Tr.t("split_model_done", "Model split into parts"));
+                    fieldsSignature = "";
+                    onSelectionChanged();
+                    shell.elements.refresh();
+                } else if ("split_model_single".equals(err)) {
+                    Ui.toast(c, Tr.t("split_model_single", "This model has only one part"));
+                } else if ("split_model_anim".equals(err)) {
+                    Ui.toast(c, Tr.t("split_model_anim", "Animated or skinned models cannot be split"));
+                } else if ("split_model_limit".equals(err)) {
+                    Ui.toast(c, Tr.t("split_model_limit", "This model has more than 64 parts"));
+                } else if ("split_model_ids".equals(err)) {
+                    Ui.toast(c, Tr.t("split_model_ids", "This model has empty or repeated part names"));
+                } else {
+                    Ui.toast(c, Tr.t("split_model_fail", "Could not split the model"));
+                }
+            }));
+            body.addView(b, Ui.margins(Ui.matchWrap(), c, 0, 10, 0, 4));
+            sec.rows.add(b);
+            sec.texts.add((Tr.t("split_model", "Split into parts") + " " + Tr.t("ui_split", "split parts model")).toLowerCase());
+        }
         if ("Physics 3D".equals(title) && "OBJ3D".equals(values.get("TYPE")) && values.get("Body") != null && !"NONE".equalsIgnoreCase(values.get("Body"))
                 && !"EMPTY".equalsIgnoreCase(String.valueOf(values.get("Mesh")))) {
             // collider editor: handles on the collider faces in the 3D view
@@ -501,9 +532,11 @@ public class PropertiesPanel implements PanelHost.Panel {
 
     /** The values that decide which 3D properties are shown: a change rebuilds the panel. */
     private static String shapeSignature(Map<String, String> v) {
+        String model = v.get("Model") == null ? "" : v.get("Model").trim();
+        String modelNode = v.get("Model Node") == null ? "" : v.get("Model Node").trim();
         return v.get("Mesh") + "," + v.get("Light Kind") + "," + v.get("Orthographic") + "," + v.get("Body") + "," + v.get("Collider")
                 + "," + v.get("Outline") + "," + v.get("Follow Mode") + "," + (num(v.get("Flicker")) != 0) + "," + v.get("Touch Look")
-                + "," + v.get("Texture Per Side");
+                + "," + v.get("Texture Per Side") + "," + model.isEmpty() + "," + modelNode.isEmpty();
     }
 
     private static float num(String s) {
@@ -532,7 +565,7 @@ public class PropertiesPanel implements PanelHost.Panel {
             boolean cube = mesh.equals("CUBE");
             boolean perSide = cube && "true".equals(v.get("Texture Per Side"));
             switch (f) {
-                case "Light Kind": return false;
+                case "Light Kind": case "Model Node Only": return false;
                 case "Texture Per Side": return cube;
                 case "Texture Repeat X": case "Texture Repeat Y": return !perSide;
                 case "Model": case "Model Node": case "Keep Model Material":
@@ -570,7 +603,7 @@ public class PropertiesPanel implements PanelHost.Panel {
         if ("LIGHT3D".equals(type)) {
             String kind = v.get("Light Kind") == null ? "POINT" : v.get("Light Kind").toUpperCase();
             switch (f) {
-                case "Mesh": case "Model": case "Model Node": case "Detail": case "Steps": return false;
+                case "Mesh": case "Model": case "Model Node": case "Model Node Only": case "Detail": case "Steps": return false;
                 case "Cone Angle": case "Cone Softness": return kind.equals("SPOT");
                 case "Range": return !kind.equals("DIRECTIONAL");
                 case "Flicker Speed": return num(v.get("Flicker")) != 0;
@@ -581,7 +614,7 @@ public class PropertiesPanel implements PanelHost.Panel {
             boolean ortho = "true".equals(v.get("Orthographic"));
             boolean following = !"NONE".equalsIgnoreCase(String.valueOf(v.get("Follow Mode")));
             switch (f) {
-                case "Mesh": case "Model": case "Model Node": case "Detail": case "Steps": case "Light Kind": return false;
+                case "Mesh": case "Model": case "Model Node": case "Model Node Only": case "Detail": case "Steps": case "Light Kind": return false;
                 case "Ortho Size": return ortho;
                 case "FOV": return !ortho;
                 case "Follow Distance": case "Follow Height": case "Follow Smooth": case "Look Height": case "Follow Angle":

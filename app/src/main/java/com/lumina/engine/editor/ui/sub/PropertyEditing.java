@@ -128,6 +128,11 @@ public final class PropertyEditing {
                 applyFloatMulti(editor, field, f, targets);
                 return;
             }
+            Actor selectedNow = editor.getSelectedActor();
+            if (selectedNow instanceof com.lumina.engine.editor.items.Editor3DItem && isTransform3D(field)) {
+                applyFloat3D(editor, selectedNow, field, f);
+                return;
+            }
             PropertySet<String, Object> propertySet = ps(editor);
             String old = propertySet.getString(field);
             // x / y / rotation of an element move (rotate) everything inside it too, as one undo step
@@ -189,11 +194,42 @@ public final class PropertyEditing {
         }
     }
 
+    /** True for the 9 transform keys of a 3D element (children follow only these). */
+    private static boolean isTransform3D(String field) {
+        if (field == null) return false;
+        for (String k : com.lumina.engine.editor.items.Editor3DItem.TRANSFORM_KEYS_3D)
+            if (k.equals(field)) return true;
+        return false;
+    }
+
+    /** A 3D transform value (x, y, z, Rotation X/Y/Z, Scale X/Y/Z): children follow, one undo step. */
+    private static void applyFloat3D(LibgdxEditor editor, Actor selected, String field, float f) {
+        PropertySet<String, Object> ps = PropertySet.getPropertySet(selected);
+        if (ps == null) return;
+        String name = selected.getName();
+        String old = ps.getString(field);
+        java.util.ArrayList<String[]> before = com.lumina.engine.editor.items.Editor3DItem.snapshot3DDescendants(editor, name, null);
+        ps.put(field, f);
+        ((EditorItem) selected).update();
+        com.lumina.engine.editor.items.Editor3DItem.propagate3DChildren(editor, name);
+        EditorAction main = EditorAction.propertiesChangedQuiet(editor, name, field, new String[]{field, String.valueOf(f)}, new String[]{field, old});
+        if (main != null) main.updateEditorProperties().updateItemProperties();
+        java.util.ArrayList<EditorAction> desc = com.lumina.engine.editor.items.Editor3DItem.diff3DActions(editor, before, field);
+        com.lumina.engine.editor.items.Editor3DItem.push3DBatch(editor, field, main, desc);
+        editor.updateProperties();
+        editor.getSaveState();
+    }
+
     /** One value for every multi-selected element, as a single undo step. */
     private static void applyFloatMulti(LibgdxEditor editor, String field, float f, java.util.ArrayList<Actor> targets) {
         java.util.ArrayList<EditorAction> subs = new java.util.ArrayList<>();
-        String[][] mirrors = {{"radius", "Collider Radius"}, {"width", "Collider Width"}, {"height", "Collider Height"}};
+        java.util.HashSet<String> selected3D = new java.util.HashSet<>();
+        for (Actor a : targets) if (a instanceof com.lumina.engine.editor.items.Editor3DItem) selected3D.add(a.getName());
+        java.util.LinkedHashMap<Actor, java.util.ArrayList<String[]>> before3D = new java.util.LinkedHashMap<>();
+        boolean transform3D = isTransform3D(field);
         for (Actor a : targets) {
+            if (transform3D && a instanceof com.lumina.engine.editor.items.Editor3DItem)
+                before3D.put(a, com.lumina.engine.editor.items.Editor3DItem.snapshot3DDescendants(editor, a.getName(), selected3D));
             PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
             String old = ps.getString(field);
             ps.put(field, f);
@@ -202,6 +238,7 @@ public final class PropertyEditing {
             newValues.add(String.valueOf(f));
             oldValues.add(field);
             oldValues.add(old);
+            String[][] mirrors = {{"radius", "Collider Radius"}, {"width", "Collider Width"}, {"height", "Collider Height"}};
             for (String[] m : mirrors) {
                 if (field.equals(m[0]) && ps.containsKey(m[1])) {
                     oldValues.add(m[1]);
@@ -218,7 +255,16 @@ public final class PropertyEditing {
             }
             ((EditorItem) a).update();
             EditorAction action = EditorAction.propertiesChangedQuiet(editor, a.getName(), field, newArray, oldArray);
-            if (action != null) subs.add(action);
+            if (action != null) {
+                if (a instanceof com.lumina.engine.editor.items.Editor3DItem) action.updateItemProperties();
+                subs.add(action);
+            }
+        }
+        // 3D children follow their edited parent, but explicitly selected child targets keep their own value
+        for (java.util.Map.Entry<Actor, java.util.ArrayList<String[]>> e : before3D.entrySet()) {
+            String name = e.getKey().getName();
+            com.lumina.engine.editor.items.Editor3DItem.propagate3DChildren(editor, name, selected3D);
+            subs.addAll(com.lumina.engine.editor.items.Editor3DItem.diff3DActions(editor, e.getValue(), field));
         }
         if (!subs.isEmpty()) editor.pushUndoEvent(EditorAction.batch(editor, field, subs));
         editor.updateProperties();
@@ -248,7 +294,14 @@ public final class PropertyEditing {
             LibgdxEditor editor = app.getEditor();
             java.util.ArrayList<Actor> targets = editor.getEditTargets();
             java.util.ArrayList<EditorAction> subs = new java.util.ArrayList<>();
+            java.util.HashSet<String> selected3D = new java.util.HashSet<>();
+            for (Actor a : targets) if (a instanceof com.lumina.engine.editor.items.Editor3DItem) selected3D.add(a.getName());
+            boolean hasTransform = false;
+            for (String k : props.keySet()) if (isTransform3D(k)) { hasTransform = true; break; }
+            java.util.LinkedHashMap<Actor, java.util.ArrayList<String[]>> before3D = new java.util.LinkedHashMap<>();
             for (Actor a : targets) {
+                if (hasTransform && a instanceof com.lumina.engine.editor.items.Editor3DItem)
+                    before3D.put(a, com.lumina.engine.editor.items.Editor3DItem.snapshot3DDescendants(editor, a.getName(), selected3D));
                 PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
                 Array<String> oldValues = new Array<>(), newValues = new Array<>();
                 for (java.util.Map.Entry<String, String> e : props.entrySet()) {
@@ -268,6 +321,11 @@ public final class PropertyEditing {
                 EditorAction action = EditorAction.propertiesChangedQuiet(editor, a.getName(), "paste properties", newArray, oldArray);
                 if (action != null) subs.add(action);
             }
+            for (java.util.Map.Entry<Actor, java.util.ArrayList<String[]>> e : before3D.entrySet()) {
+                String name = e.getKey().getName();
+                com.lumina.engine.editor.items.Editor3DItem.propagate3DChildren(editor, name, selected3D);
+                subs.addAll(com.lumina.engine.editor.items.Editor3DItem.diff3DActions(editor, e.getValue(), "paste properties"));
+            }
             if (!subs.isEmpty()) editor.pushUndoEvent(EditorAction.batch(editor, "paste properties", subs));
             editor.updateProperties();
             editor.getSaveState();
@@ -279,10 +337,18 @@ public final class PropertyEditing {
         try {
             LibgdxEditor editor = app.getEditor();
             java.util.ArrayList<EditorAction> subs = new java.util.ArrayList<>();
-            for (Actor a : editor.getEditTargets()) {
+            java.util.ArrayList<Actor> targets = editor.getEditTargets();
+            java.util.HashSet<String> selected3D = new java.util.HashSet<>();
+            for (Actor a : targets) if (a instanceof com.lumina.engine.editor.items.Editor3DItem) selected3D.add(a.getName());
+            java.util.LinkedHashMap<Actor, java.util.ArrayList<String[]>> before3D = new java.util.LinkedHashMap<>();
+            for (Actor a : targets) {
                 PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
+                boolean is3d = a instanceof com.lumina.engine.editor.items.Editor3DItem;
+                if (is3d) before3D.put(a, com.lumina.engine.editor.items.Editor3DItem.snapshot3DDescendants(editor, a.getName(), selected3D));
                 Array<String> olds = new Array<>(), vals = new Array<>();
-                for (String k : new String[]{"x", "y", "rotation", "Scale X", "Scale Y", "Scale Z"}) {
+                String[] keys = is3d ? com.lumina.engine.editor.items.Editor3DItem.TRANSFORM_KEYS_3D
+                        : new String[]{"x", "y", "rotation", "Scale X", "Scale Y", "Scale Z"};
+                for (String k : keys) {
                     if (!ps.containsKey(k)) continue;
                     olds.add(k);
                     olds.add(ps.getString(k));
@@ -296,7 +362,15 @@ public final class PropertyEditing {
                 for (int i = 0; i < olds.size; i++) { oldArray[i] = olds.get(i); newArray[i] = vals.get(i); }
                 ((EditorItem) a).update();
                 EditorAction action = EditorAction.propertiesChangedQuiet(editor, a.getName(), "reset transform", newArray, oldArray);
-                if (action != null) subs.add(action);
+                if (action != null) {
+                    if (is3d) action.updateItemProperties();
+                    subs.add(action);
+                }
+            }
+            for (java.util.Map.Entry<Actor, java.util.ArrayList<String[]>> e : before3D.entrySet()) {
+                String name = e.getKey().getName();
+                com.lumina.engine.editor.items.Editor3DItem.propagate3DChildren(editor, name, selected3D);
+                subs.addAll(com.lumina.engine.editor.items.Editor3DItem.diff3DActions(editor, e.getValue(), "reset transform"));
             }
             if (!subs.isEmpty()) editor.pushUndoEvent(EditorAction.batch(editor, "reset transform", subs));
             editor.updateProperties();
@@ -308,8 +382,13 @@ public final class PropertyEditing {
     public static void applyScaleUniform(TestApp app, float f) {
         try {
             LibgdxEditor editor = app.getEditor();
+            Actor selected = editor.getSelectedActor();
             PropertySet<String, Object> propertySet = ps(editor);
+            boolean is3d = selected instanceof com.lumina.engine.editor.items.Editor3DItem;
+            String name = selected.getName();
             String[] keys = {"Scale X", "Scale Y", "Scale Z"};
+            java.util.ArrayList<String[]> descBefore = is3d
+                    ? com.lumina.engine.editor.items.Editor3DItem.snapshot3DDescendants(editor, name, null) : null;
             String[] before = new String[keys.length * 2];
             String[] after = new String[keys.length * 2];
             for (int i = 0; i < keys.length; i++) {
@@ -319,9 +398,18 @@ public final class PropertyEditing {
                 after[i * 2] = keys[i];
                 after[i * 2 + 1] = String.valueOf(f);
             }
-            ((EditorItem) editor.getSelectedActor()).update();
-            EditorAction action = EditorAction.propertiesChanged(editor, editor.getSelectedActor().getName(), "scale", after, before);
-            if (action != null) action.updateEditorProperties().updateItemProperties();
+            ((EditorItem) selected).update();
+            if (is3d) {
+                com.lumina.engine.editor.items.Editor3DItem.propagate3DChildren(editor, name);
+                EditorAction main = EditorAction.propertiesChangedQuiet(editor, name, "scale", after, before);
+                if (main != null) main.updateEditorProperties().updateItemProperties();
+                java.util.ArrayList<EditorAction> desc = com.lumina.engine.editor.items.Editor3DItem.diff3DActions(editor, descBefore, "scale");
+                com.lumina.engine.editor.items.Editor3DItem.push3DBatch(editor, "scale", main, desc);
+                editor.updateProperties();
+            } else {
+                EditorAction action = EditorAction.propertiesChanged(editor, name, "scale", after, before);
+                if (action != null) action.updateEditorProperties().updateItemProperties();
+            }
             editor.getSaveState();
         } catch (Exception ignored) {
         }

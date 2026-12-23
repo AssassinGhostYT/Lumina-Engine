@@ -761,7 +761,7 @@ public class World3D implements Disposable {
 		Object3D best = null;
 		float bestD = Float.MAX_VALUE;
 		for (Object3D o : objects) {
-			if (!o.isVisible() || o == ignore || o.instance == null && !editor) continue;
+			if (!o.isVisible() || o == ignore || o.instance == null) continue;
 			wb.set(o.localBounds()).mul(o.transform);
 			if (Intersector.intersectRayBounds(ray, wb, tmp)) {
 				float d = tmp.dst2(ray.origin);

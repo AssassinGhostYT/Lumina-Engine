@@ -26,6 +26,7 @@ import com.lumina.engine.runtime.d3.Assets3D;
 import com.lumina.engine.runtime.d3.Object3D;
 import com.lumina.engine.runtime.d3.Quality3D;
 import com.lumina.engine.runtime.d3.World3D;
+import java.util.ArrayList;
 
 /**
  * The 3D viewport of the editor: renders the scene's {@link World3D} with an orbit camera, draws the grid, the icons of
@@ -892,6 +893,7 @@ public class Editor3D {
 	private boolean boxDragging;
 	private float boxDownX, boxDownY, boxX, boxY;
 	private String[] startTransform;
+	private ArrayList<String[]> startDescendants;
 	private final Vector3 dragStartWorld = new Vector3(), startPos = new Vector3(), startScale = new Vector3(), startRot = new Vector3();
 	private float accum;
 
@@ -970,6 +972,7 @@ public class Editor3D {
 				Editor3DItem it = selected3D();
 				PropertySet<String, Object> ps = it.getPropertySet();
 				startTransform = transform(ps);
+				startDescendants = Editor3DItem.snapshot3DDescendants(editor, it.getName(), null);
 				startScale.set(ps.getFloat("Scale X"), ps.getFloat("Scale Y"), ps.getFloat("Scale Z"));
 				return true;
 			}
@@ -1032,6 +1035,7 @@ public class Editor3D {
 					put(ps, "Scale Y", Math.max(0.01f, MathUtils.round(startScale.y * k * 1000f) / 1000f));
 					put(ps, "Scale Z", Math.max(0.01f, MathUtils.round(startScale.z * k * 1000f) / 1000f));
 					it.update();
+					Editor3DItem.propagate3DChildren(editor, it.getName());
 					com.lumina.engine.team.TeamSceneSync.touch(editor, it, "scale", false);
 				}
 				moved = true;
@@ -1166,7 +1170,7 @@ public class Editor3D {
 		return true;
 	}
 
-	/** Element under a screen point: lights / cameras icons first, then models. */
+	/** Element under a screen point: lights / cameras icons first, then models, then EMPTY pivot icons. */
 	public Actor pick(float x, float y) {
 		Ray ray = pickRay(x, y);
 		Actor best = null;
@@ -1174,7 +1178,7 @@ public class Editor3D {
 		for (Actor a : editor.getActors()) {
 			if (!(a instanceof Editor3DItem)) continue;
 			Editor3DItem it = (Editor3DItem) a;
-			if (it.light == null && it.camera == null && (it.obj == null || it.obj.instance != null)) continue;
+			if (it.light == null && it.camera == null) continue;
 			Vector3 p = tmp.set(it.px(), it.py(), it.pz());
 			float s = iconSize(p.x, p.y, p.z) * 1.4f;
 			if (Intersector.intersectRaySphere(ray, p, s, tmp2)) {
@@ -1187,9 +1191,27 @@ public class Editor3D {
 		}
 		if (best != null) return best;
 		Object3D o = world.pickRay(ray, null);
-		if (o == null) return null;
-		for (Actor a : editor.getActors()) if (a instanceof Editor3DItem && ((Editor3DItem) a).obj == o) return a;
-		return null;
+		if (o != null) {
+			for (Actor a : editor.getActors()) if (a instanceof Editor3DItem && ((Editor3DItem) a).obj == o) return a;
+		}
+		// no model under the finger: pick an EMPTY pivot icon (its parts are picked as models)
+		best = null;
+		bestD = Float.MAX_VALUE;
+		for (Actor a : editor.getActors()) {
+			if (!(a instanceof Editor3DItem)) continue;
+			Editor3DItem it = (Editor3DItem) a;
+			if (it.obj == null || it.obj.instance != null) continue;
+			Vector3 p = tmp.set(it.px(), it.py(), it.pz());
+			float s = iconSize(p.x, p.y, p.z) * 1.4f;
+			if (Intersector.intersectRaySphere(ray, p, s, tmp2)) {
+				float d = tmp2.dst2(ray.origin);
+				if (d < bestD) {
+					bestD = d;
+					best = a;
+				}
+			}
+		}
+		return best;
 	}
 
 	private void beginDrag(float x, float y) {
@@ -1200,6 +1222,7 @@ public class Editor3D {
 		}
 		PropertySet<String, Object> ps = it.getPropertySet();
 		startTransform = transform(ps);
+		startDescendants = Editor3DItem.snapshot3DDescendants(editor, it.getName(), null);
 		startPos.set(ps.getFloat("x"), ps.getFloat("y"), ps.getFloat("z"));
 		startRot.set(ps.getFloat("Rotation X"), ps.getFloat("Rotation Y"), ps.getFloat("Rotation Z"));
 		startScale.set(ps.getFloat("Scale X"), ps.getFloat("Scale Y"), ps.getFloat("Scale Z"));
@@ -1278,6 +1301,7 @@ public class Editor3D {
 			}
 		}
 		it.update();
+		Editor3DItem.propagate3DChildren(editor, it.getName());
 		com.lumina.engine.team.TeamSceneSync.touch(editor, it,
 				"ROTATE".equals(m) ? "rotate" : ("SCALE".equals(m) ? "scale" : "move"), false);
 	}
@@ -1310,8 +1334,10 @@ public class Editor3D {
 		String m = mode();
 		String msg = "ROTATE".equals(m) ? "rotation" : ("SCALE".equals(m) ? "scale" : "position");
 		try {
-			EditorAction a = EditorAction.propertiesChanged(editor, it.getName(), msg, end, startTransform);
-			if (a != null) a.updateEditorProperties().updateItemProperties();
+			EditorAction main = EditorAction.propertiesChangedQuiet(editor, it.getName(), msg, end, startTransform);
+			if (main != null) main.updateEditorProperties().updateItemProperties();
+			ArrayList<EditorAction> desc = Editor3DItem.diff3DActions(editor, startDescendants, msg);
+			Editor3DItem.push3DBatch(editor, msg, main, desc);
 		} catch (Throwable ignored) {
 		}
 		editor.getSaveState();
@@ -1319,6 +1345,7 @@ public class Editor3D {
 		com.lumina.engine.team.TeamSceneSync.touch(editor, it,
 				"ROTATE".equals(m) ? "rotate" : ("SCALE".equals(m) ? "scale" : "move"), true);
 		startTransform = null;
+		startDescendants = null;
 	}
 
 	private void cancelDrag() {
@@ -1329,8 +1356,21 @@ public class Editor3D {
 			for (int i = 0; i < startTransform.length; i += 2) ps.put(startTransform[i], startTransform[i + 1]);
 			it.update();
 		}
+		if (startDescendants != null) {
+			for (String[] row : startDescendants) {
+				if (row == null || row.length < 10) continue;
+				Actor a = editor.findActor(row[0]);
+				if (!(a instanceof Editor3DItem)) continue;
+				PropertySet<String, Object> ps = ((Editor3DItem) a).getPropertySet();
+				if (ps == null) continue;
+				for (int i = 0; i < 9; i++) ps.put(Editor3DItem.TRANSFORM_KEYS_3D[i], row[i + 1] == null ? "0" : row[i + 1]);
+				((Editor3DItem) a).update();
+			}
+		}
+		Editor3DItem.relinkAll3D(editor);
 		dragAxis = -1;
 		startTransform = null;
+		startDescendants = null;
 	}
 
 	/** A point in front of the camera on the ground (new elements appear there). */

@@ -901,12 +901,97 @@ public class ControlLayer extends Table {
 					item.update();
 				}
 			}
+			// A multi-part model is split into separate editable elements (its original element becomes the EMPTY
+			// parent of every part). One undo step adds the parent and all its parts; the parent stays selected.
+			com.lumina.engine.editor.three.ModelSplit3D.Result split = null;
+			if("OBJ3D".equals(kind)){
+				PropertySet<String,Object> now = item.getPropertySet();
+				if(now != null && "MODEL".equalsIgnoreCase(now.getString("Mesh"))
+						&& !now.getString("Model").trim().isEmpty() && now.getString("Model Node").trim().isEmpty()){
+					try { split = splitModel(item); } catch(Throwable ignored){}
+				}
+			}
 			ed.selectActor(item);
-			EditorAction.itemAdded(ed,item);
+			if(split != null && (split.error == null || split.error.isEmpty()) && !split.children.isEmpty()){
+				java.util.ArrayList<EditorAction> subs = new java.util.ArrayList<>();
+				subs.add(EditorAction.itemAddedQuiet(ed,item));
+				for(Editor3DItem child : split.children) subs.add(EditorAction.itemAddedQuiet(ed,child));
+				ed.pushUndoEvent(EditorAction.batch(ed,"add model",subs));
+			} else {
+				EditorAction.itemAdded(ed,item);
+			}
 			ed.getSaveState();
 		} catch(Throwable error){
 			showError("Error :\n"+Utils.getStackTraceString(error));
 		}
+	}
+
+	/** Splits a MODEL element into its editable parts (no undo entry). Returns the result / error key. */
+	public com.lumina.engine.editor.three.ModelSplit3D.Result splitModel(com.lumina.engine.editor.items.Editor3DItem item){
+		try {
+			return com.lumina.engine.editor.three.ModelSplit3D.split(app.getEditor(), item);
+		} catch(Throwable t){
+			com.lumina.engine.editor.three.ModelSplit3D.Result r = new com.lumina.engine.editor.three.ModelSplit3D.Result();
+			r.error = com.lumina.engine.editor.three.ModelSplit3D.ERR_FAIL;
+			return r;
+		}
+	}
+
+	/**
+	 * Splits the selected MODEL element into parts as one undo step. Returns null when it worked, or an error key
+	 * (split_model_fail, split_model_single, split_model_anim, split_model_limit, split_model_ids).
+	 */
+	public String actionSplitModel(){
+		try {
+			Actor sel = app.getEditor().getSelectedActor();
+			if(!(sel instanceof com.lumina.engine.editor.items.Editor3DItem)) return com.lumina.engine.editor.three.ModelSplit3D.ERR_FAIL;
+			com.lumina.engine.editor.three.ModelSplit3D.Result r = actionSplitModel((com.lumina.engine.editor.items.Editor3DItem) sel);
+			return r == null || r.error == null || r.error.isEmpty() ? null : r.error;
+		} catch(Throwable t){
+			return com.lumina.engine.editor.three.ModelSplit3D.ERR_FAIL;
+		}
+	}
+
+	/** Splits one MODEL element into parts as one undo step (parent property changes + added parts). */
+	public com.lumina.engine.editor.three.ModelSplit3D.Result actionSplitModel(com.lumina.engine.editor.items.Editor3DItem item){
+		com.lumina.engine.editor.three.ModelSplit3D.Result fail = new com.lumina.engine.editor.three.ModelSplit3D.Result();
+		fail.parentItem = item;
+		if(item == null || item.getPropertySet() == null){
+			fail.error = com.lumina.engine.editor.three.ModelSplit3D.ERR_FAIL;
+			return fail;
+		}
+		com.lumina.engine.editor.LibgdxEditor ed = app.getEditor();
+		PropertySet<String,Object> ps = item.getPropertySet();
+		String pname = item.getName();
+		java.util.LinkedHashMap<String,String> before = new java.util.LinkedHashMap<>();
+		for(String k : ps.keySet()) before.put(k, ps.getString(k));
+		com.lumina.engine.editor.three.ModelSplit3D.Result r = splitModel(item);
+		if(r == null){
+			fail.error = com.lumina.engine.editor.three.ModelSplit3D.ERR_FAIL;
+			return fail;
+		}
+		if(r.error != null && !r.error.isEmpty()) return r;
+		java.util.ArrayList<EditorAction> subs = new java.util.ArrayList<>();
+		if(pname != null && !pname.isEmpty() && ed.findActor(pname) == item){
+			java.util.ArrayList<String> keys = new java.util.ArrayList<>(before.keySet());
+			for(String k : ps.keySet()) if(!before.containsKey(k)) keys.add(k);
+			for(String k : keys){
+				String oldV = before.containsKey(k) ? before.get(k) : "";
+				String newV = ps.getString(k);
+				if(newV.equals(oldV)) continue;
+				EditorAction a = EditorAction.propertyChangedQuiet(ed, pname, "split model", k, newV, oldV);
+				if(a != null) subs.add(a.updateItemProperties());
+			}
+		}
+		for(com.lumina.engine.editor.items.Editor3DItem child : r.children)
+			subs.add(EditorAction.itemAddedQuiet(ed, child));
+		if(!subs.isEmpty()){
+			if(subs.size() == 1) ed.pushUndoEvent(subs.get(0));
+			else ed.pushUndoEvent(EditorAction.batch(ed, "split model", subs));
+		}
+		ed.selectActor(item);
+		ed.getSaveState();
+		return r;
 	}
 
 	private static float roundScale(float v){

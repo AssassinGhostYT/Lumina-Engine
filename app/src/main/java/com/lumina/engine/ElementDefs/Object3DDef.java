@@ -20,6 +20,8 @@ public class Object3DDef extends ItemDef {
 	public String Model = "";
 	/** MODEL: only this node of the model ("" = all). */
 	public String Model_Node = "";
+	/** MODEL with Model_Node: draw only that node, without its child nodes (set by Split into parts). */
+	public boolean Model_Node_Only = false;
 	/** Round shapes: 0 low, 1 normal, 2 high. STAIRS: number of steps. */
 	public float Detail = 1, Steps = 6;
 
