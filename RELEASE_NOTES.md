@@ -1,3 +1,20 @@
+## Nebulon Engine 1.0.9
+
+### 3D
+
+- Corregido el bloqueo y salto brusco al escalar modelos 3D grandes: los límites y el aspecto del modelo se reutilizan y la escala queda limitada a valores finitos.
+- La selección de objetos 3D ya no muestra paredes blancas: ahora usa una caja de líneas finas verde neón.
+- La propiedad **Outline** sigue funcionando igual.
+
+### Cuenta y tienda
+
+- Inicio de sesión con GitHub más resistente: reintentos y mensajes de error claros.
+- Mejor manejo de errores en el flujo de la tienda.
+
+### Versión
+
+- Versión Android `1.0.9`, código `110`.
+
 ## Nebulon Engine 1.0.8
 
 ### Model Studio y creación

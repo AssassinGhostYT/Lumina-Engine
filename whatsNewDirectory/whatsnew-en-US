@@ -1,7 +1,5 @@
-Nebulon Engine 1.0.8
-- Model Studio: full-screen/restore button and tools bar
-- New project screen rebuilt with the new artwork
-- .pskx/.psk model support and model textures (D/N/RMA)
-- Fixed GLB models with broken images or skeleton matrices
-- Updated Discord invite link
+Nebulon Engine 1.0.9
+- 3D scaling no longer freezes or jumps on large models
+- 3D selection now shows a thin neon box instead of white walls
+- Safer, more reliable GitHub login and Store flows
 - Fixes and translations
