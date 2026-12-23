@@ -48,6 +48,7 @@ public final class GitHubConnect {
         FullPage page;
         int mode; // 0 = device code, 1 = token
         volatile boolean polling;
+        volatile int pollId;
         TextView successMark;
 
         Page(Activity a, Runnable onChanged) {
@@ -62,6 +63,7 @@ public final class GitHubConnect {
 
         void stop() {
             polling = false;
+            pollId++;
         }
 
         void changed() {
@@ -83,6 +85,7 @@ public final class GitHubConnect {
 
         void render() {
             polling = false;
+            pollId++;
             root.removeAllViews();
             boolean connected = GitHubSession.connected(a);
             if (connected) renderAccount();
@@ -250,27 +253,43 @@ public final class GitHubConnect {
             status.setPadding(Ui.dp(a, 10), 0, 0, 0);
             wait.addView(status);
             area.addView(wait, Ui.matchWrap());
-            poll(code, status);
+            final View retry = Ui.button(a, R.drawable.ic_lumina_refresh, T("gh_new_code", "Get a new code"), true, v -> render());
+            retry.setVisibility(View.GONE);
+            LinearLayout.LayoutParams retryLp = Ui.matchWrap();
+            retryLp.topMargin = Ui.dp(a, 12);
+            area.addView(retry, retryLp);
+            poll(code, status, pb, retry);
         }
 
-        void poll(final GitHubApi.DeviceCode code, final TextView status) {
+        void showPollError(final TextView status, final View spinner, final View retry, final String message) {
+            a.runOnUiThread(() -> {
+                spinner.setVisibility(View.GONE);
+                status.setText(message);
+                status.setTextColor(Ui.DANGER);
+                retry.setVisibility(View.VISIBLE);
+            });
+        }
+
+        void poll(final GitHubApi.DeviceCode code, final TextView status, final View spinner, final View retry) {
+            final int myPoll = ++pollId;
             polling = true;
             final long deadline = System.currentTimeMillis() + code.expiresIn * 1000L;
             GitHubSession.background(() -> {
                 int interval = Math.max(5, code.interval);
-                while (polling && System.currentTimeMillis() < deadline) {
+                while (polling && myPoll == pollId && System.currentTimeMillis() < deadline) {
                     try {
                         Thread.sleep(interval * 1000L);
                     } catch (InterruptedException e) {
                         return;
                     }
-                    if (!polling) return;
+                    if (!polling || myPoll != pollId) return;
                     GitHubApi.Poll r;
                     try {
                         r = GitHubApi.pollDeviceFlow(code.deviceCode);
-                    } catch (GitException e) {
-                        continue; // offline for a moment: keep trying until the code expires
+                    } catch (GitException | RuntimeException e) {
+                        continue; // offline or bad response: keep trying until the code expires
                     }
+                    if (!polling || myPoll != pollId) return;
                     if (r.state == GitHubApi.Poll.State.SLOW_DOWN) {
                         interval = Math.max(interval + 5, r.interval);
                     } else if (r.state == GitHubApi.Poll.State.DONE) {
@@ -279,20 +298,16 @@ public final class GitHubConnect {
                         return;
                     } else if (r.state == GitHubApi.Poll.State.DENIED || r.state == GitHubApi.Poll.State.EXPIRED || r.state == GitHubApi.Poll.State.ERROR) {
                         polling = false;
-                        final String m = r.state == GitHubApi.Poll.State.DENIED ? T("gh_denied", "You cancelled on GitHub.") : T("gh_expired", "The code expired. Get a new one.");
-                        a.runOnUiThread(() -> {
-                            status.setText(m);
-                            status.setTextColor(Ui.DANGER);
-                        });
+                        final String m = r.state == GitHubApi.Poll.State.DENIED ? T("gh_denied", "You cancelled on GitHub.")
+                                : r.state == GitHubApi.Poll.State.ERROR ? T("gh_poll_error", "GitHub could not complete the sign in. Get a new code.")
+                                : T("gh_expired", "The code expired. Get a new one.");
+                        showPollError(status, spinner, retry, m);
                         return;
                     }
                 }
-                if (polling) {
+                if (polling && myPoll == pollId) {
                     polling = false;
-                    a.runOnUiThread(() -> {
-                        status.setText(T("gh_expired", "The code expired. Get a new one."));
-                        status.setTextColor(Ui.DANGER);
-                    });
+                    showPollError(status, spinner, retry, T("gh_expired", "The code expired. Get a new one."));
                 }
             });
         }

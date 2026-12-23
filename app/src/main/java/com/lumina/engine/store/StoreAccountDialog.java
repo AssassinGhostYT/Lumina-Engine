@@ -47,9 +47,9 @@ public final class StoreAccountDialog {
         LinearLayout col = Ui.column(a);
         col.setPadding(Ui.dp(a, 20), Ui.dp(a, 6), Ui.dp(a, 20), 0);
         EditText email = Ui.input(a, StoreAccount.email(a), T("store_email", "Email"));
-        email.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        email.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         EditText pass = Ui.input(a, "", T("store_password", "Password"));
-        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         TextView status = Ui.text(a, "", 12.5f, Ui.DANGER);
         col.addView(email, Ui.matchWrap());
         col.addView(pass, Ui.margins(Ui.matchWrap(), a, 0, 8, 0, 0));
@@ -96,11 +96,11 @@ public final class StoreAccountDialog {
         LinearLayout col = Ui.column(a);
         col.setPadding(Ui.dp(a, 20), Ui.dp(a, 6), Ui.dp(a, 20), 0);
         EditText email = Ui.input(a, emailValue == null ? "" : emailValue, T("store_email", "Email"));
-        email.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        email.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         EditText pass = Ui.input(a, "", T("store_password", "Password"));
-        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         EditText pass2 = Ui.input(a, "", T("store_password_confirm", "Confirm password"));
-        pass2.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass2.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         TextView status = Ui.text(a, "", 12.5f, Ui.DANGER);
         col.addView(email, Ui.matchWrap());
         col.addView(pass, Ui.margins(Ui.matchWrap(), a, 0, 8, 0, 0));
@@ -165,7 +165,9 @@ public final class StoreAccountDialog {
 
     private static String friendly(String err) {
         if ("invalid_credentials".equals(err)) return T("store_bad_credentials", "Wrong email or password.");
+        if ("invalid email".equals(err)) return T("store_bad_email", "Enter a valid email address.");
         if ("email_already_registered".equals(err)) return T("store_email_taken", "That email is already registered.");
+        if ("store_not_configured".equals(err) || "not found".equals(err)) return T("store_not_configured", "The Store is not set up on the server.");
         if ("daily_upload_limit".equals(err)) return T("store_daily_limit", "Daily upload limit reached.");
         if ("unauthorized".equals(err)) return T("store_sign_in_required", "Sign in to continue.");
         return err;
