@@ -676,8 +676,9 @@ public class World3D implements Disposable {
 		// outlines (selection / Outline property)
 		outlines.clear();
 		for (Object3D o : visible) {
-			if (o.selected) Outline3D.collect(o.instance, Color.WHITE, Math.max(0.02f, o.radius * 0.025f), outlines);
-			else if (o.outline) Outline3D.collect(o.instance, o.outlineColor, o.outlineWidth, outlines);
+			// Editor selection is drawn as a thin wireframe box by Editor3D (never an inverted hull: on large or
+			// scaled models the extruded hull becomes giant white slabs that cover the whole view)
+			if (o.outline) Outline3D.collect(o.instance, o.outlineColor, o.outlineWidth, outlines);
 		}
 		if (outlines.size > 0) {
 			outlineBatch.begin(cam);

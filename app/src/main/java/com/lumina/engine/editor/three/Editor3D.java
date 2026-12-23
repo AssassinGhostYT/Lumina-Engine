@@ -292,6 +292,7 @@ public class Editor3D {
 		shapes.setProjectionMatrix(cam.combined);
 		if (showGrid) drawGrid();
 		drawIcons();
+		drawSelectionBounds();
 		Gdx.gl.glDisable(GL20.GL_DEPTH_TEST);
 		Editor3DItem sel = selected3D();
 		if (colliderEdit && (sel == null || sel != colliderTarget || !hasCollider(sel))) colliderEdit = false;
@@ -691,6 +692,40 @@ public class Editor3D {
 			pitch = 0;
 		}
 		updateCamera();
+	}
+
+	/** Thin neon wireframe box around the selected 3D element (replaces the old white inverted-hull outline). */
+	private static final Color SELECTION_LINE = new Color(0.26f, 0.90f, 0.63f, 0.9f);
+	private final Vector3[] selCorners = {new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()};
+
+	private void drawSelectionBounds() {
+		Editor3DItem it = selected3D();
+		if (it == null || it.obj == null || it.obj.instance == null || it.obj.transform == null) return;
+		com.badlogic.gdx.math.collision.BoundingBox bb = it.obj.localBounds();
+		if (bb == null || !bb.isValid()) return;
+		float cx = (bb.min.x + bb.max.x) * 0.5f, cy = (bb.min.y + bb.max.y) * 0.5f, cz = (bb.min.z + bb.max.z) * 0.5f;
+		float hx = (bb.max.x - bb.min.x) * 0.5f * 1.003f, hy = (bb.max.y - bb.min.y) * 0.5f * 1.003f, hz = (bb.max.z - bb.min.z) * 0.5f * 1.003f;
+		int i = 0;
+		for (int x = 0; x < 2; x++) {
+			for (int y = 0; y < 2; y++) {
+				for (int z = 0; z < 2; z++) {
+					selCorners[i++].set(cx + (x == 0 ? -hx : hx), cy + (y == 0 ? -hy : hy), cz + (z == 0 ? -hz : hz))
+						.mul(it.obj.transform);
+				}
+			}
+		}
+		Gdx.gl.glLineWidth(2f);
+		shapes.begin(ShapeRenderer.ShapeType.Line);
+		shapes.setColor(SELECTION_LINE);
+		// 12 edges: pairs of corners that differ in exactly one coordinate
+		for (int a = 0; a < 8; a++) {
+			for (int b = a + 1; b < 8; b++) {
+				int diff = a ^ b;
+				if (diff == 1 || diff == 2 || diff == 4) shapes.line(selCorners[a], selCorners[b]);
+			}
+		}
+		shapes.end();
+		Gdx.gl.glLineWidth(1f);
 	}
 
 	private void drawSelectionBox() {
