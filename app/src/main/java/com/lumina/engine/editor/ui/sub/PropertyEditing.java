@@ -202,12 +202,29 @@ public final class PropertyEditing {
         return false;
     }
 
+    /** 3D scale stays finite and in the safe range (mirroring with a negative value is allowed). */
+    private static float clamp3DValue(String field, float value) {
+        if (field != null && field.startsWith("Scale ")) return com.lumina.engine.runtime.d3.Object3D.clampScale(value);
+        return value;
+    }
+
+    private static String clamp3DString(String field, String value) {
+        if (field == null || !field.startsWith("Scale ") || value == null) return value;
+        try {
+            float f = Float.parseFloat(value.trim());
+            return String.valueOf(com.lumina.engine.runtime.d3.Object3D.clampScale(f));
+        } catch (Exception e) {
+            return value;
+        }
+    }
+
     /** A 3D transform value (x, y, z, Rotation X/Y/Z, Scale X/Y/Z): children follow, one undo step. */
     private static void applyFloat3D(LibgdxEditor editor, Actor selected, String field, float f) {
         PropertySet<String, Object> ps = PropertySet.getPropertySet(selected);
         if (ps == null) return;
         String name = selected.getName();
         String old = ps.getString(field);
+        f = clamp3DValue(field, f);
         java.util.ArrayList<String[]> before = com.lumina.engine.editor.items.Editor3DItem.snapshot3DDescendants(editor, name, null);
         ps.put(field, f);
         ((EditorItem) selected).update();
@@ -232,10 +249,11 @@ public final class PropertyEditing {
                 before3D.put(a, com.lumina.engine.editor.items.Editor3DItem.snapshot3DDescendants(editor, a.getName(), selected3D));
             PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
             String old = ps.getString(field);
-            ps.put(field, f);
+            float v = a instanceof com.lumina.engine.editor.items.Editor3DItem ? clamp3DValue(field, f) : f;
+            ps.put(field, v);
             Array<String> oldValues = new Array<>(), newValues = new Array<>();
             newValues.add(field);
-            newValues.add(String.valueOf(f));
+            newValues.add(String.valueOf(v));
             oldValues.add(field);
             oldValues.add(old);
             String[][] mirrors = {{"radius", "Collider Radius"}, {"width", "Collider Width"}, {"height", "Collider Height"}};
@@ -307,11 +325,12 @@ public final class PropertyEditing {
                 for (java.util.Map.Entry<String, String> e : props.entrySet()) {
                     String k = e.getKey();
                     if (k == null || k.isEmpty() || k.equals("name") || k.equals("Script") || k.equals("pid") || k.equals("pbase") || k.equals("parent")) continue;
+                    String value = a instanceof com.lumina.engine.editor.items.Editor3DItem ? clamp3DString(k, e.getValue()) : e.getValue();
                     oldValues.add(k);
                     oldValues.add(ps.getString(k));
-                    ps.put(k, e.getValue());
+                    ps.put(k, value);
                     newValues.add(k);
-                    newValues.add(e.getValue());
+                    newValues.add(value);
                 }
                 if (newValues.size == 0) continue;
                 String[] oldArray = new String[oldValues.size], newArray = new String[newValues.size];
@@ -385,6 +404,7 @@ public final class PropertyEditing {
             Actor selected = editor.getSelectedActor();
             PropertySet<String, Object> propertySet = ps(editor);
             boolean is3d = selected instanceof com.lumina.engine.editor.items.Editor3DItem;
+            if (is3d) f = clamp3DValue("Scale X", f);
             String name = selected.getName();
             String[] keys = {"Scale X", "Scale Y", "Scale Z"};
             java.util.ArrayList<String[]> descBefore = is3d

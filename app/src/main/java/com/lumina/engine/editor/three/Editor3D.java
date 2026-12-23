@@ -1031,9 +1031,9 @@ public class Editor3D {
 					// snap the single factor, not each axis: the model keeps its exact proportions
 					if (snap && snapScale > 0f) k = Math.max(0.01f, MathUtils.round(k / snapScale) * snapScale);
 					PropertySet<String, Object> ps = it.getPropertySet();
-					put(ps, "Scale X", Math.max(0.01f, MathUtils.round(startScale.x * k * 1000f) / 1000f));
-					put(ps, "Scale Y", Math.max(0.01f, MathUtils.round(startScale.y * k * 1000f) / 1000f));
-					put(ps, "Scale Z", Math.max(0.01f, MathUtils.round(startScale.z * k * 1000f) / 1000f));
+					put(ps, "Scale X", Object3D.clampScale(Math.max(0.01f, MathUtils.round(startScale.x * k * 1000f) / 1000f)));
+					put(ps, "Scale Y", Object3D.clampScale(Math.max(0.01f, MathUtils.round(startScale.y * k * 1000f) / 1000f)));
+					put(ps, "Scale Z", Object3D.clampScale(Math.max(0.01f, MathUtils.round(startScale.z * k * 1000f) / 1000f)));
 					it.update();
 					Editor3DItem.propagate3DChildren(editor, it.getName());
 					com.lumina.engine.team.TeamSceneSync.touch(editor, it, "scale", false);
@@ -1315,7 +1315,8 @@ public class Editor3D {
 	}
 
 	private float snapS(float v) {
-		return snap ? Math.max(snapScale, MathUtils.round(v / snapScale) * snapScale) : MathUtils.round(v * 1000f) / 1000f;
+		float out = snap ? Math.max(snapScale, MathUtils.round(v / snapScale) * snapScale) : MathUtils.round(v * 1000f) / 1000f;
+		return Object3D.clampScale(out);
 	}
 
 	private static void put(PropertySet<String, Object> ps, String k, float v) {

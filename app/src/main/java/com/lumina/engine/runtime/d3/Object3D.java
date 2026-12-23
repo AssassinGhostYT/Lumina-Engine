@@ -123,7 +123,7 @@ public class Object3D extends Actor implements PlayerItem {
 		setName(def.name);
 		setSize(0, 0);
 		position.set(def.x, def.y, def.z);
-		scale.set(def.Scale_X, def.Scale_Y, def.Scale_Z);
+		scale.set(clampScale(def.Scale_X), clampScale(def.Scale_Y), clampScale(def.Scale_Z));
 		setEuler(def.Rotation_X, def.Rotation_Y, def.Rotation_Z);
 		setVisible(def.Visible);
 		outline = def.Outline;
@@ -459,6 +459,7 @@ public class Object3D extends Actor implements PlayerItem {
 	}
 
 	private static float safe(float v) {
+		v = clampScale(v);
 		return Math.abs(v) >= 1e-4f ? v : (v < 0 ? -1e-4f : 1e-4f);
 	}
 
@@ -742,9 +743,21 @@ public class Object3D extends Actor implements PlayerItem {
 		}
 	}
 
+	/** Largest allowed scale factor (meters per model unit): keeps matrices and bounds finite. */
+	public static final float MAX_SCALE = 10000f;
+
+	/** Keeps a scale value finite and inside the safe range (a negative value mirrors, as before). */
+	public static float clampScale(float v) {
+		if (Float.isNaN(v)) return 1f;
+		if (v > MAX_SCALE) return MAX_SCALE;
+		if (v < -MAX_SCALE) return -MAX_SCALE;
+		return v;
+	}
+
 	public void setScale3(float x, float y, float z) {
-		scale.set(x, y, z);
-		boundsDone = false;
+		scale.set(clampScale(x), clampScale(y), clampScale(z));
+		// Local bounds are in model units (before scale): scaling never changes them. Recomputing them here
+		// rescanned every mesh vertex on each drag frame (heavy models froze the GL thread while scaling).
 		transformDirty = true;
 		if (rigid != null) createBody();
 	}

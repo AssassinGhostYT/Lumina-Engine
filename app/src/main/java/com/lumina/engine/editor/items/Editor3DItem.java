@@ -35,6 +35,7 @@ public class Editor3DItem extends Actor implements EditorItem {
 	public Light3D light;
 	public Camera3D camera;
 	private String meshSig = "";
+	private String lookSig = "";
 
 	/** Used by duplicate / copy (the kind comes from the properties' TYPE). */
 	public Editor3DItem(LibgdxEditor editor) {
@@ -135,21 +136,29 @@ public class Editor3DItem extends Actor implements EditorItem {
 				Object3DDef d = obj != null ? obj.getDef() : new Object3DDef();
 				fill(d, propertySet);
 				d.name = getName();
+				float csx = Object3D.clampScale(d.Scale_X), csy = Object3D.clampScale(d.Scale_Y), csz = Object3D.clampScale(d.Scale_Z);
+				if (csx != d.Scale_X) { d.Scale_X = csx; propertySet.put("Scale X", String.valueOf(csx)); }
+				if (csy != d.Scale_Y) { d.Scale_Y = csy; propertySet.put("Scale Y", String.valueOf(csy)); }
+				if (csz != d.Scale_Z) { d.Scale_Z = csz; propertySet.put("Scale Z", String.valueOf(csz)); }
 				String sig = d.Mesh + "|" + d.Model + "|" + d.Model_Node + "|" + d.Model_Node_Only + "|" + d.Detail + "|" + d.Steps + "|" + d.Heightmap + "|" + d.Terrain_Height + "|" + d.Terrain_Resolution
 						+ "|" + d.Terrain_Noise + "|" + d.Terrain_Seed + "|" + d.Water_Resolution + "|" + d.Water_Quality + "|" + d.LOD_Distance + "|" + d.Animation
 						+ "|" + d.Texture_Per_Side
 						+ "|" + d.Top_Flip_H + "," + d.Top_Flip_V + "," + d.Bottom_Flip_H + "," + d.Bottom_Flip_V + "," + d.Front_Flip_H + "," + d.Front_Flip_V
 						+ "," + d.Back_Flip_H + "," + d.Back_Flip_V + "," + d.Left_Flip_H + "," + d.Left_Flip_V + "," + d.Right_Flip_H + "," + d.Right_Flip_V
 						+ "|" + d.Top_Rotation + "," + d.Bottom_Rotation + "," + d.Front_Rotation + "," + d.Back_Rotation + "," + d.Left_Rotation + "," + d.Right_Rotation;
+				String lsig = lookSignature(d);
 				if (obj == null) {
 					obj = Object3D.forWorld(w, d);
 					meshSig = sig;
+					lookSig = lsig;
 				} else if (!sig.equals(meshSig)) {
 					meshSig = sig;
+					lookSig = lsig;
 					obj.buildModel();
-				} else {
-					obj.applyLook();
+				} else if (!lsig.equals(lookSig)) {
+					lookSig = lsig;
 					if (obj.isWater()) obj.buildModel();
+					else obj.applyLook();
 				}
 				obj.setPosition3(d.x, d.y, d.z);
 				obj.setRotation3(d.Rotation_X, d.Rotation_Y, d.Rotation_Z);
@@ -161,6 +170,30 @@ public class Editor3DItem extends Actor implements EditorItem {
 		} catch (Throwable t) {
 			com.badlogic.gdx.Gdx.app.error("Nebulon-3D", "editor item " + getName() + ": " + t);
 		}
+	}
+
+	/** Every property the look (materials, textures, shader, water colors) reads: unchanged = no need to reapply it. */
+	private static String lookSignature(Object3DDef d) {
+		StringBuilder s = new StringBuilder(256);
+		s.append(d.Color).append('|').append(d.Texture).append('|').append(d.Normal_Map).append('|').append(d.RMA_Map)
+				.append('|').append(d.Emissive).append('|').append(d.Texture_Repeat_X).append(',').append(d.Texture_Repeat_Y)
+				.append('|').append(d.Opacity).append(',').append(d.Metallic).append(',').append(d.Roughness)
+				.append(',').append(d.Emissive_Intensity).append(',').append(d.Shininess)
+				.append('|').append(d.Double_Sided).append(',').append(d.Keep_Model_Material).append(',').append(d.Texture_Per_Side)
+				.append('|').append(d.Shader).append('|').append(d.Shader_Params);
+		// per-side cube textures and their tiling
+		s.append('|').append(d.Top_Texture).append(',').append(d.Top_Repeat_X).append(',').append(d.Top_Repeat_Y)
+				.append(';').append(d.Bottom_Texture).append(',').append(d.Bottom_Repeat_X).append(',').append(d.Bottom_Repeat_Y)
+				.append(';').append(d.Front_Texture).append(',').append(d.Front_Repeat_X).append(',').append(d.Front_Repeat_Y)
+				.append(';').append(d.Back_Texture).append(',').append(d.Back_Repeat_X).append(',').append(d.Back_Repeat_Y)
+				.append(';').append(d.Left_Texture).append(',').append(d.Left_Repeat_X).append(',').append(d.Left_Repeat_Y)
+				.append(';').append(d.Right_Texture).append(',').append(d.Right_Repeat_X).append(',').append(d.Right_Repeat_Y);
+		// water rebuilt by buildModel (colors, waves, resolution)
+		s.append('|').append(d.Water_Color).append(',').append(d.Water_Deep_Color).append(',').append(d.Foam_Color)
+				.append(',').append(d.Wave_Height).append(',').append(d.Wave_Speed).append(',').append(d.Wave_Length)
+				.append(',').append(d.Wave_Direction).append(',').append(d.Water_Clarity).append(',').append(d.Water_Resolution)
+				.append(',').append(d.Foam).append(',').append(d.Water_Quality);
+		return s.toString();
 	}
 
 	/** Links this runtime Object3D to its 3D parent (if the "parent" property names a 3D element with an Object3D). */
@@ -347,6 +380,7 @@ public class Editor3DItem extends Actor implements EditorItem {
 		light = null;
 		camera = null;
 		meshSig = "";
+		lookSig = "";
 	}
 
 	@Override
