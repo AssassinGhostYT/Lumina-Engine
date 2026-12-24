@@ -258,12 +258,15 @@ public class CompileThread extends Thread {
 	
 	public void compile(){
 		try {
-			writeFile(filesPath.concat("/classes.dex"), "");
+			deleteFile(filesPath.concat("/classes.dex"));
 			if (true/*EngineSettings.get().getBoolean("d8",false)*/) {
 				push(CHANGE_STATUS,"Dexing with D8...");
 				ArrayList<String> opt= new ArrayList<>();
 				opt.add("--output");
 				opt.add(filesPath);
+				// Match the app's minSdk so D8 does not desugar default interface methods against mismatched library output.
+				opt.add("--min-api");
+				opt.add("24");
 				opt.add("--lib");
 				opt.add(dataDir.concat("/bin/cp.jar"));
 				opt.add(dataDir.concat("/bin/classes.jar"));
@@ -277,6 +280,10 @@ public class CompileThread extends Thread {
 				opt.add("--output="+filesPath+"/classes.dex");
 				opt.add(dataDir+"/bin/classes.jar");
 				//com.android.dx.command.dexer.Main.main(opt.toArray(new String[0]));
+			}
+			if(!isExistFile(filesPath.concat("/classes.dex")) || new java.io.File(filesPath.concat("/classes.dex")).length() <= 0){
+				push(CHANGE_ERROR, "Dex failed: classes.dex was not produced");
+				return;
 			}
 		} catch (Exception e) {
 			push(CHANGE_ERROR, "Dex failed: " + e.toString());

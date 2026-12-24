@@ -218,8 +218,7 @@ public class ExportThread extends Thread {
 			if(dex.isFile() && dex.length() > 0) return true;
 			java.io.File built = new java.io.File(project+"/java/classes.dex");
 			if(built.isFile() && built.length() > 0){
-				FileUtil.copyFile(built.getAbsolutePath(),dex.getAbsolutePath());
-				if(dex.isFile() && dex.length() > 0) return true;
+				if(DexFiles.publish(built,dex) || (dex.isFile() && dex.length() > 0)) return true;
 			}
 			if(!hasJavaSources(new java.io.File(project+"/java"))) return true;
 			onError("Falta el dex de las escenas (dex/scenes.dex).\nAbre el proyecto y pulsa Play/Compilar hasta que termine bien; luego exporta otra vez.");

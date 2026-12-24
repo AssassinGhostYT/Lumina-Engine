@@ -1057,15 +1057,23 @@ public class StageImp extends ApplicationAdapter {
 			// an exported game has its scenes in the APK (classesN.dex): use them directly
 			try { playerClass = Class.forName("com.lumina.engine.Game."+scene.toLowerCase(), true, StageImp.class.getClassLoader()); } catch(Throwable ignored){}
 			if(playerClass == null){
-				file.setReadOnly();
-				dalvik.system.DexClassLoader dcl = new dalvik.system.DexClassLoader(project.getDex(), optimizedDir, null, StageImp.class.getClassLoader() );
+				// Load from a private immutable snapshot: the project file can be replaced by a new build at any time,
+				// and ART may still be reading the mapping of the previous dex while classes are in use.
+				java.io.File dexFile = file;
+				try {
+					android.content.Context ctx = com.lumina.engine.NebulonApp.getContext();
+					if(ctx != null){
+						java.io.File snapshot = com.lumina.engine.Helpers.DexFiles.snapshot(ctx.getCacheDir(), file);
+						if(snapshot != null && snapshot.isFile() && snapshot.length() > 0) dexFile = snapshot;
+					}
+				} catch(Throwable ignored){}
+				dalvik.system.DexClassLoader dcl = new dalvik.system.DexClassLoader(dexFile.getAbsolutePath(), optimizedDir, null, StageImp.class.getClassLoader() );
 				playerClass = dcl.loadClass("com.lumina.engine.Game."+scene.toLowerCase());
 			}
 			java.lang.reflect.Constructor<?> constructor = playerClass.getConstructor();
 			StageImp imp = ((StageImp)constructor.newInstance()).setAssetsLoader(projectAssetLoader).setProject(project).setSpriteSheetLoader(spriteSheetLoader).setPropertySet(set);
 			imp.sceneName = scene == null ? "" : scene;
 			imp.gameClassLoader = playerClass.getClassLoader();
-			file.setWritable(true);
 			return imp;
 		} catch(Throwable e){
 		String err = "path : "+path+"\n scene : "

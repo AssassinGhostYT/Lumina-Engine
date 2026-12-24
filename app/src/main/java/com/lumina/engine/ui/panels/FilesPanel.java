@@ -83,7 +83,6 @@ public class FilesPanel implements PanelHost.Panel {
     private static final LruCache<String, Bitmap> MODEL_THUMBS = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
         @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
     };
-    private static final Set<String> MODEL_LOADING = new HashSet<>();
 
     public FilesPanel(EditorShell shell) {
         this(shell, false);
@@ -955,6 +954,7 @@ public class FilesPanel implements PanelHost.Panel {
         TextView status = Ui.text(c, Tr.t("s3_model_preparing", "Preparando vista previa..."), 12f, Ui.TEXT_3);
         status.setPadding(0, Ui.dp(c, 8), 0, 0);
         col.addView(status);
+        final java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(true);
         AlertDialog d = new AlertDialog.Builder(c)
                 .setTitle(f.getName())
                 .setView(col)
@@ -962,12 +962,14 @@ public class FilesPanel implements PanelHost.Panel {
                 .setNeutralButton(Tr.t("ui_more", "More"), (x, w) -> menu(c, grid, f))
                 .setNegativeButton(Tr.t("close", "Close"), null)
                 .create();
+        d.setOnDismissListener(di -> open.set(false));
         d.show();
-        renderModelPreview(iv, status, c, f, Math.max(Ui.dp(c, 128), px), d);
+        renderModelPreview(iv, status, c, f, Math.max(Ui.dp(c, 128), px), d, open);
     }
 
     /** Explicit preview render: pre-convert / optimize on a worker, then render once on the GL thread. */
-    private void renderModelPreview(ImageView iv, TextView status, Context c, File f, int px, AlertDialog dialog) {
+    private void renderModelPreview(ImageView iv, TextView status, Context c, File f, int px, AlertDialog dialog,
+                                    java.util.concurrent.atomic.AtomicBoolean open) {
         final String key = thumbKey(f, px);
         iv.setTag(key);
         Bitmap cached = MODEL_THUMBS.get(key);
@@ -996,30 +998,36 @@ public class FilesPanel implements PanelHost.Panel {
             }
             final String err = prepError;
             Ui.ui(() -> {
-                if (dialog != null && !dialog.isShowing()) return;
+                if (!open.get()) return;
                 if (err != null && !err.isEmpty()) {
                     showPreviewError(iv, status, err, dialog);
                     return;
                 }
-                if (!MODEL_LOADING.add(key)) return;
-                Bridge.query(() -> ModelPreviewGl.renderResult(project, path, px, 0xFF101214, true), result -> {
-                    MODEL_LOADING.remove(key);
-                    if (dialog != null && !dialog.isShowing()) return;
-                    if (result == null || result.pixels == null) {
-                        showPreviewError(iv, status, result == null ? "unknown error" : result.error, dialog);
-                        return;
-                    }
-                    try {
-                        Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
-                        bm.setPixels(result.pixels, 0, px, 0, 0, px, px);
-                        MODEL_THUMBS.put(key, bm);
-                        iv.setImageTintList(null);
-                        iv.setImageBitmap(bm);
-                        status.setVisibility(View.GONE);
-                    } catch (Throwable ignored) {
-                        showPreviewError(iv, status, result.error, dialog);
-                    }
-                });
+                // Let the dialog finish its enter/resize layout before the GL thread starts loading the model:
+                // blocking the GL thread while the window relayouts is what ANR traces show as a freeze.
+                iv.postDelayed(() -> {
+                    if (!open.get()) return;
+                    Bridge.query(() -> {
+                        if (!open.get()) return null;
+                        return ModelPreviewGl.renderResult(project, path, px, 0xFF101214, true);
+                    }, result -> {
+                        if (!open.get()) return;
+                        if (result == null || result.pixels == null) {
+                            showPreviewError(iv, status, result == null ? "unknown error" : result.error, dialog);
+                            return;
+                        }
+                        try {
+                            Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+                            bm.setPixels(result.pixels, 0, px, 0, 0, px, px);
+                            MODEL_THUMBS.put(key, bm);
+                            iv.setImageTintList(null);
+                            iv.setImageBitmap(bm);
+                            status.setVisibility(View.GONE);
+                        } catch (Throwable ignored) {
+                            showPreviewError(iv, status, result.error, dialog);
+                        }
+                    });
+                }, 300L);
             });
         }, "lumina-model-preview").start();
     }

@@ -32,6 +32,7 @@ import com.kotcrab.vis.ui.widget.color.ColorPicker;
 import com.kotcrab.vis.ui.widget.color.ColorPickerListener;
 import com.lumina.engine.Helpers.CodeGenerator;
 import com.lumina.engine.Helpers.CompileThread;
+import com.lumina.engine.Helpers.DexFiles;
 import com.lumina.engine.Helpers.FilesChangeDetector;
 import com.lumina.engine.Helpers.Project;
 import com.lumina.engine.Helpers.PropertySet;
@@ -613,7 +614,6 @@ public class ControlLayer extends Table {
 					}
 					if(errorLog.exists()) errorLog.delete();
 					textShow.remove();
-					FileHandle fileHandle = new FileHandle(app.getEditor().getProject().getDex());
 					FileHandle built = Gdx.files.absolute(app.getEditor().getProject().getPath()+"/java/classes.dex");
 					if(!built.exists() || built.length() == 0){
 						// the dex is missing (another build moved it, or D8 wrote nothing): keep the previous game dex, ask for a new build
@@ -622,8 +622,10 @@ public class ControlLayer extends Table {
 						return;
 					}
 					try {
-						if(fileHandle.exists()) fileHandle.file().setWritable(true);
-						built.copyTo(fileHandle);
+						java.io.File target = new java.io.File(app.getEditor().getProject().getDex());
+						if(target.exists()) target.setWritable(true);
+						// Never overwrite the dex in place: a running scene may still have the old file mapped in ART.
+						if(!DexFiles.publish(built.file(), target)) throw new java.io.IOException("could not publish " + target.getAbsolutePath());
 						built.delete();
 					} catch(Throwable t){
 						playStatus(1, "Error : " + t);

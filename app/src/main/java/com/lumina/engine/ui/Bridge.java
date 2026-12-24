@@ -113,30 +113,52 @@ public final class Bridge {
             if (!(a instanceof EditorItem)) continue;
             PropertySet<String, Object> ps = PropertySet.getPropertySet(a);
             if (ps == null || !ps.containsKey("name")) continue;
-            byName.put(ps.getString("name"), ps);
+            String name = ps.getString("name");
+            if (name == null) continue;
+            byName.put(name, ps);
             order.add(ps);
             String t;
             try { t = ((EditorItem) a).getTypeName(); } catch (Throwable e) { t = a.getClass().getSimpleName(); }
-            types.put(ps.getString("name"), t);
+            types.put(name, t);
         }
         // sort by z like the editor does
         java.util.Collections.sort(order, (x, y) -> Float.compare(num(x.getString("z")), num(y.getString("z"))));
+        // Build the hierarchy once (O(n)) instead of scanning every element for each parent on the GL thread.
+        HashMap<String, ArrayList<PropertySet<String, Object>>> children = new HashMap<>();
+        ArrayList<PropertySet<String, Object>> roots = new ArrayList<>();
         for (PropertySet<String, Object> ps : order) {
-            if (!ps.getString("parent").equals("") && byName.containsKey(ps.getString("parent"))) continue;
-            addTree(ps, 0, order, types, sel, out, new java.util.HashSet<>(), false, false, ed.getScene());
+            String name = ps.getString("name");
+            if (name == null) continue;
+            String parent = ps.getString("parent");
+            if (parent != null && !parent.isEmpty() && !parent.equals(name) && byName.containsKey(parent)) {
+                ArrayList<PropertySet<String, Object>> list = children.get(parent);
+                if (list == null) {
+                    list = new ArrayList<>();
+                    children.put(parent, list);
+                }
+                list.add(ps);
+            } else {
+                roots.add(ps);
+            }
         }
+        String scene = ed.getScene();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (PropertySet<String, Object> ps : roots)
+            addTree(ps, 0, children, types, sel, out, seen, false, false, scene);
         return out;
     }
 
-    private static void addTree(PropertySet<String, Object> ps, int depth, ArrayList<PropertySet<String, Object>> all,
+    private static void addTree(PropertySet<String, Object> ps, int depth,
+                                HashMap<String, ArrayList<PropertySet<String, Object>>> children,
                                 HashMap<String, String> types, Actor sel, ArrayList<ItemInfo> out, java.util.HashSet<String> seen,
                                 boolean ancHidden, boolean ancLocked, String scene) {
         String name = ps.getString("name");
-        if (!seen.add(name)) return;
+        if (name == null || !seen.add(name)) return;
         ItemInfo i = new ItemInfo();
         i.name = name;
         i.type = types.get(name);
-        i.parent = ps.getString("parent");
+        String parent = ps.getString("parent");
+        i.parent = parent == null ? "" : parent;
         i.image = ps.containsKey("image") ? ps.getString("image") : "";
         i.pid = ps.containsKey("pid") ? ps.getString("pid") : "";
         i.prefab = ps.containsKey("prefab") ? ps.getString("prefab") : "";
@@ -148,14 +170,20 @@ public final class Bridge {
         i.ancHidden = ancHidden;
         i.ancLocked = ancLocked;
         i.scene = scene == null ? "" : scene;
+        ArrayList<PropertySet<String, Object>> kids = children.get(name);
+        i.children = kids == null ? 0 : kids.size();
         out.add(i);
-        for (PropertySet<String, Object> c : all)
-            if (name.equals(c.getString("parent")) && !name.equals(c.getString("name"))) i.children++;
-        for (PropertySet<String, Object> c : all)
-            if (name.equals(c.getString("parent"))) addTree(c, depth + 1, all, types, sel, out, seen, ancHidden || !i.visible, ancLocked || i.locked, scene);
+        if (kids == null) return;
+        for (PropertySet<String, Object> c : kids) {
+            String childName = c.getString("name");
+            if (childName == null || name.equals(childName)) continue;
+            if (!name.equals(c.getString("parent"))) continue;
+            addTree(c, depth + 1, children, types, sel, out, seen, ancHidden || !i.visible, ancLocked || i.locked, scene);
+        }
     }
 
     public static float num(String s) {
+        if (s == null) return 0;
         try { return Float.parseFloat(s); } catch (Exception e) { return 0; }
     }
 

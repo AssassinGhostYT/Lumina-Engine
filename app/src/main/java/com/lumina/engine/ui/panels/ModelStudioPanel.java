@@ -61,7 +61,7 @@ public class ModelStudioPanel implements PanelHost.Panel {
     };
     private static final Set<String> LOADING = new HashSet<>();
     /** Above this size the list keeps the cube icon: opening Model Studio must stay instant with heavy files. */
-    private static final long AUTO_THUMB_MAX_BYTES = 24L * 1024 * 1024;
+    private static final long AUTO_THUMB_MAX_BYTES = 2L * 1024 * 1024;
     private final java.util.ArrayDeque<ThumbJob> thumbQueue = new java.util.ArrayDeque<>();
     private boolean thumbRunning;
 
@@ -516,6 +516,7 @@ public class ModelStudioPanel implements PanelHost.Panel {
         status.setPadding(0, Ui.dp(c, 8), 0, 0);
         status.setVisibility(View.GONE);
         col.addView(status);
+        final java.util.concurrent.atomic.AtomicBoolean open = new java.util.concurrent.atomic.AtomicBoolean(true);
         AlertDialog d = new AlertDialog.Builder(c)
                 .setTitle(f.getName())
                 .setView(col)
@@ -523,8 +524,10 @@ public class ModelStudioPanel implements PanelHost.Panel {
                 .setNeutralButton(Tr.t("ui_more", "More"), (x, w) -> menu(c, list, f))
                 .setNegativeButton(Tr.t("close", "Close"), null)
                 .create();
+        d.setOnDismissListener(di -> open.set(false));
         d.show();
-        modelThumb(iv, f, Math.max(Ui.dp(c, 128), px), true, error -> {
+        explicitThumb(iv, f, Math.max(Ui.dp(c, 128), px), open, error -> {
+            if (!open.get()) return;
             status.setVisibility(View.VISIBLE);
             status.setText(Tr.t("s3_model_error", "The model could not be loaded") + ": " + error);
             iv.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFF6B6B));
@@ -532,11 +535,9 @@ public class ModelStudioPanel implements PanelHost.Panel {
         });
     }
 
-    private void modelThumb(ImageView iv, File f, int px) {
-        modelThumb(iv, f, px, false, null);
-    }
-
-    private void modelThumb(ImageView iv, File f, int px, boolean retry, java.util.function.Consumer<String> onError) {
+    /** Explicit preview: wait for the dialog layout to settle, then render once on the GL thread. */
+    private void explicitThumb(ImageView iv, File f, int px, java.util.concurrent.atomic.AtomicBoolean open,
+                               java.util.function.Consumer<String> onError) {
         String key = f.getAbsolutePath() + "@" + f.lastModified() + ":" + px;
         iv.setTag(key);
         Bitmap b = THUMBS.get(key);
@@ -546,26 +547,31 @@ public class ModelStudioPanel implements PanelHost.Panel {
             return;
         }
         if (!Bridge.ready()) return;
-        if (!retry && !LOADING.add(key)) return;
         final String project = projectPath;
         final String path = modelPath(f);
-        Bridge.query(() -> ModelPreviewGl.renderResult(project, path, px, 0xFF101214, retry), result -> {
-            LOADING.remove(key);
-            if (result == null || result.pixels == null) {
-                if (onError != null) onError.accept(result == null ? "unknown error" : result.error);
-                return;
-            }
-            try {
-                Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
-                bm.setPixels(result.pixels, 0, px, 0, 0, px, px);
-                THUMBS.put(key, bm);
-                if (key.equals(iv.getTag())) {
-                    iv.setImageTintList(null);
-                    iv.setImageBitmap(bm);
+        iv.postDelayed(() -> {
+            if (!open.get()) return;
+            Bridge.query(() -> {
+                if (!open.get()) return null;
+                return ModelPreviewGl.renderResult(project, path, px, 0xFF101214, true);
+            }, result -> {
+                if (!open.get()) return;
+                if (result == null || result.pixels == null) {
+                    if (onError != null) onError.accept(result == null ? "unknown error" : result.error);
+                    return;
                 }
-            } catch (Throwable ignored) {
-            }
-        });
+                try {
+                    Bitmap bm = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+                    bm.setPixels(result.pixels, 0, px, 0, 0, px, px);
+                    THUMBS.put(key, bm);
+                    if (key.equals(iv.getTag())) {
+                        iv.setImageTintList(null);
+                        iv.setImageBitmap(bm);
+                    }
+                } catch (Throwable ignored) {
+                }
+            });
+        }, 300L);
     }
 
     /**
@@ -593,23 +599,31 @@ public class ModelStudioPanel implements PanelHost.Panel {
         final ThumbJob job = thumbQueue.poll();
         final String project = projectPath;
         final String path = modelPath(job.file);
-        Bridge.query(() -> ModelPreviewGl.renderResult(project, path, job.px, 0xFF101214, false), result -> {
-            thumbRunning = false;
-            LOADING.remove(job.key);
-            if (result != null && result.pixels != null) {
-                try {
-                    Bitmap bm = Bitmap.createBitmap(job.px, job.px, Bitmap.Config.ARGB_8888);
-                    bm.setPixels(result.pixels, 0, job.px, 0, 0, job.px, job.px);
-                    THUMBS.put(job.key, bm);
-                    if (job.key.equals(job.view.getTag())) {
-                        job.view.setImageTintList(null);
-                        job.view.setImageBitmap(bm);
-                    }
-                } catch (Throwable ignored) {
-                }
+        // Space automatic thumbnails out and let layout/input settle between them so the GL thread never stays busy.
+        list.postDelayed(() -> {
+            if (!Bridge.ready()) {
+                thumbRunning = false;
+                LOADING.remove(job.key);
+                return;
             }
-            pumpThumbs();
-        });
+            Bridge.query(() -> ModelPreviewGl.renderResult(project, path, job.px, 0xFF101214, false), result -> {
+                thumbRunning = false;
+                LOADING.remove(job.key);
+                if (result != null && result.pixels != null) {
+                    try {
+                        Bitmap bm = Bitmap.createBitmap(job.px, job.px, Bitmap.Config.ARGB_8888);
+                        bm.setPixels(result.pixels, 0, job.px, 0, 0, job.px, job.px);
+                        THUMBS.put(job.key, bm);
+                        if (job.key.equals(job.view.getTag())) {
+                            job.view.setImageTintList(null);
+                            job.view.setImageBitmap(bm);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (!thumbQueue.isEmpty() && list != null) list.postDelayed(this::pumpThumbs, 220L);
+            });
+        }, 260L);
     }
 
     private class Holder extends RecyclerView.ViewHolder {

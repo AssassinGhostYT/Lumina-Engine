@@ -88,6 +88,11 @@ size_t simplifyMesh(aiMesh* mesh, size_t targetFaces) {
     const size_t faceCount = mesh->mNumFaces;
     if (targetFaces >= faceCount) return faceCount;
     if (targetFaces < 1) targetFaces = 1;
+    // Morph targets share the host mesh vertex layout; don't compact the host if a file has mismatched counts.
+    for (unsigned int a = 0; a < mesh->mNumAnimMeshes; ++a) {
+        aiAnimMesh* anim = mesh->mAnimMeshes[a];
+        if (anim != nullptr && anim->mNumVertices != vertexCount) return faceCount;
+    }
 
     std::vector<unsigned int> indices(faceCount * 3);
     for (size_t f = 0; f < faceCount; ++f) {
@@ -150,7 +155,8 @@ size_t simplifyMesh(aiMesh* mesh, size_t targetFaces) {
 
     size_t newFaces = newIndexCount / 3;
     // The result only holds compacted indices now: free the old face list before building the new one.
-    for (unsigned int f = 0; f < faceCount; ++f) delete[] mesh->mFaces[f].mIndices;
+    // aiFace owns its mIndices array and its destructor deletes it: deleting them individually and then
+    // delete[] mFaces double-frees every face index buffer (native heap corruption).
     delete[] mesh->mFaces;
     mesh->mFaces = nullptr;
     mesh->mNumFaces = 0;
