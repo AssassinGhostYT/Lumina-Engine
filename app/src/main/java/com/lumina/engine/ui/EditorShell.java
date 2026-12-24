@@ -576,13 +576,36 @@ public class EditorShell extends FrameLayout implements ControlLayer.NativeUi, T
                 v.setAlpha(1f);
                 Object local = e.getLocalState();
                 java.io.File f = local instanceof java.io.File ? (java.io.File) local : null;
-                if (f == null && e.getClipData() != null && e.getClipData().getItemCount() > 0)
-                    f = new java.io.File(e.getClipData().getItemAt(0).getText().toString());
+                if (f == null) f = assetFromClip(e.getClipData());
                 if (f != null) dropAsset(f);
                 return true;
             }
             return false;
         });
+    }
+
+    /** Clip text/URI can be null or malformed on drops from other apps; never crash the editor because of it. */
+    private static java.io.File assetFromClip(android.content.ClipData clip) {
+        if (clip == null) return null;
+        try {
+            int count = clip.getItemCount();
+            for (int idx = 0; idx < count; idx++) {
+                android.content.ClipData.Item item = clip.getItemAt(idx);
+                if (item == null) continue;
+                CharSequence text = item.getText();
+                if (text != null) {
+                    String path = text.toString().trim();
+                    if (!path.isEmpty()) return new java.io.File(path);
+                }
+                android.net.Uri uri = item.getUri();
+                if (uri != null && "file".equals(uri.getScheme())) {
+                    String path = uri.getPath();
+                    if (path != null && !path.trim().isEmpty()) return new java.io.File(path);
+                }
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return null;
     }
 
     private void dropAsset(java.io.File f) {
