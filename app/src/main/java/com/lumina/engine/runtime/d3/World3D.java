@@ -92,6 +92,14 @@ public class World3D implements Disposable {
 	private final Environment env = new Environment();
 	/** Same lights as env without the shadow map (elements with Receive Shadows off). */
 	private final Environment envNoShadow = new Environment();
+	// Reused every frame: building the environment must not allocate garbage (GC pauses / ANR on the phone).
+	private final ColorAttribute ambientAttr = new ColorAttribute(ColorAttribute.AmbientLight, Color.WHITE);
+	private final ColorAttribute fogAttr = new ColorAttribute(ColorAttribute.Fog, Color.WHITE);
+	private final PBRFloatAttribute shadowBiasAttr = new PBRFloatAttribute(PBRFloatAttribute.ShadowBias, 1f / 255f);
+	private PBRTextureAttribute brdfAttr;
+	private final DirectionalLightsAttribute dirsAttr = new DirectionalLightsAttribute();
+	private final PointLightsAttribute pointsAttr = new PointLightsAttribute();
+	private final SpotLightsAttribute spotsAttr = new SpotLightsAttribute();
 	private DirectionalLight sun;
 	private DirectionalShadowLight shadowLight;
 	private int shadowSizeNow = -1;
@@ -445,20 +453,30 @@ public class World3D implements Disposable {
 	private void buildEnvironment() {
 		env.clear();
 		float ai = ambientIntensity * (Shaders3D.UNLIT.equals(renderMode) ? 1 : 1);
-		env.set(new ColorAttribute(ColorAttribute.AmbientLight, ambient.r * ai, ambient.g * ai, ambient.b * ai, 1f));
-		if (fogEnabled) env.set(new ColorAttribute(ColorAttribute.Fog, fogColor));
+		ambientAttr.color.set(ambient.r * ai, ambient.g * ai, ambient.b * ai, 1f);
+		env.set(ambientAttr);
+		if (fogEnabled) {
+			fogAttr.color.set(fogColor);
+			env.set(fogAttr);
+		}
 		Shaders3D.fogNear = fogEnabled ? fogNear : 1e6f;
 		Shaders3D.fogFar = fogEnabled ? fogFar : 1e7f;
 		boolean pbr = Shaders3D.PBR.equals(renderMode);
 		if (pbr && iblDiffuse != null) {
 			env.set(iblDiffuse);
 			env.set(iblSpecular);
-			if (brdfLut != null) env.set(new PBRTextureAttribute(PBRTextureAttribute.BRDFLUTTexture, brdfLut));
-			env.set(new PBRFloatAttribute(PBRFloatAttribute.ShadowBias, 1f / 255f));
+			if (brdfLut != null) {
+				if (brdfAttr == null) brdfAttr = new PBRTextureAttribute(PBRTextureAttribute.BRDFLUTTexture, brdfLut);
+				env.set(brdfAttr);
+			}
+			env.set(shadowBiasAttr);
 		}
-		DirectionalLightsAttribute dirs = new DirectionalLightsAttribute();
-		PointLightsAttribute points = new PointLightsAttribute();
-		SpotLightsAttribute spots = new SpotLightsAttribute();
+		DirectionalLightsAttribute dirs = dirsAttr;
+		PointLightsAttribute points = pointsAttr;
+		SpotLightsAttribute spots = spotsAttr;
+		dirs.lights.clear();
+		points.lights.clear();
+		spots.lights.clear();
 		if (sunEnabled && sunIntensity > 0) {
 			DirectionalLight d = shadowLight != null && useShadows() ? shadowLight : (sun == null ? (sun = new net.mgsx.gltf.scene3d.lights.DirectionalLightEx()) : sun);
 			d.direction.set(sunDir);
@@ -473,9 +491,9 @@ public class World3D implements Disposable {
 		lightsTmp.clear();
 		for (Light3D l : lights) {
 			if (!l.on || !l.isVisible()) continue;
-			float inten = l.frame(0);
-			if (inten <= 0) continue;
 			if ("DIRECTIONAL".equals(l.type)) {
+				float inten = l.frame(0);
+				if (inten <= 0) continue;
 				if (l.dir == null) l.dir = new net.mgsx.gltf.scene3d.lights.DirectionalLightEx();
 				l.dir.direction.set(l.direction);
 				l.dir.color.set(l.color.r * inten, l.color.g * inten, l.color.b * inten, 1f);
@@ -488,6 +506,7 @@ public class World3D implements Disposable {
 		int maxPoint = Quality3D.pixelLighting ? 6 : 4, maxSpot = 3;
 		for (Light3D l : lightsTmp) {
 			float inten = l.frame(0);
+			if (inten <= 0) continue;
 			if ("SPOT".equals(l.type)) {
 				if (spots.lights.size >= maxSpot) continue;
 				if (l.spot == null) l.spot = new SpotLightEx();
@@ -610,7 +629,7 @@ public class World3D implements Disposable {
 			if (!cam.frustum.sphereInFrustum(tmp, o.radius)) continue;
 			visible.add(o);
 		}
-		buildEnvironment();
+		if (visible.size > 0) buildEnvironment();
 		// shadows (main picture only: the shadow pass binds its own frame buffer)
 		if (main && useShadows() && shadowLight != null && visible.size > 0) {
 			Vector3 center = tmp2.set(cam.direction).scl(shadowDistance * 0.4f).add(cam.position);
@@ -618,11 +637,15 @@ public class World3D implements Disposable {
 			shadowLight.setCenter(center);
 			shadowLight.direction.set(sunDir);
 			shadowLight.begin();
-			shadowBatch.begin(shadowLight.getCamera());
+			Camera shadowCam = shadowLight.getCamera();
+			shadowBatch.begin(shadowCam);
 			for (int i = 0; i < objects.size; i++) {
 				Object3D o = objects.get(i);
 				if (!o.isVisible() || o.instance == null || !o.def.Cast_Shadows || o.water != null || o.def.Opacity <= 0.5f) continue;
 				if (o.position.dst(center) - o.radius > shadowDistance) continue;
+				// cull casters outside the sun's orthographic frustum: they cannot touch the visible shadow map
+				o.center(tmp);
+				if (!shadowCam.frustum.sphereInFrustum(tmp, o.radius)) continue;
 				shadowBatch.render(o.instance);
 			}
 			shadowBatch.end();

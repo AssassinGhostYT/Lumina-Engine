@@ -74,6 +74,7 @@ public class StageImp extends ApplicationAdapter {
 	PlayerItem followX,followY,followRotation;
 	float[] cameraOffset = new float[]{0,0};
 	FPSCalc fPSCalc=new FPSCalc();
+	private final java.util.Random rng = new java.util.Random();
 	StageImp currentStage;
 	
 	private RayHandler rayHandler;
@@ -291,17 +292,63 @@ public class StageImp extends ApplicationAdapter {
 	
 	com.badlogic.gdx.utils.Array<Actor> orderedActors = new com.badlogic.gdx.utils.Array<>();
     
-	private final java.util.IdentityHashMap<Actor,float[]> ySortInfo = new java.util.IdentityHashMap<>();
+	private static final class ActorSortInfo {
+		int z;
+		float y;
+		boolean ySort;
+	}
+	private final java.util.IdentityHashMap<Actor,ActorSortInfo> actorSortInfo = new java.util.IdentityHashMap<>();
+	private final java.util.ArrayList<ActorSortInfo> actorSortPool = new java.util.ArrayList<>();
+	private int actorSortPoolUsed;
 	private final java.util.ArrayList<Actor> ySortTmp = new java.util.ArrayList<>();
+	private final Vector2 standingTmp = new Vector2();
+	private final Comparator<Actor> actorOrder = new Comparator<Actor>(){
+		@Override
+		public int compare(Actor a1, Actor a2){
+			ActorSortInfo i1 = actorSortInfo.get(a1), i2 = actorSortInfo.get(a2);
+			int z1 = i1 != null ? i1.z : getActorZ(a1);
+			int z2 = i2 != null ? i2.z : getActorZ(a2);
+			int c = Integer.compare(z1, z2);
+			if(c != 0) return c;
+			if(i1 == null) return i2 == null ? 0 : -1; // same layer: what is outside a Y-Sort group first (a consistent total order)
+			if(i2 == null) return 1;
+			if(!i1.ySort) return i2.ySort ? -1 : 0;
+			if(!i2.ySort) return 1;
+			return Float.compare(i2.y, i1.y); // higher on the screen first = behind
+		}
+	};
+
+	private static int getActorZ(Actor actor){
+		if(actor instanceof PlayerItem){
+			try {
+				com.lumina.engine.ElementDefs.ItemDef def = ((PlayerItem)actor).getProperties();
+				if(def!=null) return def.getZ();
+			} catch(Exception e){}
+		}
+		return actor.getZIndex();
+	}
+
+	private ActorSortInfo nextSortInfo(Actor actor){
+		ActorSortInfo info;
+		if(actorSortPoolUsed < actorSortPool.size()){
+			info = actorSortPool.get(actorSortPoolUsed);
+		} else {
+			info = new ActorSortInfo();
+			actorSortPool.add(info);
+		}
+		actorSortPoolUsed++;
+		actorSortInfo.put(actor, info);
+		return info;
+	}
 	
 	/** The y the element is "standing" on: the bottom of its collider, or the bottom of the picture when it has none. */
-	private static float standingY(Actor a){
+	private float standingY(Actor a){
 		if(a instanceof PlayerItem){
 			com.badlogic.gdx.physics.box2d.Body b = null;
 			try { b = ((PlayerItem)a).getBody(); } catch(Exception ignored){}
 			if(b != null && b.getFixtureList().size > 0){
 				float min = Float.MAX_VALUE;
-				com.badlogic.gdx.math.Vector2 p = new com.badlogic.gdx.math.Vector2();
+				Vector2 p = standingTmp;
 				for(com.badlogic.gdx.physics.box2d.Fixture f : b.getFixtureList()){
 					com.badlogic.gdx.physics.box2d.Shape sh = f.getShape();
 					if(sh instanceof com.badlogic.gdx.physics.box2d.PolygonShape){
@@ -327,41 +374,34 @@ public class StageImp extends ApplicationAdapter {
 	    if(UiStage!=null) orderedActors.addAll(UiStage.getActors());
 	    
 	    // Y Sort: everything inside a Y-Sort group shares the layer (z) of the group and is drawn by height (lower on the screen = in front)
-	    ySortInfo.clear();
+	    actorSortInfo.clear();
+	    actorSortPoolUsed = 0;
+	    for(int i = 0; i < orderedActors.size; i++){
+	        Actor a = orderedActors.get(i);
+	        ActorSortInfo info = nextSortInfo(a);
+	        info.z = getActorZ(a);
+	        info.y = 0f;
+	        info.ySort = false;
+	    }
 	    for(int i = 0; i < orderedActors.size; i++){
 	        Actor a = orderedActors.get(i);
 	        if(a instanceof GroupItem && ((GroupItem)a).isYSort()){
 	            GroupItem g = (GroupItem) a;
 	            ySortTmp.clear();
 	            g.collectDescendants(ySortTmp);
-	            for(Actor d : ySortTmp)
-	                if(!(d instanceof GroupItem) && !ySortInfo.containsKey(d)) ySortInfo.put(d, new float[]{g.getSortZ(), standingY(d)});
+	            for(int j = 0; j < ySortTmp.size(); j++){
+	                Actor d = ySortTmp.get(j);
+	                if(d instanceof GroupItem) continue;
+	                ActorSortInfo info = actorSortInfo.get(d);
+	                if(info != null && info.ySort) continue;
+	                if(info == null) info = nextSortInfo(d);
+	                info.z = g.getSortZ();
+	                info.y = standingY(d);
+	                info.ySort = true;
+	            }
 	        }
 	    }
-	    
-	    orderedActors.sort(new Comparator<Actor>(){
-	        @Override
-	        public int compare(Actor a1, Actor a2){
-	            float[] i1 = ySortInfo.isEmpty() ? null : ySortInfo.get(a1), i2 = ySortInfo.isEmpty() ? null : ySortInfo.get(a2);
-	            int z1 = i1 != null ? (int) i1[0] : getZ(a1);
-	            int z2 = i2 != null ? (int) i2[0] : getZ(a2);
-	            int c = Integer.compare(z1, z2);
-	            if(c != 0) return c;
-	            if(i1 == null) return i2 == null ? 0 : -1; // same layer: what is outside a Y-Sort group first (a consistent total order)
-	            if(i2 == null) return 1;
-	            return Float.compare(i2[1], i1[1]); // higher on the screen first = behind
-	        }
-	        
-	        private int getZ(Actor actor){
-	            if(actor instanceof PlayerItem){
-	                try {
-	                    com.lumina.engine.ElementDefs.ItemDef def = ((PlayerItem)actor).getProperties();
-	                    if(def!=null) return def.getZ();
-	                } catch(Exception e){}
-	            }
-	            return actor.getZIndex();
-	        }
-	    });
+	    if(orderedActors.size > 1) orderedActors.sort(actorOrder);
 	    return orderedActors;
 	}
 	
@@ -1504,7 +1544,7 @@ public class StageImp extends ApplicationAdapter {
 	}
 	
 	public final int random(int min,int max){
-		return new java.util.Random().nextInt(max - min + 1) + min;
+		return rng.nextInt(max - min + 1) + min;
 	}
 	
 	public class LightInfo {
@@ -1517,18 +1557,19 @@ public class StageImp extends ApplicationAdapter {
 	}
 	
 	// Input Handling
+	private ZOrderedInputProcessor inputProcessor;
 	public com.badlogic.gdx.InputProcessor getInputProcessor(){
-	    return new ZOrderedInputProcessor();
+	    if(inputProcessor == null) inputProcessor = new ZOrderedInputProcessor();
+	    return inputProcessor;
 	}
 	
     private class ZOrderedInputProcessor implements com.badlogic.gdx.InputProcessor {
-        private com.badlogic.gdx.math.Vector2 tempCoords = new com.badlogic.gdx.math.Vector2();
+        private final com.badlogic.gdx.math.Vector2 tempCoords = new com.badlogic.gdx.math.Vector2();
 
         private Actor getHitActor(Stage stage, int screenX, int screenY) {
-            // Use a fresh vector to avoid sharing issues if any
-            com.badlogic.gdx.math.Vector2 v = new com.badlogic.gdx.math.Vector2(screenX, screenY);
-            stage.screenToStageCoordinates(v);
-            return stage.hit(v.x, v.y, true);
+            tempCoords.set(screenX, screenY);
+            stage.screenToStageCoordinates(tempCoords);
+            return stage.hit(tempCoords.x, tempCoords.y, true);
         }
 
         private int getEffectiveZ(Actor actor) {
