@@ -1059,11 +1059,14 @@ public class StageImp extends ApplicationAdapter {
 			if(playerClass == null){
 				// Load from a private immutable snapshot: the project file can be replaced by a new build at any time,
 				// and ART may still be reading the mapping of the previous dex while classes are in use.
+				// Editor-only helpers are resolved reflectively because exported games compile this class without them.
 				java.io.File dexFile = file;
 				try {
-					android.content.Context ctx = com.lumina.engine.NebulonApp.getContext();
+					Class<?> appClass = Class.forName("com.lumina.engine.NebulonApp");
+					android.content.Context ctx = (android.content.Context) appClass.getMethod("getContext").invoke(null);
 					if(ctx != null){
-						java.io.File snapshot = com.lumina.engine.Helpers.DexFiles.snapshot(ctx.getCacheDir(), file);
+						Class<?> dexFiles = Class.forName("com.lumina.engine.Helpers.DexFiles");
+						java.io.File snapshot = (java.io.File) dexFiles.getMethod("snapshot", java.io.File.class, java.io.File.class).invoke(null, ctx.getCacheDir(), file);
 						if(snapshot != null && snapshot.isFile() && snapshot.length() > 0) dexFile = snapshot;
 					}
 				} catch(Throwable ignored){}
