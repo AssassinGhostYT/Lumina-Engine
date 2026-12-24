@@ -39,8 +39,8 @@ jobs:
       # 🌿 Create branch
       - name: Create and Switch to Branch
         run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "AssassinGhostYT"
+          git config --global user.email "63996875+AssassinGhostYT@users.noreply.github.com"
 
           git fetch origin
 

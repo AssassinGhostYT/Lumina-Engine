@@ -96,8 +96,8 @@ jobs:
       - name: Commit to main
         if: steps.fresh.outputs.fresh != 'true' || inputs.force
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "AssassinGhostYT"
+          git config user.email "63996875+AssassinGhostYT@users.noreply.github.com"
           git add app/src/main/assets/files/template.zip app/src/main/assets/java/manifest.xml app/src/main/assets/java/game.zip app/src/main/assets/java/template.version
           if git diff --cached --quiet; then
             echo "Nothing changed."
