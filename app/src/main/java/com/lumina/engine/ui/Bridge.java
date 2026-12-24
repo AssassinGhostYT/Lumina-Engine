@@ -153,7 +153,7 @@ public final class Bridge {
                                 HashMap<String, String> types, Actor sel, ArrayList<ItemInfo> out, java.util.HashSet<String> seen,
                                 boolean ancHidden, boolean ancLocked, String scene) {
         String name = ps.getString("name");
-        if (name == null || !seen.add(name)) return;
+        if (name == null || depth > 256 || !seen.add(name)) return;
         ItemInfo i = new ItemInfo();
         i.name = name;
         i.type = types.get(name);

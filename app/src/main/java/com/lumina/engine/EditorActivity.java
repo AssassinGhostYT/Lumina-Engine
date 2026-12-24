@@ -378,7 +378,19 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 	@Override
 	public void importProject() {
 		filePickerAction = "import";
-		files_picker.launch(new String[] {"application/zip"});
+		if (!launchFilePicker(new String[] {"application/zip"})) filePickerAction = "";
+	}
+
+	/** Some stripped ROMs / work-profile devices have no document picker activity: never crash on launch. */
+	private boolean launchFilePicker(String[] mimeTypes) {
+		try {
+			files_picker.launch(mimeTypes);
+			return true;
+		} catch (android.content.ActivityNotFoundException | SecurityException ex) {
+			com.lumina.engine.ui.Ui.toast(this, com.lumina.engine.ui.Tr.t("no_file_picker",
+					"No file picker available on this device"));
+			return false;
+		}
 	}
 
 	@Override
@@ -403,7 +415,7 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
 		
 		editor.getApp().getFileBrowser().setPickFilesRunnable(()->{
 		    this.filePickerAction = "files";
-			files_picker.launch(new String[] {"*/*"});
+			if (!launchFilePicker(new String[] {"*/*"})) this.filePickerAction = "";
 		});
 		//SPNote.show(this);
         
@@ -442,7 +454,11 @@ public class EditorActivity extends AppCompatActivity implements AndroidFragment
                 importTargetDir = targetDir;
                 importDone = done;
                 filePickerAction = "native";
-                files_picker.launch(new String[] {"*/*"});
+                if (!launchFilePicker(new String[] {"*/*"})) {
+                    importTargetDir = null;
+                    importDone = null;
+                    filePickerAction = "";
+                }
             }
             @Override public void openBlocksAt(String file, int block){
                 com.lumina.engine.ui.blocks.BlockEditorActivity.open(EditorActivity.this, file, "", block);

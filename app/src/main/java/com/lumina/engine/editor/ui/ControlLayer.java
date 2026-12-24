@@ -1336,12 +1336,15 @@ public class ControlLayer extends Table {
 	}
 	
 	public void bodySelected(){
-		if (app.getEditor().getSelectedActor() != null && lockBtn != null && lockBtn.getStyle() != null) {
-            String isLock = PropertySet.getPropertySet(app.getEditor().getSelectedActor()).getString("lock");
-            lockBtn.getStyle().imageUp = (drawable(isLock.equals("true") ? "lock.png" : "unlock.png"));
+		if (app == null || app.getEditor() == null) return;
+		Actor selected = app.getEditor().getSelectedActor();
+		PropertySet<String,Object> selectedSet = selected == null ? null : PropertySet.getPropertySet(selected);
+		if (selectedSet != null && lockBtn != null && lockBtn.getStyle() != null) {
+            String isLock = selectedSet.getString("lock");
+            lockBtn.getStyle().imageUp = (drawable("true".equals(isLock) ? "lock.png" : "unlock.png"));
         }
-		bodiesList.update();
-		try {
+		if (bodiesList != null) bodiesList.update();
+		if (propertiesItem != null) try {
 			propertiesItem.refresh();
 		} catch(Exception e){
 			Gdx.files.external("logs/app_logs.txt").writeString("error on control layer code for refreshing : "+e.toString()+"\n",true);

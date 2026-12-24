@@ -529,33 +529,47 @@ public class ProjectsHomeView extends FrameLayout {
     // ----------------------------------------------------------- templates
 
     private void setupTemplates() {
-        LinearLayout list = findViewById(R.id.templates_list);
-        LayoutInflater inflater = LayoutInflater.from(activity);
-        AssetManager assets = activity.getAssets();
-        List<String> examples = new ArrayList<>();
-        try {
-            String[] names = assets.list("files/examples");
-            if (names != null)
-                for (String n : names)
-                    if (!n.endsWith(".txt")) examples.add(n);
-        } catch (Exception ignored) {}
+        final LinearLayout list = findViewById(R.id.templates_list);
+        // Listing assets and reading example descriptions is disk I/O: never do it during the home screen onCreate,
+        // where a slow/stuffed asset manager can exceed the input dispatch timeout (ANR) before the user can tap anything.
+        io.execute(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            AssetManager assets = activity.getAssets();
+            List<String> examples = new ArrayList<>();
+            try {
+                String[] names = assets.list("files/examples");
+                if (names != null)
+                    for (String n : names)
+                        if (!n.endsWith(".txt")) examples.add(n);
+            } catch (Exception ignored) {}
 
-        // Known templates first, in the designed order; any other example after them.
-        String[] order = {"City3D", "HorrorHouse3D", "EndlessRoad3D", "SeaDock3D", "StarValley", "platformer", "CarsExample", "Paul", "example1"};
-        List<String> sorted = new ArrayList<>();
-        for (String o : order) if (examples.remove(o)) sorted.add(o);
-        sorted.addAll(examples);
+            // Known templates first, in the designed order; any other example after them.
+            String[] order = {"City3D", "HorrorHouse3D", "EndlessRoad3D", "SeaDock3D", "StarValley", "platformer", "CarsExample", "Paul", "example1"};
+            List<String> sorted = new ArrayList<>();
+            for (String o : order) if (examples.remove(o)) sorted.add(o);
+            sorted.addAll(examples);
 
-        for (String folder : sorted) {
-            String[] info = templateInfo(folder);
-            View card = inflater.inflate(R.layout.home_item_template, list, false);
-            ((TextView) card.findViewById(R.id.template_title)).setText(T("tpl_" + folder + "_title", info[0]));
-            ((TextView) card.findViewById(R.id.template_tag)).setText(T("tpl_" + folder + "_tag", info[1]));
-            ((TextView) card.findViewById(R.id.template_desc)).setText(T("tpl_" + folder + "_desc", info[2]));
-            ((TextView) card.findViewById(R.id.template_use)).setText(T("home_use_template", "+ Use Template"));
-            card.findViewById(R.id.template_use).setOnClickListener(v -> useTemplate(folder));
-            list.addView(card);
-        }
+            final List<String[]> rows = new ArrayList<>();
+            for (String folder : sorted) {
+                String[] info = templateInfo(folder);
+                rows.add(new String[]{folder, info[0], info[1], info[2]});
+            }
+
+            ui.post(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                LayoutInflater inflater = LayoutInflater.from(activity);
+                for (String[] row : rows) {
+                    final String folder = row[0];
+                    View card = inflater.inflate(R.layout.home_item_template, list, false);
+                    ((TextView) card.findViewById(R.id.template_title)).setText(T("tpl_" + folder + "_title", row[1]));
+                    ((TextView) card.findViewById(R.id.template_tag)).setText(T("tpl_" + folder + "_tag", row[2]));
+                    ((TextView) card.findViewById(R.id.template_desc)).setText(T("tpl_" + folder + "_desc", row[3]));
+                    ((TextView) card.findViewById(R.id.template_use)).setText(T("home_use_template", "+ Use Template"));
+                    card.findViewById(R.id.template_use).setOnClickListener(v -> useTemplate(folder));
+                    list.addView(card);
+                }
+            });
+        });
     }
 
     /** {title, tag, description} for an example folder. */

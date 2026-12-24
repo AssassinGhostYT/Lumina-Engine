@@ -67,11 +67,22 @@ public class FilesChangeDetector {
     }
 
     private static Map<String, String> readOldChecksums(Path jsonDataPath) throws IOException {
-        if (!Files.exists(jsonDataPath)) {
+        if (!Files.isRegularFile(jsonDataPath)) {
             return new HashMap<>();
         }
-        ObjectMapper mapper = new ObjectMapper();
-        return mapper.readValue(jsonDataPath.toFile(), new TypeReference<Map<String, String>>() {});
+        // A truncated/corrupted or oversized checksum cache must only force a rebuild, never crash the editor.
+        if (Files.size(jsonDataPath) > 8L * 1024L * 1024L) {
+            Files.deleteIfExists(jsonDataPath);
+            return new HashMap<>();
+        }
+        try {
+            ObjectMapper mapper = new ObjectMapper();
+            Map<String, String> old = mapper.readValue(jsonDataPath.toFile(), new TypeReference<Map<String, String>>() {});
+            return old == null ? new HashMap<>() : old;
+        } catch (IOException | RuntimeException e) {
+            try { Files.deleteIfExists(jsonDataPath); } catch (IOException ignored) {}
+            return new HashMap<>();
+        }
     }
 
     private static void saveChecksums(Map<String, String> checksums, Path jsonDataPath) throws IOException {

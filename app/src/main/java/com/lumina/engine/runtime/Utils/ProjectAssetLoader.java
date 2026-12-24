@@ -66,27 +66,33 @@ public class ProjectAssetLoader extends AssetManager {
 	}
 	
 	public void loadFile(String file,Class<?> Type){
-		// name.9.png is drawn through NinePatchLoader (cropped, with stretch splits), not as a plain Texture
-		if(NinePatchLoader.is9(file)) return;
-		if(endsWith(file,".jpg",".png",".jpeg",".tga",".dds",".psd",".bmp")){
-			load(file,Texture.class);
-			return;
-		}
-		if(endsWith(file,".tmx")){
-			load(file,TiledMap.class);
-			return;
-		}
-		if(endsWith(file,".fnt")){
-			load(file,BitmapFont.class);
-			return;
-		}
-		if(endsWith(file,".p",".particle")){
-			load(file,ParticleEffect.class);
-			return;
-		}
-		if(Type!=null){
-			load(file,Type);
-			return;
+		if(file==null || file.trim().isEmpty()) return;
+		try {
+			// name.9.png is drawn through NinePatchLoader (cropped, with stretch splits), not as a plain Texture
+			if(NinePatchLoader.is9(file)) return;
+			if(endsWith(file,".jpg",".png",".jpeg",".tga",".dds",".psd",".bmp")){
+				load(file,Texture.class);
+				return;
+			}
+			if(endsWith(file,".tmx")){
+				load(file,TiledMap.class);
+				return;
+			}
+			if(endsWith(file,".fnt")){
+				load(file,BitmapFont.class);
+				return;
+			}
+			if(endsWith(file,".p",".particle")){
+				load(file,ParticleEffect.class);
+				return;
+			}
+			if(Type!=null){
+				load(file,Type);
+				return;
+			}
+		} catch (GdxRuntimeException e) {
+			// A stale loader (scene closed/disposed) or an unsupported file must never take down the game/editor.
+			android.util.Log.w("ProjectAssetLoader", "Skipped asset " + file + ": " + e);
 		}
 	}
 	
