@@ -33,7 +33,7 @@ public class ProgressDef extends ItemDef {
         clone.elementEvents = this.elementEvents;
         clone.type = this.type;
         clone.name = newName;
-        clone.parentName = (parentName != null && parentName.equals("")) ? parentName : name;
+        clone.parentName = (parentName != null && !parentName.equals("")) ? parentName : name;
         clone.Background_Color = this.Background_Color;
         clone.Progress_Color = this.Progress_Color;
         clone.Script = this.Script;

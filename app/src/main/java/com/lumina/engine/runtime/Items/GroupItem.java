@@ -155,14 +155,7 @@ public class GroupItem extends Actor implements PlayerItem {
 	public PlayerItem getClone(String newName) {
 		GroupDef newDef = groupDef.getClone(newName);
 		GroupItem item = new GroupItem(stage).setElementEvent(elementEvent).setDef(newDef);
-		if(getScript()!=null){
-			try {
-				ItemScript script = (ItemScript)(getScript().getClass().getConstructor(PlayerItem.class).newInstance(item));
-				script.setItem(item).setStage(stage);
-				item.setScript(script);
-				script.cloneBehaviorsFrom(getScript());
-			} catch(Exception ex){}
-		}
+		ItemScript.cloneScript(this, item, stage);
 		return item;
 	}
 	

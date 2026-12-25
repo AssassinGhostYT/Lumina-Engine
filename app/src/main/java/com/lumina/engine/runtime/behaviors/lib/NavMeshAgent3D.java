@@ -68,7 +68,7 @@ public class NavMeshAgent3D extends Behavior {
 	private final ArrayList<Vector3> path = new ArrayList<Vector3>();
 	private int pathIndex;
 	private float repath;
-	private boolean moving, failed;
+	private boolean moving, failed, stopped, wantsPath;
 
 	@Block(label = "go to element", desc = "Builds a path to the element and starts walking.", category = "NavMesh agent 3D", args = {"element"})
 	public void goTo(PlayerItem p) {
@@ -76,11 +76,15 @@ public class NavMeshAgent3D extends Behavior {
 		repath = 0;
 		failed = false;
 		moving = true;
+		stopped = false;
+		wantsPath = true;
 	}
 
 	@Block(label = "stop navigation", desc = "Stops where it is.", category = "NavMesh agent 3D", args = {})
 	public void stopNavigation() {
 		moving = false;
+		stopped = true;
+		wantsPath = false;
 		path.clear();
 		pathIndex = 0;
 	}
@@ -114,7 +118,9 @@ public class NavMeshAgent3D extends Behavior {
 		if (!Behavior.pos3(item, start)) return;
 		if (!Behavior.pos3(target, goal)) return;
 		repath -= dt;
-		if (followMovingTarget && repath <= 0) {
+		boolean again = followMovingTarget && repath <= 0 && (moving || failed || horizontal(start, goal) > arriveDistance * 1.5f);
+		if (!stopped && (wantsPath || again)) {
+			wantsPath = false;
 			repath = Math.max(0.1f, repathTime);
 			buildPath(w);
 		}

@@ -153,7 +153,7 @@ public class CustomBody extends Image implements PlayerItem {
 		    	} catch(Exception ex){}
 			}
 			//define its properties
-			ChainShape shape = new ChainShape();
+			ChainShape shape = null;
 			ArrayList<Vector2> array = new ArrayList<>();
 			if(!customDef.Points.equals("")){
                 String pointsStr = customDef.Points;
@@ -173,8 +173,9 @@ public class CustomBody extends Image implements PlayerItem {
     			    points[po] = vec;
     			    po++;
     			}
-    			shape.createLoop(points);
+			if(points.length>=3){ shape = new ChainShape(); shape.createLoop(points); }
 			}
+			if(shape!=null){
 			FixtureDef fx = new FixtureDef();
 			fx.shape = shape;
 			fx.friction=customDef.friction;
@@ -182,6 +183,8 @@ public class CustomBody extends Image implements PlayerItem {
 			fx.restitution=customDef.restitution;
 			fx.isSensor = customDef.isSensor;
 			body.createFixture(fx).setUserData(this);
+				shape.dispose();
+			}
 			body.setFixedRotation(customDef.Fixed_Rotation);
 			body.setActive(customDef.Active);
 			body.setBullet(customDef.Bullet);
@@ -262,14 +265,7 @@ public class CustomBody extends Image implements PlayerItem {
 	public PlayerItem getClone(String newName) {
 	    CustomDef newDef = customDef.getClone(newName);
 		CustomBody body = new CustomBody(stage,null).setElementEvent(elementEvent).setDef(newDef);
-		if(getScript()!=null){
-			try {
-				ItemScript script = (ItemScript)(getScript().getClass().getConstructor(PlayerItem.class).newInstance(body));
-				script.setItem(body).setStage(stage);
-				body.setScript(script);
-				script.cloneBehaviorsFrom(getScript());
-			} catch(Exception ex){}
-		}
+		ItemScript.cloneScript(this, body, stage);
 		return body;
 	}
 	

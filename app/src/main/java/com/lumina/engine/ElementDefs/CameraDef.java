@@ -25,9 +25,10 @@ public class CameraDef extends ItemDef {
 		clone.Pivot_X = this.Pivot_X;
 		clone.Pivot_Y = this.Pivot_Y;
 	    clone.elementEvents = elementEvents;
-        clone.parentName = (parentName!=null&&parentName.equals("")) ? parentName : name;
+        clone.parentName = (parentName!=null&&!parentName.equals("")) ? parentName : name;
         clone.Script = this.Script;
         clone.Active = this.Active;
+        clone.Visible = this.Visible;
         clone.x = this.x;
         clone.y = this.y;
         clone.z = this.z;

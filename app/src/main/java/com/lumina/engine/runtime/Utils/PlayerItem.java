@@ -48,6 +48,7 @@ public interface PlayerItem {
                 Object nameV = defName.get(getProperties());
                 return nameV != null ? nameV.toString() : actorN;
             }
+            return fValue;
         } catch (NoSuchFieldException | IllegalAccessException e) {
             com.badlogic.gdx.Gdx.files.external("logs/reflection.txt").writeString("Error : "+Utils.getStackTraceString(e),false);
         }
@@ -117,7 +118,7 @@ public interface PlayerItem {
 	    getActor().setX(x);
 	}
 	default public void setActorY(float y){
-	    getActor().setX(y);
+	    getActor().setY(y);
 	}
 	default public float angleToPoint(float x,float y){
 	    float cx1 = getBodyX() + getActor().getWidth()*0.5f;
@@ -224,7 +225,13 @@ public interface PlayerItem {
 	    }
 	    if(getActor()!=null)
 	        getActor().remove();
-	    if(getBody()!=null)
-	        getBody().getWorld().destroyBody(getBody());
+	    final Body b = getBody();
+	    if(b!=null){
+	        final com.badlogic.gdx.physics.box2d.World w = b.getWorld();
+	        if(w.isLocked()) com.badlogic.gdx.Gdx.app.postRunnable(new Runnable(){
+	            @Override public void run(){ w.destroyBody(b); }
+	        });
+	        else w.destroyBody(b);
+	    }
 	}
 }

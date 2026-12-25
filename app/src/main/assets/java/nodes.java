@@ -153,7 +153,7 @@ split
 -color:#88213B•
 setsplits splits
 <<=>>
-setsplits(%1$s);
+setSteps((int)(%1$s));
 %2$s
 split
 -color:#88213B•
@@ -181,7 +181,7 @@ split
 -color:#88213B•
 saveValue key value
 <<=>>
-saveValue(%1$s,%2$s);
+setValue(String.valueOf(%1$s),String.valueOf(%2$s));
 %3$s
 split
 -color:#88213B•
@@ -222,11 +222,7 @@ split
 -color:#88213B•
 setAlpha body(Body) alpha
 <<=>>
-//%1$s.setAlpha(%2$s);
-//ToDo : I think can be done by :
-//Color c = item.getActor().getColor();
-//item.getActor.setColor(c.r,c.g,c.b,alpha);
-//later ≈≈
+%1$s.getActor().getColor().a = (float)(%2$s);
 %3$s
 split
 -color:#88213B•
@@ -284,13 +280,13 @@ split
 -color:#4A7814•
 setX body(Body) x
 <<=>>
-%1$s.getBody().setTransform((float)(%2$s),%1$s.getBody().getPosition().y,(float)(%1$s.getActor().getRotation()));
+%1$s.getBody().setTransform((float)(%2$s),%1$s.getBody().getPosition().y,%1$s.getBody().getAngle());
 %3$s
 split
 -color:#4A7814•
 setY body(Body) y
 <<=>>
-%1$s.getBody().setTransform(%1$s.getBody().getPosition().x,(float)(%2$s),(%1$s).getActor().getRotation());
+%1$s.getBody().setTransform(%1$s.getBody().getPosition().x,(float)(%2$s),%1$s.getBody().getAngle());
 %3$s
 split
 -color:#4A7814•
@@ -320,13 +316,29 @@ split
 -color:#4A7814•
 moveTowardBody body(Body) target step
 <<=>>
-//%1$s.moveTowardBody(%2$s,(float)(%3$s));
+{
+    com.badlogic.gdx.math.Vector2 __bp = %1$s.getBody().getPosition();
+    com.badlogic.gdx.math.Vector2 __bt = %2$s.getBody().getPosition();
+    float __bdx = __bt.x - __bp.x, __bdy = __bt.y - __bp.y;
+    float __blen = (float)Math.sqrt(__bdx*__bdx + __bdy*__bdy);
+    float __bstep = (float)Math.min(__blen, (float)(%3$s) * com.lumina.engine.runtime.Items.StageImp.WORLD_SCALE);
+    if(__blen > 0.0001f)
+        %1$s.getBody().setTransform(__bp.x + __bdx / __blen * __bstep, __bp.y + __bdy / __blen * __bstep, %1$s.getBody().getAngle());
+}
 %4$s
 split
 -color:#4A7814•
 moveTowardBody body(Body) Vector2 step
 <<=>>
-//%1$s.moveTowardPoint(%2$s,(float)(%3$s));
+{
+    com.badlogic.gdx.math.Vector2 __bp = %1$s.getBody().getPosition();
+    com.badlogic.gdx.math.Vector2 __bt = %2$s;
+    float __bdx = __bt.x - __bp.x, __bdy = __bt.y - __bp.y;
+    float __blen = (float)Math.sqrt(__bdx*__bdx + __bdy*__bdy);
+    float __bstep = (float)Math.min(__blen, (float)(%3$s) * com.lumina.engine.runtime.Items.StageImp.WORLD_SCALE);
+    if(__blen > 0.0001f)
+        %1$s.getBody().setTransform(__bp.x + __bdx / __blen * __bstep, __bp.y + __bdy / __blen * __bstep, %1$s.getBody().getAngle());
+}
 %4$s
 split
 --bodyControl

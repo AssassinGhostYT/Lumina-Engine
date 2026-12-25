@@ -16,7 +16,7 @@ public class SpriteSheetLoader extends Thread {
 	String path;
 	LoadListener loadListener;
 	ProjectAssetLoader assetLoader;
-	boolean loaded = false;
+	volatile boolean loaded = false;
 	Project project;
 	public SpriteSheetLoader(ProjectAssetLoader assetLoader,Project project,LoadListener loadListener){
 		super();
@@ -30,14 +30,15 @@ public class SpriteSheetLoader extends Thread {
 	public void run(){
 		File root = new File(path);
 		if(root.listFiles()==null) {
+			loaded = true;
 			if(loadListener!=null)
 				loadListener.onLoadComplete(true,"listFiles() return null!!");
 			return;
 		}
 		loadDir(root, "");
+		loaded = true;
 		if(loadListener!=null)
 			loadListener.onLoadComplete(false,null);
-		loaded = true;
 	}
 	
 	/** Reads every animation file of a folder; the ones in inner folders are named "folder/name" (and also just "name" when that is free). */
@@ -99,9 +100,9 @@ public class SpriteSheetLoader extends Thread {
 	}
 	@Override
 	public void start() {
-		if(!loaded)
-			super.start();
-		else loadListener.onLoadComplete(false,null);
+		if(!loaded) {
+			if(getState()==Thread.State.NEW) super.start();
+		} else if(loadListener!=null) loadListener.onLoadComplete(false,null);
 	}
 	public Animation getAnimation(String anim){
 		Animation an = animations.containsKey(anim)?animations.get(anim):null;

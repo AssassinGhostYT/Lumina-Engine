@@ -131,7 +131,7 @@ public class Object3DDef extends ItemDef {
 		Object3DDef c = new Object3DDef();
 		copyInto(c);
 		c.name = newName;
-		c.parentName = (parentName != null && parentName.equals("")) ? parentName : name;
+		c.parentName = (parentName != null && !parentName.equals("")) ? parentName : name;
 		return c;
 	}
 

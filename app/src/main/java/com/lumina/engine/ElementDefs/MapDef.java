@@ -32,7 +32,9 @@ public class MapDef extends ItemDef {
         clone.elementEvents = this.elementEvents;
         clone.type = this.type;
         clone.name = newName;
-        clone.parentName = (parentName != null && parentName.equals("")) ? parentName : name;
+        clone.parentName = (parentName != null && !parentName.equals("")) ? parentName : name;
+        clone.Map = this.Map;
+        clone.Tint = this.Tint;
         clone.Script = this.Script;
         clone.Visible = this.Visible;
         clone.x = this.x;

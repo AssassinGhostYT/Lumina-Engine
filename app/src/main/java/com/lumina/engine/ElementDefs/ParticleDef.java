@@ -34,7 +34,7 @@ public class ParticleDef extends ItemDef {
         clone.elementEvents = this.elementEvents;
         clone.type = this.type;
         clone.name = newName;
-        clone.parentName = (parentName != null && parentName.equals("")) ? parentName : name;
+        clone.parentName = (parentName != null && !parentName.equals("")) ? parentName : name;
         clone.Script = this.Script;
         clone.file = this.file;
         clone.Visible = this.Visible;

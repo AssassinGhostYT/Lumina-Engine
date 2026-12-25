@@ -261,6 +261,7 @@ async function register(request: Request, env: Env): Promise<Response> {
   } catch {
     return bad("bad json");
   }
+  if (!body || typeof body !== "object") return bad("bad json");
   const email = normalizeEmail(body.email);
   const password = String(body.password || "");
   if (!EMAIL.test(email) || email.length > 160) return bad("invalid email");
@@ -292,6 +293,7 @@ async function login(request: Request, env: Env): Promise<Response> {
   } catch {
     return bad("bad json");
   }
+  if (!body || typeof body !== "object") return bad("bad json");
   const email = normalizeEmail(body.email);
   const password = String(body.password || "");
   const user = await env.STORE_DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first<UserRow>();
@@ -346,6 +348,7 @@ async function publish(request: Request, env: Env, a: Auth): Promise<Response> {
   } catch {
     return bad("manifest is not valid JSON");
   }
+  if (!manifest || typeof manifest !== "object") return bad("manifest is not valid JSON");
   const id = String(manifest.id || "").trim().toLowerCase();
   const name = String(manifest.name || "").trim();
   const type = String(manifest.type || "other").trim();
@@ -377,14 +380,24 @@ async function publish(request: Request, env: Env, a: Auth): Promise<Response> {
   const now = Date.now();
   const pkgKey = `assets/${id}/${version}/${id}-${version}.luminaasset`;
   const previewKeys: string[] = [];
-  for (let i = 0; i < previewFiles.length; i++) {
-    const p = previewFiles[i];
-    const key = `previews/${id}/${i}.${extension(p)}`;
-    await putObject(env, key, await p.arrayBuffer(), previewType(key), "public, max-age=3600");
-    previewKeys.push(key);
+  const oldKeys: string[] = [];
+  if (old) {
+    try {
+      const parsed = JSON.parse(old.previews || "[]");
+      if (Array.isArray(parsed)) for (const k of parsed) if (typeof k === "string") oldKeys.push(k);
+    } catch {
+      /* ignore */
+    }
+    if (old.object_key) oldKeys.push(old.object_key);
   }
 
   try {
+    for (let i = 0; i < previewFiles.length; i++) {
+      const p = previewFiles[i];
+      const key = `previews/${id}/${i}.${extension(p)}`;
+      await putObject(env, key, await p.arrayBuffer(), previewType(key), "public, max-age=3600");
+      previewKeys.push(key);
+    }
     if (kvOnly) await putObject(env, pkgKey, await pkg.arrayBuffer(), "application/zip", "public, max-age=3600");
     else await putObject(env, pkgKey, pkg.stream(), "application/zip", "public, max-age=3600");
 
@@ -422,7 +435,7 @@ async function publish(request: Request, env: Env, a: Auth): Promise<Response> {
       .run();
   } catch (e) {
     try {
-      await deleteObjects(env, [pkgKey, ...previewKeys]);
+      await deleteObjects(env, [pkgKey, ...previewKeys].filter((k) => !oldKeys.includes(k)));
     } catch {
       /* ignore */
     }
@@ -430,16 +443,8 @@ async function publish(request: Request, env: Env, a: Auth): Promise<Response> {
   }
 
   if (old) {
-    const oldKeys: string[] = [];
-    try {
-      const parsed = JSON.parse(old.previews || "[]");
-      if (Array.isArray(parsed)) for (const k of parsed) if (typeof k === "string") oldKeys.push(k);
-    } catch {
-      /* ignore */
-    }
-    const keep = new Set(previewKeys);
+    const keep = new Set([...previewKeys, pkgKey]);
     const remove = oldKeys.filter((k) => !keep.has(k));
-    if (old.object_key && old.object_key !== pkgKey) remove.push(old.object_key);
     if (remove.length) {
       try {
         await deleteObjects(env, remove);
@@ -519,7 +524,12 @@ export async function handleStore(parts: string[], request: Request, env: Env): 
   }
 
   if (parts[0] !== "assets" || parts.length < 2) return bad("not found", 404);
-  const id = decodeURIComponent(parts[1]);
+  let id: string;
+  try {
+    id = decodeURIComponent(parts[1]);
+  } catch {
+    return bad("not found", 404);
+  }
   if (!ID.test(id)) return bad("not found", 404);
 
   if (parts.length === 2) {

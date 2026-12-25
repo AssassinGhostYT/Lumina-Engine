@@ -42,7 +42,7 @@ public class BoxDef extends ItemDef {
 	    clone.Touch_Start_Image = this.Touch_Start_Image;
 	    clone.Touch_End_Image = this.Touch_End_Image;
         clone.type = this.type;
-        clone.parentName = (parentName!=null&&parentName.equals("")) ? parentName : name;
+        clone.parentName = (parentName!=null&&!parentName.equals("")) ? parentName : name;
         clone.Collision = this.Collision;
         clone.Script = this.Script;
         clone.Tint = this.Tint;

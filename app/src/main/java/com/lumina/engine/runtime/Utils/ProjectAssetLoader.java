@@ -53,8 +53,8 @@ public class ProjectAssetLoader extends AssetManager {
 	public boolean update() {
 		boolean ends = super.update();
 		if(ends && loadListener!=null && !isListenerCalled){
-			loadListener.onLoad();
 			isListenerCalled = true;
+			loadListener.onLoad();
 		}
 		return ends;
 	}
@@ -62,7 +62,7 @@ public class ProjectAssetLoader extends AssetManager {
 	@Override
 	public void finishLoading() {
 		super.finishLoading();
-		if(loadListener!=null) loadListener.onLoad();
+		if(loadListener!=null && !isListenerCalled){ isListenerCalled = true; loadListener.onLoad(); }
 	}
 	
 	public void loadFile(String file,Class<?> Type){

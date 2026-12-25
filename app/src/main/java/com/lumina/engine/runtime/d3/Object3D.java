@@ -558,15 +558,7 @@ public class Object3D extends Actor implements PlayerItem {
 		nd.Scale_Y = scale.y;
 		nd.Scale_Z = scale.z;
 		Object3D item = create(stage, nd, elementEvent);
-		if (getScript() != null) {
-			try {
-				ItemScript script = (ItemScript) (getScript().getClass().getConstructor(PlayerItem.class).newInstance(item));
-				script.setItem(item).setStage(stage);
-				item.setScript(script);
-				script.cloneBehaviorsFrom(getScript());
-			} catch (Exception ignored) {
-			}
-		}
+		ItemScript.cloneScript(this, item, stage);
 		return item;
 	}
 

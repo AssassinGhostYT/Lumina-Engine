@@ -340,7 +340,7 @@ public class Utils {
 							field.set(parameter,propertySet.getInt(field.getName()));
 						} else if(field.get(parameter).getClass().isEnum()){
 							Field enm = field.get(parameter).getClass().getField(propertySet.getString(field.getName()));
-							field.set(parameter,enm);
+							field.set(parameter,enm.get(null));
 						} else if(type.contains("color")){
 							field.set(parameter,propertySet.getColor(field.getName()));
 						} else if(type.equals("boolean")){
@@ -352,6 +352,8 @@ public class Utils {
 						//Gdx.files.external("logs/font.txt").writeString("error on field: "+field.getName()+", value : "+propertySet.get(field.getName())+"\n",true);
 					}
 			}
+			if(parameter.minFilter.isMipMap()) parameter.genMipMaps = true;
+			if(parameter.magFilter.isMipMap()) parameter.magFilter = Texture.TextureFilter.Linear;
 			BitmapFont font = isRtl ? ((RtlFreeTypeFontGenerator)generator).generateRtlFont(parameter): generator.generateFont(parameter);
 			return font;
 		} catch (Throwable t) {

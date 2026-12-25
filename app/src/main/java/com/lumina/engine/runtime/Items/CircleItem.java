@@ -82,8 +82,8 @@ public class CircleItem extends Image implements PlayerItem {
 		y = circleDef.y;
 		String imgPath=circleDef.image;
 		
-		setDrawable(Utils.getDrawable(Utils.internal("images/logo.png")));
-		stage.setImage(this,circleDef.image);
+		if(!stage.setImage(this,circleDef.image))
+			setDrawable(Utils.getDrawable(Utils.internal("images/logo.png")));
 		setSize((UI ? 1 : StageImp.WORLD_SCALE) * width,(UI ? 1 : StageImp.WORLD_SCALE) * height);
 		setPosition((UI ? 1 : StageImp.WORLD_SCALE) * x,(UI ? 1 : StageImp.WORLD_SCALE) * y);
 		if(!circleDef.Tint.equals(tint)){
@@ -123,6 +123,7 @@ public class CircleItem extends Image implements PlayerItem {
 			fx.restitution=circleDef.restitution;
 			fx.isSensor = circleDef.isSensor;
 			body.createFixture(fx).setUserData(this);
+			shape.dispose();
 			body.setFixedRotation(circleDef.Fixed_Rotation);
 			body.setActive(circleDef.Active);
 			body.setBullet(circleDef.Bullet);
@@ -216,14 +217,7 @@ public class CircleItem extends Image implements PlayerItem {
 	public PlayerItem getClone(String newName) {
 		CircleDef newDef = circleDef.getClone(newName);
 	    CircleItem item = new CircleItem(stage,null).setElementEvent(elementEvent).setDef(newDef);
-		if(getScript()!=null){
-			try {
-				ItemScript script = (ItemScript)(getScript().getClass().getConstructor(PlayerItem.class).newInstance(item));
-				script.setItem(item).setStage(stage);
-				item.setScript(script);
-				script.cloneBehaviorsFrom(getScript());
-			} catch(Exception ex){}
-		}
+		ItemScript.cloneScript(this, item, stage);
 		return item;
 	}
 	

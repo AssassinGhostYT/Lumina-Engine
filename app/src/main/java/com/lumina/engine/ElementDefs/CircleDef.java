@@ -31,7 +31,7 @@ public class CircleDef extends ItemDef {
         clone.elementEvents = elementEvents;
         clone.image = this.image;
         clone.type = this.type;
-        clone.parentName = (parentName != null && parentName.equals("")) ? parentName : name;
+        clone.parentName = (parentName != null && !parentName.equals("")) ? parentName : name;
         clone.Collision = this.Collision;
         clone.Script = this.Script;
         clone.Tint = this.Tint;

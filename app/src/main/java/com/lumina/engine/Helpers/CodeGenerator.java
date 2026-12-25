@@ -269,6 +269,7 @@ public class CodeGenerator {
                         String initilaizer = "";
                         StringBuilder init = new StringBuilder("");
                         StringBuilder fieldsInit = new StringBuilder("");
+                        ArrayList<String> initializerParams = new ArrayList<>();
 
                         // Parse joint properties from JSON
                         ArrayList<HashMap<String, Object>> fields = new Gson().fromJson(
@@ -281,8 +282,9 @@ public class CodeGenerator {
                         for (HashMap<String, Object> hash : fields) {
                             if (shouldSkip > 0) {
                                 // Skip initialization vars (constructor)
-                                initilaizer += (initilaizer.equals("") ? "" : ",") +
-                                              hash.get("value").toString().replace("&&", ",").replace("f,","f*"+worldScale+"f,").replace("f)","f*"+worldScale+"f)");
+                                String paramValue = hash.get("value").toString().replace("&&", ",").replace("f,","f*"+worldScale+"f,").replace("f)","f*"+worldScale+"f)");
+                                initializerParams.add(paramValue);
+                                initilaizer += (initilaizer.equals("") ? "" : ",") + paramValue;
                                 shouldSkip--;
                                 continue;
                             }
@@ -295,17 +297,49 @@ public class CodeGenerator {
 
                         init.append(fieldsInit);
 
-                        init.append(String.format(
-                            JointInit,
-                            p.split("-")[0],
-                            initilaizer,
-                            p.split("-")[1]
-                        ));
+                        String jointName = p.split("-")[0];
+                        String jointType = p.split("-")[1];
+                        String jointDef = jointName + "_Def";
+                        boolean isRope = jointType.equals("RopeJoint") || jointType.equals("RopeJointDef");
+                        boolean isMouse = jointType.equals("MouseJoint") || jointType.equals("MouseJointDef");
+                        if (isRope) {
+                            String bodyA = initializerParams.size() > 0 ? initializerParams.get(0) : "null";
+                            String bodyB = initializerParams.size() > 1 ? initializerParams.get(1) : "null";
+                            String anchorA = initializerParams.size() > 2 ? initializerParams.get(2) : "new Vector2()";
+                            String anchorB = initializerParams.size() > 3 ? initializerParams.get(3) : "new Vector2()";
+                            init.append("\n\t\t\t" + jointDef + ".bodyA = " + bodyA + ";\n");
+                            init.append("\t\t\t" + jointDef + ".bodyB = " + bodyB + ";\n");
+                            init.append("\t\t\t" + jointDef + ".localAnchorA.set(" + jointDef + ".bodyA.getLocalPoint(" + anchorA + "));\n");
+                            init.append("\t\t\t" + jointDef + ".localAnchorB.set(" + jointDef + ".bodyB.getLocalPoint(" + anchorB + "));\n");
+                            init.append("\t\t\tif(" + jointDef + ".maxLength <= 0f) " + jointDef + ".maxLength = (" + anchorA + ").dst(" + anchorB + ");\n");
+                        } else if (isMouse) {
+                            String body = initializerParams.size() > 0 ? initializerParams.get(0) : "null";
+                            init.append("\n\t\t\t" + jointDef + ".bodyA = this.world.createBody(new com.badlogic.gdx.physics.box2d.BodyDef());\n");
+                            init.append("\t\t\t" + jointDef + ".bodyB = " + body + ";\n");
+                            init.append("\t\t\t" + jointDef + ".target.set(" + jointDef + ".bodyB.getPosition());\n");
+                            init.append("\t\t\tif(" + jointDef + ".maxForce <= 0f) " + jointDef + ".maxForce = 1000f * " + jointDef + ".bodyB.getMass();\n");
+                        }
+
+                        if (isRope || isMouse) {
+                            init.append("\n\t\t\t" + jointName + " = (" + jointType + ")(this.world.createJoint(" + jointDef + "));\n");
+                            init.append("\taddJoint(\"" + jointName + "\"," + jointName + ");\n");
+                            if (isMouse) {
+                                String target = initializerParams.size() > 1 ? initializerParams.get(1) : "new Vector2()";
+                                init.append("\t\t\t" + jointName + ".setTarget(" + target + ");\n");
+                            }
+                        } else {
+                            init.append(String.format(
+                                JointInit,
+                                jointName,
+                                initilaizer,
+                                jointType
+                            ));
+                        }
 
                         joint.append(String.format(
                             defualtJointCode,
-                            p.split("-")[1],
-                            p.split("-")[0],
+                            jointType,
+                            jointName,
                             init.toString()
                         ));
 

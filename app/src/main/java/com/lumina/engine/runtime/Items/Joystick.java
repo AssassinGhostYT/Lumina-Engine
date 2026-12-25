@@ -198,14 +198,7 @@ public class Joystick extends Touchpad implements PlayerItem {
 	    JoyStickDef newDef = joystickDef.getClone(newName);
 		Joystick joystick = Joystick.create(stage,joystickDef.Button_Image,joystickDef.Pad_Image)
 				.setElementEvent(elementEvent).setDef(newDef);
-		if(getScript()!=null){
-			try {
-				ItemScript script = (ItemScript)(getScript().getClass().getConstructor(PlayerItem.class).newInstance(joystick));
-				script.setItem(joystick).setStage(stage);
-				joystick.setScript(script);
-				script.cloneBehaviorsFrom(getScript());
-			} catch(Exception ex){}
-		}
+		ItemScript.cloneScript(this, joystick, stage);
 		return joystick;
 	}
 	

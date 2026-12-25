@@ -33,7 +33,7 @@ public class TextDef extends ItemDef {
         clone.elementEvents = this.elementEvents;
         clone.type = this.type;
         clone.name = newName;
-        clone.parentName = (parentName != null && parentName.equals("")) ? parentName : name;
+        clone.parentName = (parentName != null && !parentName.equals("")) ? parentName : name;
         clone.font = this.font;
         clone.Text = this.Text;
         clone.Text_Color = this.Text_Color;

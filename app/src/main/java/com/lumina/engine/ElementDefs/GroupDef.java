@@ -27,7 +27,7 @@ public class GroupDef extends ItemDef {
 	    GroupDef clone = new GroupDef();
 	    clone.elementEvents = elementEvents;
 	    clone.type = type;
-        clone.parentName = (parentName!=null&&parentName.equals("")) ? parentName : name;
+        clone.parentName = (parentName!=null&&!parentName.equals("")) ? parentName : name;
         clone.Script = this.Script;
         clone.Visible = this.Visible;
         clone.Y_Sort = this.Y_Sort;

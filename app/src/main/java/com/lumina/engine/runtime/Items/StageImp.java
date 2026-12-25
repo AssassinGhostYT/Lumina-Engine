@@ -161,6 +161,7 @@ public class StageImp extends ApplicationAdapter {
 			}
 		};
 		
+		fixCamera();
 		loadingStage = new LoadingStage();
 		stagePair = new StagePair(UiStage,GameStage);
 		
@@ -218,7 +219,6 @@ public class StageImp extends ApplicationAdapter {
 		});
 		this.viewport = viewport;
 		updateViewport();
-		fixCamera();
 	}
 	
 	public StageImp updateViewport(){
@@ -279,7 +279,7 @@ public class StageImp extends ApplicationAdapter {
 	
 	public void setCamera(PlayerItem item){
 	    if(item instanceof CameraItem)
-	        this.cameraItem = (CameraItem) item;
+	        setCamera((CameraItem) item);
 	}
 	
 	public void setCamera(CameraItem camera){
@@ -601,7 +601,7 @@ public class StageImp extends ApplicationAdapter {
 			onResume();
 			if(sceneScript!=null)
 				sceneScript.onResume();
-		} else currentStage.onResume();
+		} else { Autoload.resume(); currentStage.onResume(); if(currentStage.sceneScript!=null) currentStage.sceneScript.onResume(); }
 	}
 
 	@Override
@@ -614,7 +614,7 @@ public class StageImp extends ApplicationAdapter {
 			onPause();
 			if(sceneScript!=null)
 				sceneScript.onPause();
-		} else currentStage.onPause();
+		} else { Autoload.pause(); currentStage.onPause(); if(currentStage.sceneScript!=null) currentStage.sceneScript.onPause(); }
 	}
 	
 	public void Pause(){
@@ -955,6 +955,15 @@ public class StageImp extends ApplicationAdapter {
 		return Gdx.graphics.getDeltaTime();
 	}
 	
+	static boolean ignores(PlayerItem item,PlayerItem other){
+	    String list = item.getProperties().getCollision(), name = other.getParentName();
+	    if(list==null || list.isEmpty() || name==null || name.isEmpty()) return false;
+	    return list.contains("(") ? list.contains("("+name+")") : list.contains(name);
+	}
+	private static boolean gone(PlayerItem item){
+	    com.lumina.engine.runtime.Utils.ChildsHolder h = item.getChildsHolder();
+	    return h!=null && h.destroyed;
+	}
 	private void setupCollision(){
 		this.world.setContactFilter(new ContactFilter(){
 			@Override
@@ -962,8 +971,9 @@ public class StageImp extends ApplicationAdapter {
 				try {
 					PlayerItem body1 = (PlayerItem)fixture1.getUserData();
 					PlayerItem body2 = (PlayerItem)fixture2.getUserData();
-					boolean b1= body1.getProperties().getCollision().contains(body2.getParentName());
-					boolean b2= body2.getProperties().getCollision().contains(body1.getParentName());
+					if(gone(body1) || gone(body2)) return false;
+					boolean b1= ignores(body1,body2);
+					boolean b2= ignores(body2,body1);
 					return !(b1||b2);
 					/*
 					debug(
@@ -991,6 +1001,7 @@ public class StageImp extends ApplicationAdapter {
 				try {
 					body1 = (PlayerItem)contact.getFixtureA().getUserData();
 					body2 = (PlayerItem)contact.getFixtureB().getUserData();
+					if(gone(body1) || gone(body2)) return;
 					collisionMap.put(body1.getName()+","+body2.getName(),"true");
 					collisionMap.put(body2.getName()+","+body1.getName(),"true");
 				} catch(Exception ex){
@@ -1089,7 +1100,7 @@ public class StageImp extends ApplicationAdapter {
 			String read = Utils.readFile(project.getConfig(scene));
 			PropertySet<String,Object> set = PropertySet.getFrom(read);
 			if(set == null){
-			    Gdx.files.external("logs/set.null.txt").writeString(String.format("path : %1$s, read : \n%2$s\n\n"),true);
+			    Gdx.files.external("logs/set.null.txt").writeString(String.format("path : %1$s, read : \n%2$s\n\n",path,read),true);
 			}
 			String optimizedDir = null;// NebulonApp.getContext().getDir("odex", android.content.Context.MODE_PRIVATE).getAbsolutePath();
 			java.io.File file = new java.io.File(project.getDex());
@@ -1114,9 +1125,10 @@ public class StageImp extends ApplicationAdapter {
 				playerClass = dcl.loadClass("com.lumina.engine.Game."+scene.toLowerCase());
 			}
 			java.lang.reflect.Constructor<?> constructor = playerClass.getConstructor();
-			StageImp imp = ((StageImp)constructor.newInstance()).setAssetsLoader(projectAssetLoader).setProject(project).setSpriteSheetLoader(spriteSheetLoader).setPropertySet(set);
+			StageImp imp = ((StageImp)constructor.newInstance()).setAssetsLoader(projectAssetLoader).setProject(project).setSpriteSheetLoader(spriteSheetLoader);
 			imp.sceneName = scene == null ? "" : scene;
 			imp.gameClassLoader = playerClass.getClassLoader();
+			imp.setPropertySet(set);
 			return imp;
 		} catch(Throwable e){
 		String err = "path : "+path+"\n scene : "
@@ -1333,7 +1345,7 @@ public class StageImp extends ApplicationAdapter {
 		} else if(followX!=null){
 			getCamera().position.x = followX.getActorX()+followX.getActor().getWidth()*0.5f+cameraOffset[0];
 		} else if(followY!=null){
-			getCamera().position.y = followY.getActorY()+followY.getActor().getWidth()*0.5f+cameraOffset[1];
+			getCamera().position.y = followY.getActorY()+followY.getActor().getHeight()*0.5f+cameraOffset[1];
 		}
 		if(followRotation!=null){
 		    ((OrthographicCamera)getCamera()).rotate(followRotation.getActor().getRotation());
@@ -1500,7 +1512,7 @@ public class StageImp extends ApplicationAdapter {
 		    UiStage.dispose();
 		    GameStage.dispose();
 		} catch(Exception e){}
-		assetLoader.dispose();
+		if(assetLoader!=null) assetLoader.dispose();
 	}
 	
     public void onPause(){
@@ -1544,6 +1556,7 @@ public class StageImp extends ApplicationAdapter {
 	}
 	
 	public final int random(int min,int max){
+		if(max < min){ int t = min; min = max; max = t; }
 		return rng.nextInt(max - min + 1) + min;
 	}
 	

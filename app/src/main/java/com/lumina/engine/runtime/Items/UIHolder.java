@@ -297,14 +297,7 @@ public class UIHolder extends Group implements PlayerItem {
 	public PlayerItem getClone(String newName) {
 		UIHolderDef newDef = holderDef.getClone(newName);
 		UIHolder item = new UIHolder(stage).setElementEvent(elementEvent).setDef(newDef);
-		if(getScript() != null){
-			try {
-				ItemScript script = (ItemScript)(getScript().getClass().getConstructor(PlayerItem.class).newInstance(item));
-				script.setItem(item).setStage(stage);
-				item.setScript(script);
-				script.cloneBehaviorsFrom(getScript());
-			} catch(Exception ex){}
-		}
+		ItemScript.cloneScript(this, item, stage);
 		return item;
 	}
 	

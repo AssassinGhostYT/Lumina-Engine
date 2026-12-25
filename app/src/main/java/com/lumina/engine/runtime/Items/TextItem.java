@@ -157,15 +157,8 @@ public class TextItem extends Label implements PlayerItem {
 	@Override
 	public PlayerItem getClone(String newName) {
 		TextDef newDef = textDef.getClone(newName);
-	    PlayerItem item = create(stage,textDef,elementEvent);
-		if(getScript()!=null){
-			try {
-				ItemScript script = (ItemScript)(getScript().getClass().getConstructor(PlayerItem.class).newInstance(item));
-				script.setItem(item).setStage(stage);
-				item.setScript(script);
-				script.cloneBehaviorsFrom(getScript());
-			} catch(Exception ex){}
-		}
+	    PlayerItem item = create(stage,newDef,elementEvent);
+		ItemScript.cloneScript(this, item, stage);
 		return item;
 	}
 	

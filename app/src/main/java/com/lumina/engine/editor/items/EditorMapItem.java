@@ -134,16 +134,17 @@ public class EditorMapItem extends Image implements EditorItem {
 	    if(mapRenderer!=null){
 	        batch.end();
 	        float x = getX(), y = getY();
-	        boolean isMoved = (x != 0 && y != 0);
+	        boolean isMoved = (x != 0 || y != 0);
+	        com.badlogic.gdx.graphics.OrthographicCamera cam = (com.badlogic.gdx.graphics.OrthographicCamera)(getStage().getCamera());
 	        if(isMoved){
-	            matrix.set(getStage().getCamera().combined);
+	            matrix.set(cam.combined);
 	            matrix.translate(x, y, 0);
-	        }
-	        mapRenderer.setView((com.badlogic.gdx.graphics.OrthographicCamera)(getStage().getCamera()));
-	        if(isMoved)
-	            mapRenderer.getBatch().setProjectionMatrix(matrix);
+	            float vw = cam.viewportWidth*cam.zoom, vh = cam.viewportHeight*cam.zoom;
+	            float w = vw*Math.abs(cam.up.y)+vh*Math.abs(cam.up.x), h = vh*Math.abs(cam.up.y)+vw*Math.abs(cam.up.x);
+	            mapRenderer.setView(matrix, cam.position.x-w*0.5f-x, cam.position.y-h*0.5f-y, w, h);
+	        } else mapRenderer.setView(cam);
             mapRenderer.render();
-            mapRenderer.getBatch().setProjectionMatrix(getStage().getCamera().combined);
+            mapRenderer.getBatch().setProjectionMatrix(cam.combined);
             batch.begin();
 	    } else super.draw(batch, parentAlpha);
 	}

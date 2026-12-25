@@ -56,6 +56,8 @@ public class ParticleItem extends Image implements PlayerItem {
 	
 	@Override
 	public void scaleEffect(float sx,float sy){
+	    if(sx>0 && sy>0 && particleDef.Scale_X>0 && particleDef.Scale_Y>0)
+	        particleEffect.scaleEffect(sx/particleDef.Scale_X, sy/particleDef.Scale_Y);
 	    particleDef.Scale_X = sx;
 	    particleDef.Scale_Y = sy;
 	}
@@ -64,6 +66,7 @@ public class ParticleItem extends Image implements PlayerItem {
 	public void update() {
 		if(getScript()!=null)
 			getScript().bodyUpdate();
+		else if(elementEvent!=null) elementEvent.onBodyUpdate(this);
 	}
 	
 	@Override
@@ -140,6 +143,7 @@ public class ParticleItem extends Image implements PlayerItem {
 		if(particleEffect.isComplete() && particleDef != null && particleDef.Loop){
 			particleEffect.reset();
 		}
+		if(!StageImp.secondaryPass) update();
 	}
 	
 	@Override
@@ -164,14 +168,7 @@ public class ParticleItem extends Image implements PlayerItem {
 	public PlayerItem getClone(String newName) {
 	    ParticleDef newDef = particleDef.getClone(newName);
 		ParticleItem item = new ParticleItem(stage).setElementEvent(elementEvent).setDef(newDef);
-		if(getScript()!=null){
-			try {
-				ItemScript script = (ItemScript)(getScript().getClass().getConstructor(PlayerItem.class).newInstance(item));
-				script.setItem(item).setStage(stage);
-				item.setScript(script);
-				script.cloneBehaviorsFrom(getScript());
-			} catch(Exception ex){}
-		}
+		ItemScript.cloneScript(this, item, stage);
 		return item;
 	}
 	

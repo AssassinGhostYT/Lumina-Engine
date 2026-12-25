@@ -227,6 +227,7 @@ public class BoxBody extends Image implements PlayerItem {
 			fx.restitution= boxDef.restitution;
 			fx.isSensor = boxDef.isSensor;
 			body.createFixture(fx).setUserData(this);
+			shape.dispose();
 			body.setFixedRotation(boxDef.Fixed_Rotation);
 			body.setActive(boxDef.Active);
 			body.setBullet(boxDef.Bullet);
@@ -302,14 +303,7 @@ public class BoxBody extends Image implements PlayerItem {
 	public PlayerItem getClone(String newName) {
 		BoxDef newDef = boxDef.getClone(newName);
 		BoxBody body = new BoxBody(stage,null).setElementEvent(elementEvent).setDef(newDef);
-		if(getScript()!=null){
-			try {
-				ItemScript script = (ItemScript)(getScript().getClass().getConstructor(PlayerItem.class).newInstance(body));
-				script.setItem(body).setStage(stage);
-				body.setScript(script);
-				script.cloneBehaviorsFrom(getScript());
-			} catch(Exception ex){}
-		}
+		ItemScript.cloneScript(this, body, stage);
 		return body;
 	}
 	

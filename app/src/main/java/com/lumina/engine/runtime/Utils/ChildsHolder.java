@@ -56,7 +56,7 @@ public class ChildsHolder {
 	}
 	
 	public String getName(){
-		return playerItem.getParentName();
+		return playerItem.getName();
 	}
 	public PlayerItem getPlayerItem(){
 		return playerItem;

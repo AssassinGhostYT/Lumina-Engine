@@ -37,7 +37,7 @@ public class CustomDef extends ItemDef {
         clone.elementEvents = this.elementEvents;
         clone.image = this.image;
         clone.type = this.type;
-        clone.parentName = (parentName != null && parentName.equals("")) ? parentName : name;
+        clone.parentName = (parentName != null && !parentName.equals("")) ? parentName : name;
         clone.Collision = this.Collision;
         clone.Points = this.Points;
         clone.Script = this.Script;

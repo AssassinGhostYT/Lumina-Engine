@@ -74,6 +74,7 @@ public class ItemScript {
 	public final ItemScript setItem(PlayerItem item){
 		playerItem=item;
 		body = item.getBody();
+		actor = item.getActor();
 		return this;
 	}
 	
@@ -118,6 +119,45 @@ public class ItemScript {
 		return null;
 	}
 	
+	public static void cloneScript(PlayerItem source,PlayerItem clone,StageImp stage){
+	    ItemScript old = source.getScript();
+	    if(old==null) return;
+	    ItemScript script = null;
+	    try {
+	        script = (ItemScript) old.getClass().getConstructor(PlayerItem.class).newInstance(clone);
+	    } catch(Exception e){
+	        try {
+	            java.lang.reflect.Constructor<?> c = old.getClass().getDeclaredConstructor();
+	            c.setAccessible(true);
+	            script = (ItemScript) c.newInstance();
+	        } catch(Exception ex){
+	            com.badlogic.gdx.Gdx.app.error("ItemScript","cannot clone "+old.getClass().getName()+": "+ex);
+	        }
+	    }
+	    boolean own = script!=null;
+	    if(!own) script = new ItemScript(clone);
+	    script.setItem(clone).setStage(stage);
+	    if(own) script.copyFieldsFrom(old);
+	    clone.setScript(script);
+	    script.cloneBehaviorsFrom(old);
+	    if(own && stage!=null && stage.onCreateCalled()) script.onBodyCreated();
+	}
+	private void copyFieldsFrom(ItemScript source){
+	    for(Class<?> c=source.getClass();c!=null&&c!=ItemScript.class;c=c.getSuperclass())
+	        for(java.lang.reflect.Field f:c.getDeclaredFields()){
+	            int m = f.getModifiers();
+	            if(java.lang.reflect.Modifier.isStatic(m)||java.lang.reflect.Modifier.isFinal(m)||java.lang.reflect.Modifier.isTransient(m)||f.isSynthetic()) continue;
+	            boolean hidden = java.lang.reflect.Modifier.isPrivate(m)||java.lang.reflect.Modifier.isProtected(m);
+	            if(hidden && !f.isAnnotationPresent(Expose.class)) continue;
+	            try {
+	                f.setAccessible(true);
+	                Object v = f.get(source);
+	                if(v!=null && v.getClass()==ArrayList.class) v = new ArrayList<Object>((ArrayList<?>) v);
+	                f.set(this,v);
+	            } catch(Exception ignored){}
+	        }
+	}
+
 	/** Called when the element is cloned: new instances of the same behaviors with the same parameter values. */
 	public final void cloneBehaviorsFrom(ItemScript source){
 		if(source==null||source.behaviors==null||source==this) return;

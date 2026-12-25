@@ -143,6 +143,7 @@ public class ProgressItem extends Group implements PlayerItem {
 	
 	public void setMax(int max){
 	    this.max = max;
+	    updateProgress();
 	}
 	
 	public ProgressItem setMax(float mx){
@@ -158,7 +159,7 @@ public class ProgressItem extends Group implements PlayerItem {
 	
 	public void updateProgress(){
 		if(progress>max) progress = max;
-		float progressWidth = ((progress / max) * getWidth());
+		float progressWidth = max > 0 ? Math.max(0f, progress / max) * getWidth() : 0f;
 		progressImg.setSize(progressWidth,getHeight());
 	}
 	
@@ -253,14 +254,7 @@ public class ProgressItem extends Group implements PlayerItem {
 	public PlayerItem getClone(String newName) {
 		ProgressDef newDef = progressDef.getClone(newName);
 	    ProgressItem item = new ProgressItem(stage).setElementEvent(elementEvent).setDef(newDef);
-		if(getScript()!=null){
-			try {
-				ItemScript script = (ItemScript)(getScript().getClass().getConstructor(PlayerItem.class).newInstance(item));
-				script.setItem(item).setStage(stage);
-				item.setScript(script);
-				script.cloneBehaviorsFrom(getScript());
-			} catch(Exception ex){}
-		}
+		ItemScript.cloneScript(this, item, stage);
 		return item;
 	}
 	

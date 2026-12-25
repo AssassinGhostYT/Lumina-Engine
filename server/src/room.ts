@@ -690,7 +690,7 @@ export class Room extends DurableObject<Env> {
   }
 
   private isOnline(memberId: string): boolean {
-    return this.ctx.getWebSockets().some((ws) => this.attachment(ws)?.memberId === memberId);
+    return this.ctx.getWebSockets().some((ws) => ws.readyState === 1 && this.attachment(ws)?.memberId === memberId);
   }
 
   private voiceMembers(): string[] {

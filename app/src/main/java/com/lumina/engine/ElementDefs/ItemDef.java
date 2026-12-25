@@ -26,6 +26,8 @@ public abstract class ItemDef {
             return ((UIHolderDef) this).z;
         if (this instanceof CameraViewDef)
             return ((CameraViewDef) this).z;
+        if (this instanceof MapDef)
+            return ((MapDef) this).z;
         
         return 0; // default if no match
     }
